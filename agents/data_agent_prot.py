@@ -6,23 +6,26 @@ from langchain_openai import ChatOpenAI
 from langgraph.constants import END
 from langgraph.graph import StateGraph
 
-from states.data_state import DataState
+from states.data_state import MLState, DataAnalysisMessage
 
 
-def data_agent_node(state: DataState) -> DataState:
+def data_agent_node(state: MLState) -> MLState:
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     prompt = f"""
+    User objective: {state['user_objective']}
+
     Analyze this data: {state['data']}
 
     Perform:
     1. Check class balance
     2. Identify NA values and outliers  
     3. Generate descriptive statistics
+    4. Consider the user's goal when analyzing the dataset structure
 
     Return ONLY valid JSON in this exact format:
     {{
-        "profile": "brief description of the dataset",
+        "profile": "brief description of the dataset in context of user objective",
         "columns": ["col1", "col2", "col3"],
         "types": "description of data types",
         "missing": "missing data analysis"
@@ -43,25 +46,28 @@ def data_agent_node(state: DataState) -> DataState:
 
     parsed_result = json.loads(json_str)
 
-    profile = parsed_result["profile"]
-    columns = parsed_result["columns"]
-    types = parsed_result["types"]
-    missing = parsed_result["missing"]
+    data_message = DataAnalysisMessage(
+        role="assistant",
+        content=f"Data analysis completed: {json.dumps(parsed_result)}",
+        type="data_analysis",
+        data_profile=parsed_result["profile"],
+        columns=parsed_result["columns"],
+        data_types=parsed_result["types"],
+        missing_data=parsed_result["missing"],
+    )
 
     return {
         "data": state["data"],
-        "data_profile": profile,
-        "columns": columns,
-        "data_types": types,
-        "missing_data": missing,
-        "target_variable": state.get("target_variable", ""),
-        "problem_type": state.get("problem_type", ""),
-        "target_analysis": state.get("target_analysis", ""),
-        "feature_plan": state.get("feature_plan", ""),
-        "preprocessing_steps": state.get("preprocessing_steps", []),
-        "encoding_method": state.get("encoding_method", ""),
-        "scaling_method": state.get("scaling_method", ""),
-        "features_to_drop": state.get("features_to_drop", []),
+        "user_objective": state["user_objective"],
+        "messages": [data_message],
+        "data_analysis": {
+            "profile": parsed_result["profile"],
+            "columns": parsed_result["columns"],
+            "types": parsed_result["types"],
+            "missing": parsed_result["missing"],
+        },
+        "target_analysis": state.get("target_analysis", {}),
+        "feature_engineering": state.get("feature_engineering", {}),
     }
 
 

@@ -3,7 +3,7 @@ from sklearn.datasets import load_iris
 from io import StringIO
 from dotenv import load_dotenv
 
-from workflow import create_data_workflow
+from workflow import create_ml_workflow, get_analysis_results
 
 load_dotenv()
 
@@ -32,32 +32,41 @@ def main():
     print(f"Total lines: {len(iris_csv.split('\n')) - 1}")
     print()
 
-    workflow = create_data_workflow()
+    workflow = create_ml_workflow()
 
     initial_state = {
         "data": iris_csv,
-        "data_profile": "",
-        "columns": [],
-        "data_types": "",
-        "missing_data": ""
+        "user_objective": "I want to classify iris flowers into species based on their physical measurements",
+        "messages": [],
+        "data_analysis": {},
+        "target_analysis": {},
+        "feature_engineering": {}
     }
 
-    print("Running Data Agent analysis...")
+    print("Running ML workflow analysis...")
     result = workflow.invoke(initial_state)
 
+    analysis = get_analysis_results(result)
+
     print("\n=== ANALYSIS RESULTS ===")
-    print(f"Profile: {result['data_profile']}")
-    print(f"Columns: {result['columns']}")
-    print(f"Types: {result['data_types']}")
-    print(f"Missing: {result['missing_data']}")
-    print(f"Target Variable: {result['target_variable']}")
-    print(f"Problem Type: {result['problem_type']}")
-    print(f"Target Analysis: {result['target_analysis']}")
-    print(f"Feature Plan: {result['feature_plan']}")
-    print(f"Preprocessing Steps: {result['preprocessing_steps']}")
-    print(f"Encoding Method: {result['encoding_method']}")
-    print(f"Scaling Method: {result['scaling_method']}")
-    print(f"Features to Drop: {result['features_to_drop']}")
+
+    data_analysis = analysis["data_analysis"]
+    print(f"Profile: {data_analysis.get('profile', '')}")
+    print(f"Columns: {data_analysis.get('columns', [])}")
+    print(f"Types: {data_analysis.get('types', '')}")
+    print(f"Missing: {data_analysis.get('missing', '')}")
+
+    target_analysis = analysis["target_analysis"]
+    print(f"Target Variable: {target_analysis.get('target_variable', '')}")
+    print(f"Problem Type: {target_analysis.get('problem_type', '')}")
+    print(f"Target Analysis: {target_analysis.get('analysis', '')}")
+
+    feature_engineering = analysis["feature_engineering"]
+    print(f"Feature Plan: {feature_engineering.get('plan', '')}")
+    print(f"Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}")
+    print(f"Encoding Method: {feature_engineering.get('encoding_method', '')}")
+    print(f"Scaling Method: {feature_engineering.get('scaling_method', '')}")
+    print(f"Features to Drop: {feature_engineering.get('features_to_drop', [])}")
 
     return result
 

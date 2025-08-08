@@ -3,35 +3,39 @@ import json
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
-from states.data_state import DataState
+from states.data_state import MLState, TargetAnalysisMessage
 
 
-def target_agent_node(state: DataState) -> DataState:
+def target_agent_node(state: MLState) -> MLState:
     llm = ChatOpenAI(model='gpt-4o', temperature=0.0)
 
+    data_analysis = state.get("data_analysis", {})
+
     prompt = f"""
-    Analyze this data for target variable selection:
-    
-    Data profile: {state['data_profile']}
-    Available columns: {state['columns']}
-    Data types: {state['data_types']}
-    Missing data info: {state['missing_data']}
-    
-    Raw data sample: {state['data'][:500]}...
+       User objective: {state['user_objective']}
 
-    Perform:
-    1. Analyze each column as potential target variable
-    2. Check correlations and relationships between variables
-    3. Determine if this is classification or regression problem
-    4. Recommend the most likely target variable with reasoning
+       Analyze this data for target variable selection:
 
-    Return ONLY valid JSON in this exact format:
-    {{
-        "target_variable": "recommended_column_name",
-        "problem_type": "classification or regression",
-        "target_analysis": "detailed reasoning for target selection and problem type"
-    }}
-    """
+       Data profile: {data_analysis.get('profile', '')}
+       Available columns: {data_analysis.get('columns', [])}
+       Data types: {data_analysis.get('types', '')}
+       Missing data info: {data_analysis.get('missing', '')}
+
+       Raw data sample: {state['data'][:500]}...
+
+       Perform:
+       1. Analyze each column as potential target variable considering user's objective
+       2. Check correlations and relationships between variables
+       3. Determine if this is classification or regression problem based on user goal
+       4. Recommend the most likely target variable with reasoning that aligns with user objective
+
+       Return ONLY valid JSON in this exact format:
+       {{
+           "target_variable": "recommended_column_name",
+           "problem_type": "classification or regression",
+           "target_analysis": "detailed reasoning for target selection and problem type considering user objective"
+       }}
+       """
 
     response = llm.invoke([HumanMessage(content=prompt)])
     result = response.content
@@ -47,22 +51,24 @@ def target_agent_node(state: DataState) -> DataState:
 
     parsed_result = json.loads(json_str)
 
-    target_variable = parsed_result["target_variable"]
-    problem_type = parsed_result["problem_type"]
-    target_analysis = parsed_result["target_analysis"]
+    target_message = TargetAnalysisMessage(
+        role="assistant",
+        content=f"Target analysis completed: {json.dumps(parsed_result)}",
+        type="target_analysis",
+        target_variable=parsed_result["target_variable"],
+        problem_type=parsed_result["problem_type"],
+        target_analysis=parsed_result["target_analysis"]
+    )
 
     return {
         "data": state["data"],
-        "data_profile": state["data_profile"],
-        "columns": state["columns"],
-        "data_types": state["data_types"],
-        "missing_data": state["missing_data"],
-        "target_variable": target_variable,
-        "problem_type": problem_type,
-        "target_analysis": target_analysis,
-        "feature_plan": state.get("feature_plan", ""),
-        "preprocessing_steps": state.get("preprocessing_steps", []),
-        "encoding_method": state.get("encoding_method", ""),
-        "scaling_method": state.get("scaling_method", ""),
-        "features_to_drop": state.get("features_to_drop", []),
+        "user_objective": state["user_objective"],
+        "messages": [target_message],
+        "data_analysis": state.get("data_analysis", {}),
+        "target_analysis": {
+            "target_variable": parsed_result["target_variable"],
+            "problem_type": parsed_result["problem_type"],
+            "analysis": parsed_result["target_analysis"]
+        },
+        "feature_engineering": state.get("feature_engineering", {})
     }
