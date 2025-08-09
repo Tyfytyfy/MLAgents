@@ -44,7 +44,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
     7. Includes all necessary imports
     8. Is ready to run without modifications
     9. Prints metrics in format 'metric_name: value' for easy parsing
-
+    10. IMPORTANT: Always use exactly 'data.csv' as the filename in pd.read_csv()
+    
     Return ONLY valid JSON in this exact format:
     {{
         "generated_code": "complete working Python script with all imports and functions",

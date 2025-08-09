@@ -119,18 +119,26 @@ def execute_python_code(code: str, data: str) -> dict:
 
             data_file_python = data_file.replace("\\", "/")
 
-            modified_code = code.replace("'iris.csv'", f"'{data_file_python}'")
-            modified_code = modified_code.replace('"iris.csv"', f'"{data_file_python}"')
-            modified_code = modified_code.replace("'data.csv'", f"'{data_file_python}'")
-            modified_code = modified_code.replace('"data.csv"', f'"{data_file_python}"')
+            import re
+            modified_code = re.sub(
+                r"pd\.read_csv\s*\(\s*['\"][^'\"]*['\"]",
+                f"pd.read_csv('{data_file_python}'",
+                code
+            )
 
-            modified_code = modified_code.replace("file_path = 'iris.csv'", f"file_path = '{data_file_python}'")
-            modified_code = modified_code.replace('file_path = "iris.csv"', f'file_path = "{data_file_python}"')
+            modified_code = re.sub(
+                r"read_csv\s*\(\s*['\"][^'\"]*['\"]",
+                f"read_csv('{data_file_python}'",
+                modified_code
+            )
 
-            modified_code = modified_code.replace("pd.read_csv('data.csv')", f"pd.read_csv('{data_file_python}')")
-            modified_code = modified_code.replace('pd.read_csv("data.csv")', f'pd.read_csv("{data_file_python}")')
+            modified_code = re.sub(
+                r"file_path\s*=\s*['\"][^'\"]*['\"]",
+                f"file_path = '{data_file_python}'",
+                modified_code
+            )
 
-            if "pd.read_csv(" not in modified_code:
+            if "pd.read_csv(" not in modified_code and "read_csv(" not in modified_code:
                 data_loading = f"""
 import pandas as pd
 import numpy as np
