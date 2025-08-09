@@ -3,7 +3,7 @@ from sklearn.datasets import load_iris
 from io import StringIO
 from dotenv import load_dotenv
 
-from workflow import create_ml_workflow, get_analysis_results
+from workflow import create_ml_workflow, get_analysis_results, get_execution_results
 
 load_dotenv()
 
@@ -67,6 +67,11 @@ def main():
     print(f"Encoding Method: {feature_engineering.get('encoding_method', '')}")
     print(f"Scaling Method: {feature_engineering.get('scaling_method', '')}")
     print(f"Features to Drop: {feature_engineering.get('features_to_drop', [])}")
+
+    execution = get_execution_results(result)
+    print(f"Execution Status: {execution['execution_status']}")
+    print(f"Model Metrics: {execution['model_metrics']}")
+    print(f"Logs: {execution['execution_logs']}")
 
     return result
 

@@ -37,3 +37,22 @@ class MLState(TypedDict):
     target_analysis: dict
     feature_engineering: dict
     user_objective: str
+
+class CodeGenerationMessage(TypedDict):
+    role: str 
+    content: str
+    type: str
+    generated_code: str
+    pipeline_code: str
+    model_code: str
+
+class CodeExecutionMessage(TypedDict):
+    role: str
+    content: str
+    type: str
+    execution_status: str
+    model_metrics: dict
+    execution_logs: str
+    error_details: str
+    saved_model_path: str
+    
