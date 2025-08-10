@@ -2,6 +2,7 @@ from langgraph.constants import END
 from langgraph.graph import StateGraph
 
 from agents.code_execution_agent_prot import code_executor_agent_node
+from agents.validation_agent_prot import validation_agent_node
 from states.data_state import MLState
 from agents.data_agent_prot import data_agent_node
 from agents.target_agent_prot import target_agent_node
@@ -18,6 +19,7 @@ def create_ml_workflow():
     workflow.add_node('feature_agent', feature_agent_node)
     workflow.add_node('code_generator_agent', code_generator_agent_node)
     workflow.add_node('code_executor_agent', code_executor_agent_node)
+    workflow.add_node('validation_agent', validation_agent_node)
 
     # entry point and edges
     workflow.set_entry_point('data_agent')
@@ -25,7 +27,8 @@ def create_ml_workflow():
     workflow.add_edge('target_agent', 'feature_agent')
     workflow.add_edge('feature_agent', 'code_generator_agent')
     workflow.add_edge('code_generator_agent', 'code_executor_agent')
-    workflow.add_edge('code_executor_agent', END)
+    workflow.add_edge('code_executor_agent', 'validation_agent')
+    workflow.add_edge('validation_agent', END)
 
     return workflow.compile()
 
@@ -85,4 +88,35 @@ def get_execution_results(final_state: MLState) -> dict:
         "execution_logs": "",
         "error_details": "",
         "saved_model_path": ""
+    }
+
+
+def get_validation_results(final_state: MLState) -> dict:
+    messages = final_state.get("messages", [])
+
+    for message in messages:
+        if hasattr(message, 'content'):
+            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
+                return {
+                    "validation_status": message.additional_kwargs.get("validation_status", ""),
+                    "model_assessment": message.additional_kwargs.get("model_assessment", ""),
+                    "improvement_suggestions": message.additional_kwargs.get("improvement_suggestions", []),
+                    "performance_analysis": message.additional_kwargs.get("performance_analysis", {}),
+                    "requirements_met": message.additional_kwargs.get("requirements_met", {})
+                }
+        elif isinstance(message, dict) and message.get("type") == "validation":
+            return {
+                "validation_status": message.get("validation_status", ""),
+                "model_assessment": message.get("model_assessment", ""),
+                "improvement_suggestions": message.get("improvement_suggestions", []),
+                "performance_analysis": message.get("performance_analysis", {}),
+                "requirements_met": message.get("requirements_met", {})
+            }
+
+    return {
+        "validation_status": "",
+        "model_assessment": "",
+        "improvement_suggestions": [],
+        "performance_analysis": {},
+        "requirements_met": {}
     }

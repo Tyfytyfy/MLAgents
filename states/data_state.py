@@ -55,4 +55,13 @@ class CodeExecutionMessage(TypedDict):
     execution_logs: str
     error_details: str
     saved_model_path: str
-    
+
+class ValidationMessage(TypedDict):
+    role: str
+    content: str
+    type: str
+    validation_status: str
+    model_assessment: str
+    improvement_suggestions: List[str]
+    performance_analysis: dict
+    requirements_met: dict

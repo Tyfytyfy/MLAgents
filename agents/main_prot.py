@@ -3,7 +3,7 @@ from sklearn.datasets import load_iris
 from io import StringIO
 from dotenv import load_dotenv
 
-from workflow import create_ml_workflow, get_analysis_results, get_execution_results
+from workflow import create_ml_workflow, get_analysis_results, get_execution_results, get_validation_results
 
 load_dotenv()
 
@@ -36,7 +36,13 @@ def main():
 
     initial_state = {
         "data": iris_csv,
-        "user_objective": "I want to classify iris flowers into species based on their physical measurements",
+        "user_objective":
+        """
+        I want to classify iris flowers into species based on measurements.
+        Requirements:
+        - Minimum accuracy: 90%
+        - Model should be explainable (no black box)
+        """,
         "messages": [],
         "data_analysis": {},
         "target_analysis": {},
@@ -72,6 +78,12 @@ def main():
     print(f"Execution Status: {execution['execution_status']}")
     print(f"Model Metrics: {execution['model_metrics']}")
     print(f"Logs: {execution['execution_logs']}")
+
+    validation = get_validation_results(result)
+    print(f"Validation Status: {validation['validation_status']}")
+    print(f"Requirements Met: {validation['requirements_met']}")
+    print(f"Assessment: {validation['model_assessment']}")
+    print(f"Suggestions: {validation['improvement_suggestions']}")
 
     return result
 

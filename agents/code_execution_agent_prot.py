@@ -140,12 +140,12 @@ def execute_python_code(code: str, data: str) -> dict:
 
             if "pd.read_csv(" not in modified_code and "read_csv(" not in modified_code:
                 data_loading = f"""
-import pandas as pd
-import numpy as np
-
-data = pd.read_csv('{data_file_python}')
-
-"""
+                    import pandas as pd
+                    import numpy as np
+                    
+                    data = pd.read_csv('{data_file_python}')
+                
+                """
                 modified_code = data_loading + modified_code
 
             code_file = os.path.join(temp_dir, "ml_pipeline.py")
