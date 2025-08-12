@@ -31,8 +31,12 @@ class FeatureEngineeringMessage(TypedDict):
     features_to_drop: List[str]
 
 class MLState(TypedDict):
-    data: str
+    data_file_path: str
+    data_summary: dict
     messages: Annotated[list, add_messages]
+    iteration_count: int
+    max_iterations: int
+    improvement_history: List[str]
     data_analysis: dict
     target_analysis: dict
     feature_engineering: dict
@@ -55,6 +59,7 @@ class CodeExecutionMessage(TypedDict):
     execution_logs: str
     error_details: str
     saved_model_path: str
+    feature_importance: dict
 
 class ValidationMessage(TypedDict):
     role: str
@@ -65,3 +70,20 @@ class ValidationMessage(TypedDict):
     improvement_suggestions: List[str]
     performance_analysis: dict
     requirements_met: dict
+
+class ExplanationMessage(TypedDict):
+    role: str
+    content: str
+    type: str
+    feature_importance: dict
+    model_explanation: str
+    domain_validation: str
+
+class ImprovementMessage(TypedDict):
+    role: str
+    content: str
+    type: str
+    improvement_plan: str
+    root_cause_analysis: str
+    recommended_actions: List[str]
+    restart_point: str

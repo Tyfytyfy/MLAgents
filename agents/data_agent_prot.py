@@ -1,21 +1,23 @@
 import json
-from typing import TypedDict, List
+import time
 
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
-from langgraph.constants import END
-from langgraph.graph import StateGraph
-
 from states.data_state import MLState, DataAnalysisMessage
+from utils.data_utils import get_data_for_llm_analysis
 
 
 def data_agent_node(state: MLState) -> MLState:
+    time.sleep(3)
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
+
+    data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
 
     prompt = f"""
     User objective: {state['user_objective']}
 
-    Analyze this data: {state['data']}
+    Analyze this dataset:
+    {data_for_analysis}
 
     Perform:
     1. Check class balance
@@ -35,9 +37,9 @@ def data_agent_node(state: MLState) -> MLState:
     response = llm.invoke([HumanMessage(content=prompt)])
     result = response.content
 
-    print("=== RAW LLM RESPONSE ===")
+    print("=== DATA AGENT RAW RESPONSE ===")
     print(result)
-    print("=== END RESPONSE ===")
+    print("=== END DATA AGENT RESPONSE ===")
 
     if "```json" in result:
         json_str = result.split("```json")[1].split("```")[0].strip()
@@ -53,21 +55,23 @@ def data_agent_node(state: MLState) -> MLState:
         data_profile=parsed_result["profile"],
         columns=parsed_result["columns"],
         data_types=parsed_result["types"],
-        missing_data=parsed_result["missing"],
+        missing_data=parsed_result["missing"]
     )
 
     return {
-        "data": state["data"],
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
         "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0),
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": state.get("improvement_history", []),
         "messages": [data_message],
         "data_analysis": {
             "profile": parsed_result["profile"],
             "columns": parsed_result["columns"],
             "types": parsed_result["types"],
-            "missing": parsed_result["missing"],
+            "missing": parsed_result["missing"]
         },
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
     }
-
-

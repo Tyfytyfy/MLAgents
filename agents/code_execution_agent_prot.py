@@ -3,33 +3,28 @@ import subprocess
 import tempfile
 import os
 import traceback
+import sys
+import hashlib
 from datetime import datetime
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from states.data_state import MLState, CodeExecutionMessage
 
+previous_code_hashes = []
 
 def code_executor_agent_node(state: MLState) -> MLState:
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    global previous_code_hashes
+
+    llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0)
 
     generated_code = ""
     messages = state.get("messages", [])
 
-    for message in messages:
+    for message in reversed(messages):
         if hasattr(message, 'content'):
             if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_generation":
                 generated_code = message.additional_kwargs.get("generated_code", "")
                 break
-            elif "code_generation" in str(message.content):
-                try:
-                    import re
-                    json_match = re.search(r'\{.*\}', str(message.content), re.DOTALL)
-                    if json_match:
-                        content_data = json.loads(json_match.group(0))
-                        generated_code = content_data.get("generated_code", "")
-                        break
-                except:
-                    pass
         elif isinstance(message, dict) and message.get("type") == "code_generation":
             generated_code = message.get("generated_code", "")
             break
@@ -43,35 +38,52 @@ def code_executor_agent_node(state: MLState) -> MLState:
             model_metrics={},
             execution_logs="",
             error_details="No generated code available for execution",
-            saved_model_path=""
+            saved_model_path="",
+            feature_importance={}
         )
 
-        return {
-            "data": state["data"],
-            "user_objective": state["user_objective"],
-            "messages": [error_message],
-            "data_analysis": state.get("data_analysis", {}),
-            "target_analysis": state.get("target_analysis", {}),
-            "feature_engineering": state.get("feature_engineering", {}),
-        }
+        return create_return_state(state, [error_message])
 
-    execution_result = execute_python_code(generated_code, state["data"])
+    current_iteration = state.get("iteration_count", 0)
+    code_hash = hashlib.md5(generated_code.encode()).hexdigest()
+
+    print("=== CODE DUPLICATE CHECK ===")
+    print(f"Current iteration: {current_iteration}")
+    print(f"Current code hash: {code_hash}")
+    print(f"Previous hashes: {previous_code_hashes}")
+
+    if code_hash in previous_code_hashes:
+        print("DUPLICATE CODE DETECTED!")
+        print("Code generator produced IDENTICAL code as previous iteration!")
+        print("This explains why results are the same.")
+    else:
+        print("New code detected - different from previous iterations")
+
+    previous_code_hashes.append(code_hash)
+    print("=== END DUPLICATE CHECK ===")
+
+    print("=== GENERATED CODE DEBUG ===")
+    print("First 500 characters of generated code:")
+    print(generated_code[:500])
+    print("=== END CODE DEBUG ===")
+
+    execution_result = execute_python_code_with_auto_install(generated_code, state["data_file_path"])
 
     if execution_result["status"] == "error":
         analysis_prompt = f"""
-        Analyze this code execution error:
+Analyze this code execution error:
 
-        Generated Code:
-        {generated_code[:1000]}...
+Generated Code:
+{generated_code[:1000]}...
 
-        Error Details:
-        {execution_result['error']}
+Error Details:
+{execution_result['error']}
 
-        Execution Logs:
-        {execution_result['logs']}
+Execution Logs:
+{execution_result['logs']}
 
-        Provide analysis of what went wrong and suggestions for fixes.
-        """
+Provide analysis of what went wrong and suggestions for fixes.
+"""
 
         response = llm.invoke([HumanMessage(content=analysis_prompt)])
         error_analysis = response.content
@@ -90,7 +102,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
         model_metrics=execution_result.get("metrics", {}),
         execution_logs=execution_result["logs"],
         error_details=execution_result.get("error", "") + "\n" + error_analysis,
-        saved_model_path=execution_result.get("model_path", "")
+        saved_model_path=execution_result.get("model_path", ""),
+        feature_importance=execution_result.get("feature_importance", {})
     )
 
     print("=== CODE EXECUTOR AGENT RESULTS ===")
@@ -98,24 +111,26 @@ def code_executor_agent_node(state: MLState) -> MLState:
     print(f"Logs: {execution_result['logs']}")
     if execution_result.get('metrics'):
         print(f"Metrics: {execution_result['metrics']}")
+    if execution_result.get('feature_importance'):
+        print(f"Feature Importance: {execution_result['feature_importance']}")
     print("=== END CODE EXECUTOR RESULTS ===")
 
-    return {
-        "data": state["data"],
-        "user_objective": state["user_objective"],
-        "messages": [execution_message],
-        "data_analysis": state.get("data_analysis", {}),
-        "target_analysis": state.get("target_analysis", {}),
-        "feature_engineering": state.get("feature_engineering", {}),
-    }
+    return create_return_state(state, [execution_message])
 
 
-def execute_python_code(code: str, data: str) -> dict:
+def execute_python_code_with_auto_install(code: str, file_path: str) -> dict:
     try:
         with tempfile.TemporaryDirectory() as temp_dir:
+            print(f"=== EXECUTION DEBUG ===")
+            print(f"Using temp directory: {temp_dir}")
+            print(f"Source data file: {file_path}")
+
             data_file = os.path.join(temp_dir, "data.csv")
-            with open(data_file, "w") as f:
-                f.write(data)
+            import shutil
+            shutil.copy2(file_path, data_file)
+
+            print(f"Copied data to: {data_file}")
+            print(f"Data file exists: {os.path.exists(data_file)}")
 
             data_file_python = data_file.replace("\\", "/")
 
@@ -126,74 +141,156 @@ def execute_python_code(code: str, data: str) -> dict:
                 code
             )
 
-            modified_code = re.sub(
-                r"read_csv\s*\(\s*['\"][^'\"]*['\"]",
-                f"read_csv('{data_file_python}'",
-                modified_code
-            )
-
-            modified_code = re.sub(
-                r"file_path\s*=\s*['\"][^'\"]*['\"]",
-                f"file_path = '{data_file_python}'",
-                modified_code
-            )
-
             if "pd.read_csv(" not in modified_code and "read_csv(" not in modified_code:
+                print("WARNING: No pd.read_csv found, adding data loading code")
                 data_loading = f"""
-                    import pandas as pd
-                    import numpy as np
-                    
-                    data = pd.read_csv('{data_file_python}')
-                
-                """
+import pandas as pd
+import numpy as np
+
+data = pd.read_csv('{data_file_python}')
+
+"""
                 modified_code = data_loading + modified_code
+            else:
+                print("Found pd.read_csv in code")
+
+            auto_install_code = f"""
+import subprocess
+import sys
+
+def install_package(package):
+    try:
+        subprocess.check_call([sys.executable, "-m", "pip", "install", package])
+        print(f"Successfully installed {{package}}")
+    except Exception as e:
+        print(f"Failed to install {{package}}: {{e}}")
+
+try:
+    import imblearn
+except ImportError:
+    print("Installing imbalanced-learn...")
+    install_package("imbalanced-learn")
+    import imblearn
+
+{modified_code}
+"""
 
             code_file = os.path.join(temp_dir, "ml_pipeline.py")
             with open(code_file, "w") as f:
-                f.write(modified_code)
+                f.write(auto_install_code)
+
+            print(f"Written code file to: {code_file}")
+            print(f"Code file size: {os.path.getsize(code_file)} bytes")
+            print("=== END EXECUTION DEBUG ===")
 
             result = subprocess.run(
-                ["python", code_file],
+                [sys.executable, code_file],
                 cwd=temp_dir,
                 capture_output=True,
                 text=True,
-                timeout=300
+                timeout=600
             )
 
             if result.returncode == 0:
                 output = result.stdout
                 metrics = extract_metrics_from_output(output)
+                feature_importance = extract_feature_importance(temp_dir, output)
+
+                print("=== EXECUTION SUCCESS DEBUG ===")
+                print(f"Return code: {result.returncode}")
+                print(f"Output length: {len(output)} chars")
+                print(f"Extracted metrics: {metrics}")
+                print(f"Feature importance: {feature_importance}")
+                print("=== END SUCCESS DEBUG ===")
 
                 return {
                     "status": "success",
                     "logs": output,
                     "metrics": metrics,
-                    "summary": "Code executed successfully",
-                    "model_path": os.path.join(temp_dir, "model.pkl") if os.path.exists(
-                        os.path.join(temp_dir, "model.pkl")) else ""
+                    "feature_importance": feature_importance,
+                    "summary": "Code executed successfully with auto-install",
+                    "model_path": ""
                 }
             else:
+                print("=== EXECUTION FAILURE DEBUG ===")
+                print(f"Return code: {result.returncode}")
+                print(f"STDOUT: {result.stdout}")
+                print(f"STDERR: {result.stderr}")
+                print("=== END FAILURE DEBUG ===")
+
                 return {
                     "status": "error",
                     "logs": result.stdout,
                     "error": result.stderr,
-                    "summary": "Code execution failed"
+                    "summary": "Code execution failed",
+                    "feature_importance": {},
+                    "model_path": ""
                 }
 
     except subprocess.TimeoutExpired:
         return {
             "status": "error",
             "logs": "",
-            "error": "Code execution timed out after 5 minutes",
-            "summary": "Execution timeout"
+            "error": "Code execution timed out after 10 minutes",
+            "summary": "Execution timeout",
+            "feature_importance": {},
+            "model_path": ""
         }
     except Exception as e:
         return {
             "status": "error",
             "logs": "",
             "error": f"Execution error: {str(e)}\n{traceback.format_exc()}",
-            "summary": "Execution exception"
+            "summary": "Execution exception",
+            "feature_importance": {},
+            "model_path": ""
         }
+
+
+def create_return_state(state: MLState, messages: list) -> dict:
+    return {
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
+        "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0),
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": state.get("improvement_history", []),
+        "messages": messages,
+        "data_analysis": state.get("data_analysis", {}),
+        "target_analysis": state.get("target_analysis", {}),
+        "feature_engineering": state.get("feature_engineering", {}),
+    }
+
+
+def extract_feature_importance(temp_dir: str, output: str) -> dict:
+    feature_importance = {}
+
+    try:
+        importance_file = os.path.join(temp_dir, "feature_importance.json")
+        if os.path.exists(importance_file):
+            with open(importance_file, 'r') as f:
+                feature_importance = json.load(f)
+            print(f"=== FEATURE IMPORTANCE LOADED FROM FILE ===")
+            print(feature_importance)
+        else:
+            print("=== EXTRACTING FEATURE IMPORTANCE FROM LOGS ===")
+            lines = output.split('\n')
+            for line in lines:
+                line = line.strip()
+                if ':' in line and any(keyword in line.lower() for keyword in ['feature', 'importance', 'coefficient']):
+                    try:
+                        parts = line.split(':')
+                        if len(parts) == 2:
+                            feature_name = parts[0].strip()
+                            importance_value = float(parts[1].strip())
+                            feature_importance[feature_name] = importance_value
+                    except:
+                        continue
+
+    except Exception as e:
+        print(f"Error extracting feature importance: {e}")
+
+    return feature_importance
 
 
 def extract_metrics_from_output(output: str) -> dict:
@@ -211,51 +308,6 @@ def extract_metrics_from_output(output: str) -> dict:
                     value_str = ''.join(c for c in value_str if c.isdigit() or c == '.')
                     if value_str:
                         metrics['accuracy'] = float(value_str)
-            except:
-                pass
-
-        elif 'accuracy' in line.lower():
-            try:
-                import re
-                numbers = re.findall(r'\d+\.?\d*', line)
-                if numbers:
-                    value = float(numbers[0])
-                    if value > 1:
-                        value = value / 100
-                    metrics['accuracy'] = value
-            except:
-                pass
-
-        elif 'precision' in line.lower() and ':' in line:
-            try:
-                parts = line.split(':')
-                if len(parts) >= 2:
-                    value_str = parts[1].strip()
-                    value_str = ''.join(c for c in value_str if c.isdigit() or c == '.')
-                    if value_str:
-                        metrics['precision'] = float(value_str)
-            except:
-                pass
-
-        elif 'recall' in line.lower() and ':' in line:
-            try:
-                parts = line.split(':')
-                if len(parts) >= 2:
-                    value_str = parts[1].strip()
-                    value_str = ''.join(c for c in value_str if c.isdigit() or c == '.')
-                    if value_str:
-                        metrics['recall'] = float(value_str)
-            except:
-                pass
-
-        elif 'f1' in line.lower() and ':' in line:
-            try:
-                parts = line.split(':')
-                if len(parts) >= 2:
-                    value_str = parts[1].strip()
-                    value_str = ''.join(c for c in value_str if c.isdigit() or c == '.')
-                    if value_str:
-                        metrics['f1_score'] = float(value_str)
             except:
                 pass
 

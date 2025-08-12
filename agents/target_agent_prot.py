@@ -1,41 +1,45 @@
 import json
+import time
 
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
-
 from states.data_state import MLState, TargetAnalysisMessage
+from utils.data_utils import get_data_for_llm_analysis
 
 
 def target_agent_node(state: MLState) -> MLState:
-    llm = ChatOpenAI(model='gpt-4o', temperature=0.0)
+    time.sleep(3)
+    llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     data_analysis = state.get("data_analysis", {})
+    data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
 
     prompt = f"""
-       User objective: {state['user_objective']}
+    User objective: {state['user_objective']}
 
-       Analyze this data for target variable selection:
+    Analyze this data for target variable selection:
 
-       Data profile: {data_analysis.get('profile', '')}
-       Available columns: {data_analysis.get('columns', [])}
-       Data types: {data_analysis.get('types', '')}
-       Missing data info: {data_analysis.get('missing', '')}
+    Data profile: {data_analysis.get('profile', '')}
+    Available columns: {data_analysis.get('columns', [])}
+    Data types: {data_analysis.get('types', '')}
+    Missing data info: {data_analysis.get('missing', '')}
 
-       Raw data sample: {state['data'][:500]}...
+    Dataset details:
+    {data_for_analysis}
 
-       Perform:
-       1. Analyze each column as potential target variable considering user's objective
-       2. Check correlations and relationships between variables
-       3. Determine if this is classification or regression problem based on user goal
-       4. Recommend the most likely target variable with reasoning that aligns with user objective
+    Perform:
+    1. Analyze each column as potential target variable considering user's objective
+    2. Check correlations and relationships between variables
+    3. Determine if this is classification or regression problem based on user goal
+    4. Recommend the most likely target variable with reasoning that aligns with user objective
 
-       Return ONLY valid JSON in this exact format:
-       {{
-           "target_variable": "recommended_column_name",
-           "problem_type": "classification or regression",
-           "target_analysis": "detailed reasoning for target selection and problem type considering user objective"
-       }}
-       """
+    Return ONLY valid JSON in this exact format:
+    {{
+        "target_variable": "recommended_column_name",
+        "problem_type": "classification or regression",
+        "target_analysis": "detailed reasoning for target selection and problem type considering user objective"
+    }}
+    """
 
     response = llm.invoke([HumanMessage(content=prompt)])
     result = response.content
@@ -61,8 +65,12 @@ def target_agent_node(state: MLState) -> MLState:
     )
 
     return {
-        "data": state["data"],
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
         "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0),
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": state.get("improvement_history", []),
         "messages": [target_message],
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": {
@@ -70,5 +78,5 @@ def target_agent_node(state: MLState) -> MLState:
             "problem_type": parsed_result["problem_type"],
             "analysis": parsed_result["target_analysis"]
         },
-        "feature_engineering": state.get("feature_engineering", {})
+        "feature_engineering": state.get("feature_engineering", {}),
     }

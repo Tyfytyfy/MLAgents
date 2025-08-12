@@ -1,11 +1,14 @@
 import json
 import re
+import time
+
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from states.data_state import MLState, ValidationMessage
 
 
 def validation_agent_node(state: MLState) -> MLState:
+    time.sleep(3)
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     execution_results = get_execution_results_from_messages(state.get("messages", []))
@@ -23,8 +26,12 @@ def validation_agent_node(state: MLState) -> MLState:
         )
 
         return {
-            "data": state["data"],
+            "data_file_path": state["data_file_path"],
+            "data_summary": state["data_summary"],
             "user_objective": state["user_objective"],
+            "iteration_count": state.get("iteration_count", 0),
+            "max_iterations": state.get("max_iterations", 3),
+            "improvement_history": state.get("improvement_history", []),
             "messages": [error_message],
             "data_analysis": state.get("data_analysis", {}),
             "target_analysis": state.get("target_analysis", {}),
@@ -108,8 +115,12 @@ def validation_agent_node(state: MLState) -> MLState:
     print("=== END VALIDATION RESULTS ===")
 
     return {
-        "data": state["data"],
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
         "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0),
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": state.get("improvement_history", []),
         "messages": [validation_message],
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
