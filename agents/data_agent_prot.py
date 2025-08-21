@@ -1,11 +1,13 @@
 import json
 import time
 
+from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from states.data_state import MLState, DataAnalysisMessage
 from utils.data_utils import get_data_for_llm_analysis
 
+load_dotenv()
 
 def data_agent_node(state: MLState) -> MLState:
     time.sleep(3)
@@ -58,6 +60,8 @@ def data_agent_node(state: MLState) -> MLState:
         missing_data=parsed_result["missing"]
     )
 
+    existing_messages = state.get("messages", [])
+
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -65,7 +69,7 @@ def data_agent_node(state: MLState) -> MLState:
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
         "improvement_history": state.get("improvement_history", []),
-        "messages": [data_message],
+        "messages": existing_messages + [data_message],
         "data_analysis": {
             "profile": parsed_result["profile"],
             "columns": parsed_result["columns"],

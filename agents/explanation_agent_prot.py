@@ -15,6 +15,8 @@ def explanation_agent_node(state: MLState) -> MLState:
     execution_results = get_execution_results_from_messages(state.get("messages", []))
 
     if validation_results.get("validation_status") != "passed":
+        existing_messages = state.get("messages", [])
+
         return {
             "data_file_path": state["data_file_path"],
             "data_summary": state["data_summary"],
@@ -22,7 +24,7 @@ def explanation_agent_node(state: MLState) -> MLState:
             "iteration_count": state.get("iteration_count", 0),
             "max_iterations": state.get("max_iterations", 3),
             "improvement_history": state.get("improvement_history", []),
-            "messages": [],
+            "messages": existing_messages,
             "data_analysis": state.get("data_analysis", {}),
             "target_analysis": state.get("target_analysis", {}),
             "feature_engineering": state.get("feature_engineering", {}),
@@ -105,6 +107,8 @@ def explanation_agent_node(state: MLState) -> MLState:
     print(f"Domain Validation: {parsed_result['domain_validation']}")
     print("=== END EXPLANATION RESULTS ===")
 
+    existing_messages = state.get("messages", [])
+
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -112,7 +116,7 @@ def explanation_agent_node(state: MLState) -> MLState:
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
         "improvement_history": state.get("improvement_history", []),
-        "messages": [explanation_message],
+        "messages": existing_messages + [explanation_message],
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
@@ -140,59 +144,56 @@ def extract_model_type_from_code(code: str) -> str:
 
 def get_generated_code_from_messages(messages) -> dict:
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_generation":
-                return {
-                    "generated_code": message.additional_kwargs.get("generated_code", ""),
-                    "pipeline_code": message.additional_kwargs.get("pipeline_code", ""),
-                    "model_code": message.additional_kwargs.get("model_code", "")
-                }
-        elif isinstance(message, dict) and message.get("type") == "code_generation":
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_generation":
             return {
-                "generated_code": message.get("generated_code", ""),
-                "pipeline_code": message.get("pipeline_code", ""),
-                "model_code": message.get("model_code", "")
+                "generated_code": msg_data.get("generated_code", ""),
+                "pipeline_code": msg_data.get("pipeline_code", ""),
+                "model_code": msg_data.get("model_code", "")
             }
     return {"generated_code": "", "pipeline_code": "", "model_code": ""}
 
 
 def get_validation_results_from_messages(messages) -> dict:
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
-                return {
-                    "validation_status": message.additional_kwargs.get("validation_status", ""),
-                    "model_assessment": message.additional_kwargs.get("model_assessment", ""),
-                    "performance_analysis": message.additional_kwargs.get("performance_analysis", {}),
-                    "requirements_met": message.additional_kwargs.get("requirements_met", {})
-                }
-        elif isinstance(message, dict) and message.get("type") == "validation":
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "validation":
             return {
-                "validation_status": message.get("validation_status", ""),
-                "model_assessment": message.get("model_assessment", ""),
-                "performance_analysis": message.get("performance_analysis", {}),
-                "requirements_met": message.get("requirements_met", {})
+                "validation_status": msg_data.get("validation_status", ""),
+                "model_assessment": msg_data.get("model_assessment", ""),
+                "performance_analysis": msg_data.get("performance_analysis", {}),
+                "requirements_met": msg_data.get("requirements_met", {})
             }
     return {}
 
 
 def get_execution_results_from_messages(messages) -> dict:
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
-                return {
-                    "execution_status": message.additional_kwargs.get("execution_status", ""),
-                    "model_metrics": message.additional_kwargs.get("model_metrics", {}),
-                    "execution_logs": message.additional_kwargs.get("execution_logs", ""),
-                    "error_details": message.additional_kwargs.get("error_details", ""),
-                    "feature_importance": message.additional_kwargs.get("feature_importance", {})
-                }
-        elif isinstance(message, dict) and message.get("type") == "code_execution":
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_execution":
             return {
-                "execution_status": message.get("execution_status", ""),
-                "model_metrics": message.get("model_metrics", {}),
-                "execution_logs": message.get("execution_logs", ""),
-                "error_details": message.get("error_details", ""),
-                "feature_importance": message.get("feature_importance", {})
+                "execution_status": msg_data.get("execution_status", ""),
+                "model_metrics": msg_data.get("model_metrics", {}),
+                "execution_logs": msg_data.get("execution_logs", ""),
+                "error_details": msg_data.get("error_details", ""),
+                "feature_importance": msg_data.get("feature_importance", {})
             }
     return {}

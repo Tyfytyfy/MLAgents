@@ -6,11 +6,15 @@ import traceback
 import sys
 import hashlib
 from datetime import datetime
+
+from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from states.data_state import MLState, CodeExecutionMessage
 
-previous_code_hashes = []
+previous_code_hashes = set()
+
+load_dotenv()
 
 def code_executor_agent_node(state: MLState) -> MLState:
     global previous_code_hashes
@@ -21,12 +25,15 @@ def code_executor_agent_node(state: MLState) -> MLState:
     messages = state.get("messages", [])
 
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_generation":
-                generated_code = message.additional_kwargs.get("generated_code", "")
-                break
-        elif isinstance(message, dict) and message.get("type") == "code_generation":
-            generated_code = message.get("generated_code", "")
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_generation":
+            generated_code = msg_data.get("generated_code", "")
             break
 
     if not generated_code:
@@ -42,7 +49,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
             feature_importance={}
         )
 
-        return create_return_state(state, [error_message])
+        existing_messages = state.get("messages", [])
+        return create_return_state(state, existing_messages + [error_message])
 
     current_iteration = state.get("iteration_count", 0)
     code_hash = hashlib.md5(generated_code.encode()).hexdigest()
@@ -54,12 +62,25 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
     if code_hash in previous_code_hashes:
         print("DUPLICATE CODE DETECTED!")
-        print("Code generator produced IDENTICAL code as previous iteration!")
-        print("This explains why results are the same.")
+
+        error_message = CodeExecutionMessage(
+            role="assistant",
+            content="Code execution failed: Duplicate code generated",
+            type="code_execution",
+            execution_status="error",
+            model_metrics={},
+            execution_logs="",
+            error_details="Code generator produced identical code as previous iteration. This indicates the improvement context is not being properly utilized.",
+            saved_model_path="",
+            feature_importance={}
+        )
+
+        existing_messages = state.get("messages", [])
+        return create_return_state(state, existing_messages + [error_message])
     else:
         print("New code detected - different from previous iterations")
 
-    previous_code_hashes.append(code_hash)
+    previous_code_hashes.add(code_hash)
     print("=== END DUPLICATE CHECK ===")
 
     print("=== GENERATED CODE DEBUG ===")
@@ -115,7 +136,8 @@ Provide analysis of what went wrong and suggestions for fixes.
         print(f"Feature Importance: {execution_result['feature_importance']}")
     print("=== END CODE EXECUTOR RESULTS ===")
 
-    return create_return_state(state, [execution_message])
+    existing_messages = state.get("messages", [])
+    return create_return_state(state, existing_messages + [execution_message])
 
 
 def execute_python_code_with_auto_install(code: str, file_path: str) -> dict:

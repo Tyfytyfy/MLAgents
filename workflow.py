@@ -131,8 +131,14 @@ def get_analysis_results(final_state: MLState) -> dict:
 def get_generated_code(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
-    for message in messages:
-        if message.get("type") == "code_generation":
+    for message in reversed(messages):
+        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_generation":
+            return {
+                "generated_code": message.additional_kwargs.get("generated_code", ""),
+                "pipeline_code": message.additional_kwargs.get("pipeline_code", ""),
+                "model_code": message.additional_kwargs.get("model_code", "")
+            }
+        elif isinstance(message, dict) and message.get("type") == "code_generation":
             return {
                 "generated_code": message.get("generated_code", ""),
                 "pipeline_code": message.get("pipeline_code", ""),
@@ -149,7 +155,7 @@ def get_generated_code(final_state: MLState) -> dict:
 def get_execution_results(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
-    for message in messages:
+    for message in reversed(messages):
         if hasattr(message, 'content'):
             if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
                 return {
@@ -180,7 +186,7 @@ def get_execution_results(final_state: MLState) -> dict:
 def get_validation_results(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
-    for message in messages:
+    for message in reversed(messages):
         if hasattr(message, 'content'):
             if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
                 return {
@@ -211,7 +217,7 @@ def get_validation_results(final_state: MLState) -> dict:
 def get_explanation_results(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
-    for message in messages:
+    for message in reversed(messages):
         if hasattr(message, 'content'):
             if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "explanation":
                 return {

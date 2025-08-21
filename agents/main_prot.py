@@ -54,9 +54,9 @@ def main():
     initial_state = {
         "data_file_path": "WineQT.csv",
         "data_summary": data_summary,
-        "user_objective": "I want to classify wine quality with accuracy of 80%",
+        "user_objective": "I want to classify wine quality with accuracy of 75%",
         "iteration_count": 0,
-        "max_iterations": 5,
+        "max_iterations": 3,
         "improvement_history": [],
         "messages": [],
         "data_analysis": {},

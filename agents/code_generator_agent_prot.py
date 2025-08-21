@@ -1,8 +1,11 @@
 import json
+
+from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from states.data_state import MLState, CodeGenerationMessage
 
+load_dotenv()
 
 def code_generator_agent_node(state: MLState) -> MLState:
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
@@ -14,19 +17,24 @@ def code_generator_agent_node(state: MLState) -> MLState:
     improvement_context = get_improvement_context(state)
     current_iteration = state.get("iteration_count", 0)
 
+    print("=== CODE GENERATOR DEBUG ===")
+    print(f"Current iteration: {current_iteration}")
+    print(f"Improvement context length: {len(improvement_context)}")
+    print(f"Feature engineering plan: {feature_engineering.get('plan', 'None')}")
+    print("=== END CODE GENERATOR DEBUG ===")
+
     if current_iteration > 0 and improvement_context:
         prompt = f"""
 You are an expert Python programmer specializing in machine-learning pipelines. Your task is to fix a failed ML pipeline.
 
----
 CRITICAL CONTEXT FROM PREVIOUS FAILED RUN - ITERATION {current_iteration}:
 {improvement_context}
----
 
 A new feature engineering plan has been created based on the failure analysis. Your goal is to generate a new, corrected Python script that successfully implements this plan.
 
 DATA TO USE:
 - COLUMNS: {data_analysis.get('columns')}
+- TARGET: {target_analysis.get('target_variable')}
 
 NEW FEATURE ENGINEERING PLAN TO IMPLEMENT:
 - Plan: {feature_engineering.get('plan', '')}
@@ -36,12 +44,11 @@ NEW FEATURE ENGINEERING PLAN TO IMPLEMENT:
 - Features to Drop: {feature_engineering.get('features_to_drop', [])}
 
 MANDATORY INSTRUCTIONS FOR FIXING THE CODE:
-1.  Analyze and Implement: Carefully read the "ANALYSIS OF PREVIOUS FAILURE" and "RECOMMENDATIONS FROM THE IMPROVEMENT AGENT". You must implement the **new feature engineering plan**, which is a direct response to these issues.
-2.  Logical Order: This is the most critical instruction. When building a scikit-learn Pipeline, the order of operations matters.
-    -   You MUST ensure that any step requiring specific columns (e.g., creating interaction terms from 'alcohol' and 'sulphates') is placed BEFORE any step that might remove or transform those columns (e.g., PCA or selecting a subset of columns).
-    -   Failing to do this will result in a KeyError or similar error. Think step-by-step about how the DataFrame/NumPy array changes at each stage of the pipeline.
-3.  Complete Script: The code must be a single, runnable Python script that loads 'data.csv', trains a model, and prints the final accuracy.
-4.  Use Specified Methods: You must use the exact methods specified in the NEW FEATURE ENGINEERING PLAN, such as {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling.
+1. Analyze and Implement: Carefully read the failure analysis and implement the new feature engineering plan that addresses these issues.
+2. Logical Order: When building a scikit-learn Pipeline, ensure that any step requiring specific columns is placed BEFORE any step that might remove or transform those columns.
+3. Complete Script: The code must be a single, runnable Python script that loads 'data.csv', trains a model, and prints the final accuracy.
+4. Use Specified Methods: You must use the exact methods specified in the NEW FEATURE ENGINEERING PLAN.
+5. Different Approach: Based on the failure analysis, implement a significantly different approach than what failed.
 
 Return ONLY a valid JSON object in the following format:
 {{
@@ -65,9 +72,9 @@ FEATURE ENGINEERING REQUIREMENTS:
 - Features to Drop: {feature_engineering.get('features_to_drop', [])}
 
 MANDATORY INSTRUCTIONS:
-1.  Implement the Plan: You must implement the feature engineering plan exactly as specified.
-2.  Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
-3.  Generate a Complete Script: The code must be a single, runnable Python script that loads 'data.csv' and prints the final model accuracy.
+1. Implement the Plan: You must implement the feature engineering plan exactly as specified.
+2. Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
+3. Generate a Complete Script: The code must be a single, runnable Python script that loads 'data.csv' and prints the final model accuracy.
 
 Return ONLY a valid JSON object in the following format:
 {{
@@ -97,6 +104,7 @@ Return ONLY a valid JSON object in the following format:
     )
 
     existing_messages = state.get("messages", [])
+
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -120,30 +128,61 @@ def get_improvement_context(state: MLState) -> str:
 
     context_parts = []
 
-    validation_message = next((m for m in reversed(messages) if m.additional_kwargs.get("type") == "validation"), None)
-    if validation_message:
-        assessment = validation_message.additional_kwargs.get("model_assessment", "No detailed error description.")
-        context_parts.append(f"ANALYSIS OF PREVIOUS FAILURE CAUSE:\n{assessment}\n")
+    validation_messages = []
+    improvement_messages = []
+    execution_messages = []
 
-    improvement_message = next((m for m in reversed(messages) if m.additional_kwargs.get("type") == "improvement"),
-                               None)
-    if improvement_message:
-        actions = improvement_message.additional_kwargs.get("recommended_actions", [])
+    for message in reversed(messages):
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if not msg_data:
+            continue
+
+        msg_type = msg_data.get("type")
+
+        if msg_type == "validation":
+            validation_messages.append(msg_data)
+        elif msg_type == "improvement":
+            improvement_messages.append(msg_data)
+        elif msg_type == "code_execution":
+            execution_messages.append(msg_data)
+
+    if validation_messages:
+        assessment = validation_messages[0].get("model_assessment", "")
+        if assessment:
+            context_parts.append(f"ANALYSIS OF PREVIOUS FAILURE CAUSE:\n{assessment}\n")
+
+    if improvement_messages:
+        actions = improvement_messages[0].get("recommended_actions", [])
+        root_cause = improvement_messages[0].get("root_cause_analysis", "")
+
+        if root_cause:
+            context_parts.append(f"ROOT CAUSE ANALYSIS:\n{root_cause}\n")
+
         if actions:
-            context_parts.append("RECOMMENDATIONS FROM THE IMPROVEMENT AGENT BASED ON THE FAILURE:")
+            context_parts.append("RECOMMENDATIONS FROM THE IMPROVEMENT AGENT:")
             for i, action in enumerate(actions, 1):
                 context_parts.append(f"{i}. {action}")
+            context_parts.append("")
 
-    execution_message = next((m for m in reversed(messages) if m.additional_kwargs.get("type") == "code_execution"),
-                             None)
-    if execution_message and execution_message.additional_kwargs.get("error_log"):
-        error_log = execution_message.additional_kwargs.get("error_log")
-        context_parts.append(f"\nDETAILED ERROR LOG FROM PREVIOUS ITERATION:\n{error_log}\n")
+    if execution_messages:
+        error_details = execution_messages[0].get("error_details", "")
+        execution_logs = execution_messages[0].get("execution_logs", "")
+
+        if error_details:
+            context_parts.append(f"DETAILED ERROR LOG FROM PREVIOUS ITERATION:\n{error_details}\n")
+        elif execution_logs:
+            context_parts.append(f"EXECUTION LOGS FROM PREVIOUS ITERATION:\n{execution_logs}\n")
 
     if not context_parts:
         return ""
 
     context_parts.append(
-        "\nCRITICAL: The new feature engineering plan from the 'feature_agent' was formulated based on the ABOVE recommendations and error analysis. Your task is to strictly implement it to fix the identified issue.")
+        "CRITICAL: The new feature engineering plan was formulated based on the ABOVE analysis. Implement it to fix the identified issues.")
 
     return "\n".join(context_parts)

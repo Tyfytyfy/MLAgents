@@ -2,10 +2,12 @@ import json
 import re
 import time
 
+from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from states.data_state import MLState, ValidationMessage
 
+load_dotenv()
 
 def validation_agent_node(state: MLState) -> MLState:
     time.sleep(3)
@@ -25,6 +27,7 @@ def validation_agent_node(state: MLState) -> MLState:
             requirements_met={}
         )
 
+        existing_messages = state.get("messages", [])
         return {
             "data_file_path": state["data_file_path"],
             "data_summary": state["data_summary"],
@@ -32,7 +35,7 @@ def validation_agent_node(state: MLState) -> MLState:
             "iteration_count": state.get("iteration_count", 0),
             "max_iterations": state.get("max_iterations", 3),
             "improvement_history": state.get("improvement_history", []),
-            "messages": [error_message],
+            "messages": existing_messages + [error_message],
             "data_analysis": state.get("data_analysis", {}),
             "target_analysis": state.get("target_analysis", {}),
             "feature_engineering": state.get("feature_engineering", {}),
@@ -114,6 +117,8 @@ def validation_agent_node(state: MLState) -> MLState:
     print(f"Assessment: {parsed_result['model_assessment']}")
     print("=== END VALIDATION RESULTS ===")
 
+    existing_messages = state.get("messages", [])
+
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -121,7 +126,7 @@ def validation_agent_node(state: MLState) -> MLState:
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
         "improvement_history": state.get("improvement_history", []),
-        "messages": [validation_message],
+        "messages": existing_messages + [validation_message],
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
@@ -130,35 +135,19 @@ def validation_agent_node(state: MLState) -> MLState:
 
 def get_execution_results_from_messages(messages) -> dict:
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
-                return {
-                    "execution_status": message.additional_kwargs.get("execution_status", ""),
-                    "model_metrics": message.additional_kwargs.get("model_metrics", {}),
-                    "execution_logs": message.additional_kwargs.get("execution_logs", ""),
-                    "error_details": message.additional_kwargs.get("error_details", "")
-                }
-            elif "code_execution" in str(message.content) or "execution" in str(message.content):
-                try:
-                    import re
-                    json_match = re.search(r'\{.*\}', str(message.content), re.DOTALL)
-                    if json_match:
-                        content_data = json.loads(json_match.group(0))
-                        if content_data.get("type") == "code_execution":
-                            return {
-                                "execution_status": content_data.get("execution_status", ""),
-                                "model_metrics": content_data.get("model_metrics", {}),
-                                "execution_logs": content_data.get("execution_logs", ""),
-                                "error_details": content_data.get("error_details", "")
-                            }
-                except:
-                    pass
-        elif isinstance(message, dict) and message.get("type") == "code_execution":
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_execution":
             return {
-                "execution_status": message.get("execution_status", ""),
-                "model_metrics": message.get("model_metrics", {}),
-                "execution_logs": message.get("execution_logs", ""),
-                "error_details": message.get("error_details", "")
+                "execution_status": msg_data.get("execution_status", ""),
+                "model_metrics": msg_data.get("model_metrics", {}),
+                "execution_logs": msg_data.get("execution_logs", ""),
+                "error_details": msg_data.get("error_details", "")
             }
 
     print("=== DEBUG: MESSAGES FOUND ===")

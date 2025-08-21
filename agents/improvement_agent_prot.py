@@ -14,8 +14,15 @@ def improvement_agent_node(state: MLState) -> MLState:
     execution_results = get_execution_results_from_messages(state.get("messages", []))
 
     current_iteration = state.get("iteration_count", 0)
-    max_iterations = state.get("max_iterations", 5)
+    max_iterations = state.get("max_iterations", 3)
     improvement_history = state.get("improvement_history", [])
+
+    print("=== IMPROVEMENT AGENT DEBUG ===")
+    print(f"Current iteration: {current_iteration}")
+    print(f"Max iterations: {max_iterations}")
+    print(f"Validation results: {validation_results}")
+    print(f"Execution results: {execution_results}")
+    print("=== END IMPROVEMENT DEBUG ===")
 
     if current_iteration >= max_iterations:
         improvement_message = ImprovementMessage(
@@ -27,6 +34,9 @@ def improvement_agent_node(state: MLState) -> MLState:
             recommended_actions=["Manual review required", "Consider different approach"],
             restart_point="END"
         )
+
+        existing_messages = state.get("messages", [])
+
         return {
             "data_file_path": state["data_file_path"],
             "data_summary": state["data_summary"],
@@ -34,46 +44,72 @@ def improvement_agent_node(state: MLState) -> MLState:
             "iteration_count": current_iteration,
             "max_iterations": max_iterations,
             "improvement_history": improvement_history,
-            "messages": [improvement_message],
+            "messages": existing_messages + [improvement_message],
             "data_analysis": state.get("data_analysis", {}),
             "target_analysis": state.get("target_analysis", {}),
             "feature_engineering": state.get("feature_engineering", {}),
         }
 
+    current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
+    accuracy_history = get_accuracy_history(state.get("messages", []))
+
     prompt = f"""
-You are an expert Machine Learning diagnostician. Your task is to analyze a failed or underperforming ML model run and create a precise and effective improvement plan.
+You are an aggressive ML performance optimizer. You must achieve 80% accuracy on wine quality classification.
 
-ANALYSIS CONTEXT:
-- User Objective: {state['user_objective']}
-- Current Iteration: {current_iteration + 1}/{max_iterations}
-- Previous Improvement History: {improvement_history}
-- Validation Results: {validation_results}
-- Execution Results: {execution_results}
-- Current State:
-  - Data Analysis: {state.get('data_analysis', {})}
-  - Target Analysis: {state.get('target_analysis', {})}
-  - Feature Engineering Plan: {state.get('feature_engineering', {})}
+CURRENT SITUATION:
+- Current Accuracy: {current_accuracy}%
+- Target: 80% (GAP: {80 - current_accuracy:.1f}%)
+- Accuracy History: {accuracy_history}
+- Iteration: {current_iteration + 1}/{max_iterations}
 
-YOUR TASK - DETERMINE AN IMPROVEMENT STRATEGY:
-1.  **Root Cause Analysis**: Precisely identify the single most likely reason for the failure or underperformance. Was it a code error (e.g., `ImportError`, `KeyError`), poor model performance (low accuracy), or a data issue?
-2.  **Propose Focused Actions**: Recommend a set of clear, actionable steps to fix the identified root cause.
-    -   **IMPORTANT**: Propose the simplest, most direct change. Avoid suggesting multiple complex changes at once. For example, if accuracy is low, suggest trying a more powerful model OR adding a new feature, but not both at the same time. This incremental approach is more robust.
-3.  **Determine Restart Point**: Based on your analysis, choose the most logical agent to restart the workflow from. Use the guidelines below.
+ESCALATION STRATEGY - Choose based on accuracy gap:
 
-Return ONLY a valid JSON object in the following format:
+**GAP >15% (Accuracy <65%)**: FUNDAMENTAL OVERHAUL NEEDED
+- Switch to completely different algorithm family (XGBoost, LightGBM, Neural Networks)
+- Reconsider target variable (maybe binary classification good/bad wine instead of multiclass)
+- Restart from data_agent to check class distribution and rebalancing
+
+**GAP 10-15% (Accuracy 65-70%)**: ALGORITHM + ENGINEERING 
+- Switch to powerful ensemble methods (XGBoost, CatBoost, LightGBM)
+- Advanced feature engineering (polynomial degree 3, interaction terms)
+- Class balancing with SMOTE or similar techniques
+
+**GAP 5-10% (Accuracy 70-75%)**: OPTIMIZATION + FEATURES
+- Hyperparameter optimization with extensive grid search
+- Feature selection with advanced techniques (mutual information, SHAP)
+- Ensemble multiple models (RandomForest + XGBoost + LightGBM)
+
+**GAP <5% (Accuracy 75-80%)**: FINE-TUNING
+- Intensive hyperparameter tuning
+- Advanced preprocessing (outlier detection, feature scaling variations)
+- Model stacking and blending
+
+CRITICAL RULES:
+1. NEVER repeat the same approach - each iteration must be significantly different
+2. If accuracy hasn't improved by 3%+ in last 2 iterations, change algorithm family
+3. For gaps >10%, consider target_agent restart to check if problem formulation is wrong
+4. Be AGGRESSIVE - make big changes, not incremental tweaks
+
+Current gap is {80 - current_accuracy:.1f}%. Based on this, recommend the appropriate escalation level.
+
+Return ONLY valid JSON:
 {{
-    "improvement_plan": "A concise, high-level summary of the plan.",
-    "root_cause_analysis": "A detailed but clear explanation of the primary reason for failure.",
-    "recommended_actions": ["A specific, incremental action to take.", "Another specific action if necessary."],
+    "improvement_plan": "Aggressive plan targeting the specific accuracy gap",
+    "root_cause_analysis": "Why current accuracy is stuck at this level and what major change is needed",
+    "recommended_actions": [
+        "Specific aggressive action 1", 
+        "Specific aggressive action 2", 
+        "Specific aggressive action 3"
+    ],
     "restart_point": "data_agent | target_agent | feature_agent | code_generator_agent | END"
 }}
 
-RESTART POINT GUIDELINES:
-- "data_agent": Choose if the core issue is with the raw data itself (e.g., imbalanced classes, new understanding of data types).
-- "target_agent": Choose only if the target variable or problem type (classification/regression) was fundamentally misunderstood.
-- "feature_agent": Choose if the feature engineering **plan** is flawed or needs enhancement (e.g., poor choice of scaling, needs new features). This is for changing the *strategy*.
-- "code_generator_agent": Choose if the feature engineering plan was reasonable, but the Python **implementation** was buggy (e.g., `ImportError`, syntax error, logical error in a Pipeline). This is for fixing the *code*, not the strategy.
-- "END": Choose if the problem seems unsolvable or the iteration limit is reached.
+RESTART LOGIC:
+- data_agent: If class imbalance suspected or need data rebalancing
+- target_agent: If accuracy <70% and need to consider binary classification  
+- feature_agent: If need completely different feature engineering strategy
+- code_generator_agent: If feature strategy is OK but need different algorithm
+- END: Only if max iterations reached
 """
 
     response = llm.invoke([HumanMessage(content=prompt)])
@@ -97,7 +133,9 @@ RESTART POINT GUIDELINES:
     )
 
     updated_history = improvement_history + [
-        f"Iteration {current_iteration + 1}: {parsed_result['root_cause_analysis'][:100]}"]
+        f"Iteration {current_iteration + 1}: {current_accuracy}% - {parsed_result['root_cause_analysis'][:100]}"]
+
+    existing_messages = state.get("messages", [])
 
     return {
         "data_file_path": state["data_file_path"],
@@ -106,37 +144,66 @@ RESTART POINT GUIDELINES:
         "iteration_count": current_iteration + 1,
         "max_iterations": max_iterations,
         "improvement_history": updated_history,
-        "messages": [improvement_message],
+        "messages": existing_messages + [improvement_message],
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
     }
 
 
+def get_accuracy_history(messages) -> list:
+    accuracy_history = []
+
+    for message in messages:
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_execution":
+            metrics = msg_data.get("model_metrics", {})
+            if "accuracy" in metrics:
+                accuracy_history.append(metrics["accuracy"])
+
+    return accuracy_history
+
+
 def get_validation_results_from_messages(messages) -> dict:
     for message in reversed(messages):
-        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "validation":
             return {
-                "validation_status": message.additional_kwargs.get("validation_status", ""),
-                "model_assessment": message.additional_kwargs.get("model_assessment", ""),
-                "improvement_suggestions": message.additional_kwargs.get("improvement_suggestions", []),
-                "performance_analysis": message.additional_kwargs.get("performance_analysis", {}),
-                "requirements_met": message.additional_kwargs.get("requirements_met", {})
+                "validation_status": msg_data.get("validation_status", ""),
+                "model_assessment": msg_data.get("model_assessment", ""),
+                "improvement_suggestions": msg_data.get("improvement_suggestions", []),
+                "performance_analysis": msg_data.get("performance_analysis", {}),
+                "requirements_met": msg_data.get("requirements_met", {})
             }
-        elif isinstance(message, dict) and message.get("type") == "validation":
-            return message
     return {}
 
 
 def get_execution_results_from_messages(messages) -> dict:
     for message in reversed(messages):
-        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_execution":
             return {
-                "execution_status": message.additional_kwargs.get("execution_status", ""),
-                "model_metrics": message.additional_kwargs.get("model_metrics", {}),
-                "execution_logs": message.additional_kwargs.get("execution_logs", ""),
-                "error_details": message.additional_kwargs.get("error_details", "")
+                "execution_status": msg_data.get("execution_status", ""),
+                "model_metrics": msg_data.get("model_metrics", {}),
+                "execution_logs": msg_data.get("execution_logs", ""),
+                "error_details": msg_data.get("error_details", "")
             }
-        elif isinstance(message, dict) and message.get("type") == "code_execution":
-            return message
     return {}

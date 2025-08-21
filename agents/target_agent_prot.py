@@ -1,11 +1,13 @@
 import json
 import time
 
+from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from states.data_state import MLState, TargetAnalysisMessage
 from utils.data_utils import get_data_for_llm_analysis
 
+load_dotenv()
 
 def target_agent_node(state: MLState) -> MLState:
     time.sleep(3)
@@ -64,6 +66,8 @@ def target_agent_node(state: MLState) -> MLState:
         target_analysis=parsed_result["target_analysis"]
     )
 
+    existing_messages = state.get("messages", [])
+
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -71,7 +75,7 @@ def target_agent_node(state: MLState) -> MLState:
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
         "improvement_history": state.get("improvement_history", []),
-        "messages": [target_message],
+        "messages": existing_messages + [target_message],
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": {
             "target_variable": parsed_result["target_variable"],
