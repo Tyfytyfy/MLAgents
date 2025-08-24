@@ -1,9 +1,10 @@
 import json
 import time
+from datetime import datetime
 
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
-from states.data_state import MLState, ImprovementMessage
+from states.data_state import MLState, ImprovementMessage, SolutionSnapshot
 
 
 def improvement_agent_node(state: MLState) -> MLState:
@@ -16,13 +17,10 @@ def improvement_agent_node(state: MLState) -> MLState:
     current_iteration = state.get("iteration_count", 0)
     max_iterations = state.get("max_iterations", 3)
     improvement_history = state.get("improvement_history", [])
+    solution_history = state.get("solution_history", [])
+    current_best = state.get("current_best_solution")
 
-    print("=== IMPROVEMENT AGENT DEBUG ===")
-    print(f"Current iteration: {current_iteration}")
-    print(f"Max iterations: {max_iterations}")
-    print(f"Validation results: {validation_results}")
-    print(f"Execution results: {execution_results}")
-    print("=== END IMPROVEMENT DEBUG ===")
+    current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
 
     if current_iteration >= max_iterations:
         improvement_message = ImprovementMessage(
@@ -31,85 +29,54 @@ def improvement_agent_node(state: MLState) -> MLState:
             type="improvement",
             improvement_plan="Maximum iteration limit reached",
             root_cause_analysis="Could not achieve satisfactory results within iteration limit",
-            recommended_actions=["Manual review required", "Consider different approach"],
-            restart_point="END"
+            recommended_actions=["Manual review required"],
+            restart_point="END",
+            change_focus="none"
         )
 
         existing_messages = state.get("messages", [])
+        return create_return_state(state, existing_messages + [improvement_message], solution_history, current_best)
 
-        return {
-            "data_file_path": state["data_file_path"],
-            "data_summary": state["data_summary"],
-            "user_objective": state["user_objective"],
-            "iteration_count": current_iteration,
-            "max_iterations": max_iterations,
-            "improvement_history": improvement_history,
-            "messages": existing_messages + [improvement_message],
-            "data_analysis": state.get("data_analysis", {}),
-            "target_analysis": state.get("target_analysis", {}),
-            "feature_engineering": state.get("feature_engineering", {}),
-        }
-
-    current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
-    accuracy_history = get_accuracy_history(state.get("messages", []))
+    solution_context = build_solution_history_context(solution_history, current_best, current_accuracy)
 
     prompt = f"""
-You are an aggressive ML performance optimizer. You must achieve 80% accuracy on wine quality classification.
+You are a strategic ML improvement agent with solution tracking capabilities.
 
 CURRENT SITUATION:
 - Current Accuracy: {current_accuracy}%
-- Target: 80% (GAP: {80 - current_accuracy:.1f}%)
-- Accuracy History: {accuracy_history}
-- Iteration: {current_iteration + 1}/{max_iterations}
+- Current Iteration: {current_iteration + 1}/{max_iterations}
 
-ESCALATION STRATEGY - Choose based on accuracy gap:
+SOLUTION HISTORY CONTEXT:
+{solution_context}
 
-**GAP >15% (Accuracy <65%)**: FUNDAMENTAL OVERHAUL NEEDED
-- Switch to completely different algorithm family (XGBoost, LightGBM, Neural Networks)
-- Reconsider target variable (maybe binary classification good/bad wine instead of multiclass)
-- Restart from data_agent to check class distribution and rebalancing
+User objective: {state['user_objective']}
 
-**GAP 10-15% (Accuracy 65-70%)**: ALGORITHM + ENGINEERING 
-- Switch to powerful ensemble methods (XGBoost, CatBoost, LightGBM)
-- Advanced feature engineering (polynomial degree 3, interaction terms)
-- Class balancing with SMOTE or similar techniques
+STRATEGIC DECISION RULES:
+1. If current accuracy > best_ever_accuracy: SUCCESS - plan next single focused improvement
+2. If current accuracy < best_ever_accuracy - 0.03: FAILURE - rollback to best solution + targeted fix
+3. If marginal change: Continue with different single focused approach
 
-**GAP 5-10% (Accuracy 70-75%)**: OPTIMIZATION + FEATURES
-- Hyperparameter optimization with extensive grid search
-- Feature selection with advanced techniques (mutual information, SHAP)
-- Ensemble multiple models (RandomForest + XGBoost + LightGBM)
+SINGLE CHANGE FOCUS OPTIONS (choose only ONE):
+- "hyperparameter_tuning": Only optimize model hyperparameters
+- "feature_engineering_method": Only change encoding/scaling approach
+- "feature_selection": Only optimize which features to use
+- "model_algorithm": Only change the ML algorithm
+- "class_balancing": Only address class imbalance
+- "rollback_and_tune": Return to best solution + minor optimization
+- "data_preprocessing": Only change data cleaning/preprocessing
 
-**GAP <5% (Accuracy 75-80%)**: FINE-TUNING
-- Intensive hyperparameter tuning
-- Advanced preprocessing (outlier detection, feature scaling variations)
-- Model stacking and blending
-
-CRITICAL RULES:
-1. NEVER repeat the same approach - each iteration must be significantly different
-2. If accuracy hasn't improved by 3%+ in last 2 iterations, change algorithm family
-3. For gaps >10%, consider target_agent restart to check if problem formulation is wrong
-4. Be AGGRESSIVE - make big changes, not incremental tweaks
-
-Current gap is {80 - current_accuracy:.1f}%. Based on this, recommend the appropriate escalation level.
+Your task: Analyze the situation and recommend exactly ONE focused change.
 
 Return ONLY valid JSON:
 {{
-    "improvement_plan": "Aggressive plan targeting the specific accuracy gap",
-    "root_cause_analysis": "Why current accuracy is stuck at this level and what major change is needed",
-    "recommended_actions": [
-        "Specific aggressive action 1", 
-        "Specific aggressive action 2", 
-        "Specific aggressive action 3"
-    ],
-    "restart_point": "data_agent | target_agent | feature_agent | code_generator_agent | END"
+    "improvement_plan": "Strategic plan focusing on exactly one aspect",
+    "root_cause_analysis": "Why current performance is at this level and what single change will help",
+    "recommended_actions": ["One specific action to take"],
+    "restart_point": "data_agent | target_agent | feature_agent | code_generator_agent | END",
+    "change_focus": "one of the focus options above"
 }}
 
-RESTART LOGIC:
-- data_agent: If class imbalance suspected or need data rebalancing
-- target_agent: If accuracy <70% and need to consider binary classification  
-- feature_agent: If need completely different feature engineering strategy
-- code_generator_agent: If feature strategy is OK but need different algorithm
-- END: Only if max iterations reached
+CRITICAL: Choose exactly ONE change focus. Do not try to fix multiple things at once.
 """
 
     response = llm.invoke([HumanMessage(content=prompt)])
@@ -122,52 +89,160 @@ RESTART LOGIC:
 
     parsed_result = json.loads(json_str)
 
+    updated_solution_history = solution_history.copy()
+    updated_best_solution = current_best
+
+    print(f"=== IMPROVEMENT AGENT SNAPSHOT DEBUG ===")
+    print(f"Execution status: {execution_results.get('execution_status')}")
+    print(f"Current accuracy: {current_accuracy}")
+    print(f"Current iteration: {current_iteration}")
+    print(f"Existing snapshots: {len(solution_history)}")
+
+    if execution_results.get("execution_status") == "success" and current_accuracy > 0:
+        new_snapshot = create_solution_snapshot(state, current_iteration, current_accuracy, execution_results)
+        updated_solution_history.append(new_snapshot)
+        print(f"Created new snapshot for iteration {current_iteration}")
+
+        if not current_best or current_accuracy > current_best.get("accuracy", 0):
+            updated_best_solution = new_snapshot
+            parsed_result["improvement_plan"] = f"NEW BEST SOLUTION ({current_accuracy}%): " + parsed_result[
+                "improvement_plan"]
+            print(f"New best solution: {current_accuracy}%")
+        else:
+            print(f"Not new best. Current: {current_accuracy}%, Best: {current_best.get('accuracy', 0)}%")
+    else:
+        print("No snapshot created - execution failed or no accuracy")
+
+    print(f"Updated solution history length: {len(updated_solution_history)}")
+    print("=== END SNAPSHOT DEBUG ===")
+
     improvement_message = ImprovementMessage(
         role="assistant",
-        content=f"Improvement plan generated: {parsed_result['improvement_plan'][:100]}...",
+        content=f"Improvement plan: {parsed_result['change_focus']} - {parsed_result['improvement_plan'][:100]}...",
         type="improvement",
         improvement_plan=parsed_result["improvement_plan"],
         root_cause_analysis=parsed_result["root_cause_analysis"],
         recommended_actions=parsed_result["recommended_actions"],
-        restart_point=parsed_result["restart_point"]
+        restart_point=parsed_result["restart_point"],
+        change_focus=parsed_result["change_focus"]
     )
 
     updated_history = improvement_history + [
-        f"Iteration {current_iteration + 1}: {current_accuracy}% - {parsed_result['root_cause_analysis'][:100]}"]
+        f"Iteration {current_iteration + 1}: {current_accuracy}% - Focus: {parsed_result['change_focus']}"]
 
     existing_messages = state.get("messages", [])
-
-    return {
-        "data_file_path": state["data_file_path"],
-        "data_summary": state["data_summary"],
-        "user_objective": state["user_objective"],
-        "iteration_count": current_iteration + 1,
-        "max_iterations": max_iterations,
-        "improvement_history": updated_history,
-        "messages": existing_messages + [improvement_message],
-        "data_analysis": state.get("data_analysis", {}),
-        "target_analysis": state.get("target_analysis", {}),
-        "feature_engineering": state.get("feature_engineering", {}),
-    }
+    return create_return_state(state, existing_messages + [improvement_message], updated_solution_history,
+                               updated_best_solution, updated_history, parsed_result["change_focus"])
 
 
-def get_accuracy_history(messages) -> list:
-    accuracy_history = []
+def create_solution_snapshot(state: MLState, iteration: int, accuracy: float,
+                             execution_results: dict) -> SolutionSnapshot:
+    generated_code = ""
+    messages = state.get("messages", [])
 
-    for message in messages:
+    for message in reversed(messages):
         msg_data = None
-
         if hasattr(message, 'additional_kwargs'):
             msg_data = message.additional_kwargs
         elif isinstance(message, dict):
             msg_data = message
 
-        if msg_data and msg_data.get("type") == "code_execution":
-            metrics = msg_data.get("model_metrics", {})
-            if "accuracy" in metrics:
-                accuracy_history.append(metrics["accuracy"])
+        if msg_data and msg_data.get("type") == "code_generation":
+            generated_code = msg_data.get("generated_code", "")
+            break
 
-    return accuracy_history
+    return SolutionSnapshot(
+        iteration=iteration,
+        accuracy=accuracy,
+        model_metrics=execution_results.get("model_metrics", {}),
+        data_analysis=state.get("data_analysis", {}),
+        target_analysis=state.get("target_analysis", {}),
+        feature_engineering=state.get("feature_engineering", {}),
+        generated_code=generated_code,
+        status="success" if accuracy > 0 else "failed",
+        timestamp=datetime.now().isoformat()
+    )
+
+
+def build_solution_history_context(solution_history: list, current_best: dict, current_accuracy: float) -> str:
+    if not solution_history:
+        return "No previous solutions to compare with. This is the first iteration."
+
+    context_parts = []
+    context_parts.append("SOLUTION PERFORMANCE HISTORY:")
+
+    for solution in solution_history:
+        status_marker = "BEST" if current_best and solution['iteration'] == current_best['iteration'] else "    "
+        context_parts.append(
+            f"{status_marker} Iteration {solution['iteration']}: {solution['accuracy']:.3f} accuracy - {solution['status']}")
+
+    if current_best:
+        context_parts.append(f"\nBEST SOLUTION SO FAR:")
+        context_parts.append(f"- Accuracy: {current_best['accuracy']:.3f}")
+        context_parts.append(f"- Iteration: {current_best['iteration']}")
+        context_parts.append(f"- Algorithm: {extract_algorithm_from_code(current_best.get('generated_code', ''))}")
+
+        if current_accuracy > 0:
+            improvement = current_accuracy - current_best["accuracy"]
+            if improvement > 0.02:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} (+{improvement:.3f}) - SIGNIFICANT IMPROVEMENT!")
+            elif improvement > 0:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} (+{improvement:.3f}) - marginal improvement")
+            elif improvement < -0.02:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} ({improvement:.3f}) - SIGNIFICANT DEGRADATION")
+            else:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} ({improvement:.3f}) - similar performance")
+    else:
+        context_parts.append("\nNo successful solutions yet.")
+
+    return "\n".join(context_parts)
+
+
+def extract_algorithm_from_code(code: str) -> str:
+    if "RandomForestClassifier" in code:
+        return "Random Forest"
+    elif "LogisticRegression" in code:
+        return "Logistic Regression"
+    elif "XGBClassifier" in code:
+        return "XGBoost"
+    elif "SVC" in code:
+        return "SVM"
+    elif "GradientBoostingClassifier" in code:
+        return "Gradient Boosting"
+    else:
+        return "Unknown"
+
+
+def create_return_state(state: MLState, messages: list, solution_history: list, best_solution: dict,
+                        improvement_history: list = None, change_focus: str = None) -> dict:
+    if improvement_history is None:
+        improvement_history = state.get("improvement_history", [])
+
+    print(f"=== CREATE RETURN STATE DEBUG ===")
+    print(f"Solution history length: {len(solution_history)}")
+    print(f"Best solution: {best_solution.get('accuracy', 'None') if best_solution else 'None'}")
+    print(f"Change focus: {change_focus}")
+    print("=== END RETURN STATE DEBUG ===")
+
+    return {
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
+        "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0) + 1,
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": improvement_history,
+        "messages": messages,
+        "data_analysis": state.get("data_analysis", {}),
+        "target_analysis": state.get("target_analysis", {}),
+        "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": solution_history,
+        "current_best_solution": best_solution,
+        "change_focus": change_focus
+    }
 
 
 def get_validation_results_from_messages(messages) -> dict:

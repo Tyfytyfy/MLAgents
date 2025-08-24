@@ -124,7 +124,9 @@ def get_analysis_results(final_state: MLState) -> dict:
         "data_analysis": final_state.get("data_analysis", {}),
         "target_analysis": final_state.get("target_analysis", {}),
         "feature_engineering": final_state.get("feature_engineering", {}),
-        "messages": final_state.get("messages", [])
+        "messages": final_state.get("messages", []),
+        "solution_history": final_state.get("solution_history", []),
+        "current_best_solution": final_state.get("current_best_solution")
     }
 
 
@@ -250,19 +252,23 @@ def get_improvement_results(final_state: MLState) -> dict:
                     "improvement_plan": message.additional_kwargs.get("improvement_plan", ""),
                     "root_cause_analysis": message.additional_kwargs.get("root_cause_analysis", ""),
                     "recommended_actions": message.additional_kwargs.get("recommended_actions", []),
-                    "restart_point": message.additional_kwargs.get("restart_point", "")
+                    "restart_point": message.additional_kwargs.get("restart_point", ""),
+                    "change_focus": message.additional_kwargs.get("change_focus", "")
                 })
         elif isinstance(message, dict) and message.get("type") == "improvement":
             improvement_attempts.append({
                 "improvement_plan": message.get("improvement_plan", ""),
                 "root_cause_analysis": message.get("root_cause_analysis", ""),
                 "recommended_actions": message.get("recommended_actions", []),
-                "restart_point": message.get("restart_point", "")
+                "restart_point": message.get("restart_point", ""),
+                "change_focus": message.get("change_focus", "")
             })
 
     return {
         "improvement_attempts": improvement_attempts,
         "total_iterations": final_state.get("iteration_count", 0),
         "max_iterations": final_state.get("max_iterations", 3),
-        "improvement_history": final_state.get("improvement_history", [])
+        "improvement_history": final_state.get("improvement_history", []),
+        "solution_history": final_state.get("solution_history", []),
+        "current_best_solution": final_state.get("current_best_solution")
     }

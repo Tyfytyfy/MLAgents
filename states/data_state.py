@@ -1,4 +1,4 @@
-from typing import TypedDict, List, Annotated
+from typing import TypedDict, List, Annotated, Optional, Dict, Any
 
 from langgraph.graph import add_messages
 
@@ -30,20 +30,8 @@ class FeatureEngineeringMessage(TypedDict):
     scaling_method: str
     features_to_drop: List[str]
 
-class MLState(TypedDict):
-    data_file_path: str
-    data_summary: dict
-    messages: Annotated[list, add_messages]
-    iteration_count: int
-    max_iterations: int
-    improvement_history: List[str]
-    data_analysis: dict
-    target_analysis: dict
-    feature_engineering: dict
-    user_objective: str
-
 class CodeGenerationMessage(TypedDict):
-    role: str 
+    role: str
     content: str
     type: str
     generated_code: str
@@ -87,3 +75,30 @@ class ImprovementMessage(TypedDict):
     root_cause_analysis: str
     recommended_actions: List[str]
     restart_point: str
+    change_focus: str
+
+class SolutionSnapshot(TypedDict):
+    iteration: int
+    accuracy: float
+    model_metrics: Dict[str, Any]
+    data_analysis: Dict[str, Any]
+    target_analysis: Dict[str, Any]
+    feature_engineering: Dict[str, Any]
+    generated_code: str
+    status: str
+    timestamp: str
+
+class MLState(TypedDict):
+    data_file_path: str
+    data_summary: dict
+    messages: Annotated[list, add_messages]
+    iteration_count: int
+    max_iterations: int
+    improvement_history: List[str]
+    data_analysis: dict
+    target_analysis: dict
+    feature_engineering: dict
+    user_objective: str
+    solution_history: List[SolutionSnapshot]
+    current_best_solution: Optional[SolutionSnapshot]
+    change_focus: Optional[str]

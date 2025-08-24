@@ -9,11 +9,15 @@ from states.data_state import MLState, ValidationMessage
 
 load_dotenv()
 
+
 def validation_agent_node(state: MLState) -> MLState:
     time.sleep(3)
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     execution_results = get_execution_results_from_messages(state.get("messages", []))
+    current_best = state.get("current_best_solution")
+    solution_history = state.get("solution_history", [])
+    change_focus = state.get("change_focus")
 
     if not execution_results or execution_results.get("execution_status") != "success":
         error_message = ValidationMessage(
@@ -28,60 +32,62 @@ def validation_agent_node(state: MLState) -> MLState:
         )
 
         existing_messages = state.get("messages", [])
-        return {
-            "data_file_path": state["data_file_path"],
-            "data_summary": state["data_summary"],
-            "user_objective": state["user_objective"],
-            "iteration_count": state.get("iteration_count", 0),
-            "max_iterations": state.get("max_iterations", 3),
-            "improvement_history": state.get("improvement_history", []),
-            "messages": existing_messages + [error_message],
-            "data_analysis": state.get("data_analysis", {}),
-            "target_analysis": state.get("target_analysis", {}),
-            "feature_engineering": state.get("feature_engineering", {}),
-        }
+        return create_return_state(state, existing_messages + [error_message])
 
     parsed_requirements = extract_requirements_with_llm(state["user_objective"], llm)
+    current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
+
+    comparison_context = build_performance_comparison_context(current_best, current_accuracy, solution_history,
+                                                              change_focus)
 
     prompt = f"""
-    Validate this ML model based on user requirements and execution results:
+    You are an advanced ML model validator with solution tracking capabilities.
 
     User Objective: {state['user_objective']}
-
     Extracted Requirements: {parsed_requirements}
 
-    Execution Results:
+    CURRENT EXECUTION RESULTS:
     - Status: {execution_results.get('execution_status', '')}
     - Model Metrics: {execution_results.get('model_metrics', {})}
     - Execution Logs: {execution_results.get('execution_logs', '')}
 
-    Data Analysis Context:
+    PERFORMANCE COMPARISON CONTEXT:
+    {comparison_context}
+
+    DATA & MODEL CONTEXT:
     - Problem Type: {state.get('target_analysis', {}).get('problem_type', '')}
     - Dataset Profile: {state.get('data_analysis', {}).get('profile', '')}
     - Feature Engineering: {state.get('feature_engineering', {}).get('plan', '')}
+    - Change Focus This Iteration: {change_focus or 'initial_run'}
 
-    Perform comprehensive validation:
-    1. Check if model metrics meet the extracted requirements
-    2. Analyze if model performance is appropriate for the problem
-    3. Evaluate business requirements compliance
-    4. Identify potential issues (overfitting, underfitting, etc.)
-    5. Provide specific improvement suggestions if needed
+    VALIDATION CRITERIA:
+    1. Compare current performance against best historical performance
+    2. Evaluate if the focused change (if any) had positive impact
+    3. Check if model meets user requirements
+    4. Assess model quality and potential issues
+    5. Determine if this solution should become the new best solution
+
+    Your decision logic:
+    - "passed": Current model meets requirements AND (is best so far OR shows clear improvement)
+    - "needs_improvement": Model works but has clear improvement potential
+    - "failed": Model has serious issues or significantly worse than best solution
 
     Return ONLY valid JSON in this exact format:
     {{
         "validation_status": "passed | failed | needs_improvement",
-        "model_assessment": "detailed assessment of model performance and quality",
-        "improvement_suggestions": ["suggestion1", "suggestion2", "suggestion3"],
+        "model_assessment": "detailed assessment comparing current vs best solution and evaluating the focused change impact",
+        "improvement_suggestions": ["specific suggestion based on comparison with best solution"],
         "performance_analysis": {{
-            "metrics_evaluation": "analysis of accuracy, precision, etc.",
+            "current_vs_best": "direct comparison with best solution",
+            "change_impact": "assessment of whether the focused change helped",
             "business_fit": "how well model meets business needs",
-            "technical_quality": "code quality, model selection appropriateness"
+            "technical_quality": "model quality assessment"
         }},
         "requirements_met": {{
             "accuracy_requirement": true/false,
-            "speed_requirement": true/false,
-            "explainability_requirement": true/false,
-            "other_requirements": true/false
+            "improvement_over_best": true/false,
+            "focused_change_effective": true/false,
+            "ready_for_production": true/false
         }}
     }}
     """
@@ -113,12 +119,52 @@ def validation_agent_node(state: MLState) -> MLState:
 
     print("=== VALIDATION AGENT RESULTS ===")
     print(f"Status: {parsed_result['validation_status']}")
-    print(f"Requirements Met: {parsed_result['requirements_met']}")
-    print(f"Assessment: {parsed_result['model_assessment']}")
+    print(f"Current vs Best: {parsed_result['performance_analysis'].get('current_vs_best', 'N/A')}")
+    print(f"Change Impact: {parsed_result['performance_analysis'].get('change_impact', 'N/A')}")
     print("=== END VALIDATION RESULTS ===")
 
     existing_messages = state.get("messages", [])
+    return create_return_state(state, existing_messages + [validation_message])
 
+
+def build_performance_comparison_context(current_best: dict, current_accuracy: float, solution_history: list,
+                                         change_focus: str) -> str:
+    if not current_best:
+        return f"FIRST SOLUTION: Current accuracy {current_accuracy:.3f} - no previous solutions to compare with."
+
+    best_accuracy = current_best.get("accuracy", 0)
+    improvement = current_accuracy - best_accuracy
+
+    context_parts = []
+    context_parts.append(f"PERFORMANCE COMPARISON:")
+    context_parts.append(
+        f"- Best Solution: {best_accuracy:.3f} accuracy (Iteration {current_best.get('iteration', 'N/A')})")
+    context_parts.append(f"- Current Result: {current_accuracy:.3f} accuracy")
+    context_parts.append(f"- Difference: {improvement:+.3f}")
+
+    if change_focus:
+        context_parts.append(f"- Change Focus: {change_focus}")
+
+    if improvement > 0.02:
+        context_parts.append("- ASSESSMENT: Significant improvement - this could be the new best solution")
+    elif improvement > 0.005:
+        context_parts.append("- ASSESSMENT: Marginal improvement - modest progress")
+    elif improvement > -0.005:
+        context_parts.append("- ASSESSMENT: Similar performance - no clear change")
+    elif improvement > -0.02:
+        context_parts.append("- ASSESSMENT: Marginal degradation - minor setback")
+    else:
+        context_parts.append("- ASSESSMENT: Significant degradation - this approach is not working")
+
+    if len(solution_history) > 0:
+        context_parts.append(f"\nRECENT PERFORMANCE TREND:")
+        for solution in solution_history[-3:]:
+            context_parts.append(f"- Iteration {solution['iteration']}: {solution['accuracy']:.3f}")
+
+    return "\n".join(context_parts)
+
+
+def create_return_state(state: MLState, messages: list) -> dict:
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -126,10 +172,13 @@ def validation_agent_node(state: MLState) -> MLState:
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
         "improvement_history": state.get("improvement_history", []),
-        "messages": existing_messages + [validation_message],
+        "messages": messages,
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus")
     }
 
 
@@ -149,16 +198,6 @@ def get_execution_results_from_messages(messages) -> dict:
                 "execution_logs": msg_data.get("execution_logs", ""),
                 "error_details": msg_data.get("error_details", "")
             }
-
-    print("=== DEBUG: MESSAGES FOUND ===")
-    for i, msg in enumerate(messages):
-        if hasattr(msg, 'content'):
-            print(f"Message {i}: AIMessage, content preview: {str(msg.content)[:100]}")
-            if hasattr(msg, 'additional_kwargs'):
-                print(f"  additional_kwargs: {msg.additional_kwargs}")
-        else:
-            print(f"Message {i}: {type(msg)}, keys: {msg.keys() if isinstance(msg, dict) else 'N/A'}")
-    print("=== END DEBUG ===")
 
     return {}
 
@@ -200,10 +239,6 @@ def extract_requirements_with_llm(user_objective: str, llm) -> dict:
     try:
         response = llm.invoke([HumanMessage(content=requirements_prompt)])
         result = response.content
-
-        print("=== REQUIREMENTS EXTRACTION ===")
-        print(result)
-        print("=== END REQUIREMENTS ===")
 
         if "```json" in result:
             json_str = result.split("```json")[1].split("```")[0].strip()
