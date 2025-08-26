@@ -9,6 +9,7 @@ from utils.data_utils import get_data_for_llm_analysis
 
 load_dotenv()
 
+
 def data_agent_node(state: MLState) -> MLState:
     time.sleep(3)
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
@@ -78,4 +79,7 @@ def data_agent_node(state: MLState) -> MLState:
         },
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": [],
+        "current_best_solution": None,
+        "change_focus": None
     }

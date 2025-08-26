@@ -12,6 +12,7 @@ class DataAnalysisMessage(TypedDict):
     data_types: str
     missing_data: str
 
+
 class TargetAnalysisMessage(TypedDict):
     role: str
     content: str
@@ -19,6 +20,7 @@ class TargetAnalysisMessage(TypedDict):
     target_variable: str
     problem_type: str
     target_analysis: str
+
 
 class FeatureEngineeringMessage(TypedDict):
     role: str
@@ -30,6 +32,7 @@ class FeatureEngineeringMessage(TypedDict):
     scaling_method: str
     features_to_drop: List[str]
 
+
 class CodeGenerationMessage(TypedDict):
     role: str
     content: str
@@ -37,6 +40,7 @@ class CodeGenerationMessage(TypedDict):
     generated_code: str
     pipeline_code: str
     model_code: str
+
 
 class CodeExecutionMessage(TypedDict):
     role: str
@@ -49,6 +53,7 @@ class CodeExecutionMessage(TypedDict):
     saved_model_path: str
     feature_importance: dict
 
+
 class ValidationMessage(TypedDict):
     role: str
     content: str
@@ -59,6 +64,7 @@ class ValidationMessage(TypedDict):
     performance_analysis: dict
     requirements_met: dict
 
+
 class ExplanationMessage(TypedDict):
     role: str
     content: str
@@ -66,6 +72,7 @@ class ExplanationMessage(TypedDict):
     feature_importance: dict
     model_explanation: str
     domain_validation: str
+
 
 class ImprovementMessage(TypedDict):
     role: str
@@ -77,6 +84,7 @@ class ImprovementMessage(TypedDict):
     restart_point: str
     change_focus: str
 
+
 class SolutionSnapshot(TypedDict):
     iteration: int
     accuracy: float
@@ -87,6 +95,7 @@ class SolutionSnapshot(TypedDict):
     generated_code: str
     status: str
     timestamp: str
+
 
 class MLState(TypedDict):
     data_file_path: str

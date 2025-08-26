@@ -7,8 +7,9 @@ from states.data_state import MLState, CodeGenerationMessage
 
 load_dotenv()
 
+
 def code_generator_agent_node(state: MLState) -> MLState:
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = ChatOpenAI(model="gpt-4o", temperature=0.1)
 
     data_analysis = state.get("data_analysis", {})
     target_analysis = state.get("target_analysis", {})
@@ -116,6 +117,9 @@ Return ONLY a valid JSON object in the following format:
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": [],
+        "current_best_solution": None,
+        "change_focus": None
     }
 
 

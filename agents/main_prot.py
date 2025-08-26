@@ -1,81 +1,15 @@
 import pandas as pd
-from sklearn.datasets import load_iris
 from io import StringIO
 from dotenv import load_dotenv
 
+from utils.print_details import display_explanation_results, display_validation_results, \
+    display_feature_engineering_results, display_target_analysis_results, display_data_analysis_results, \
+    display_improvement_details, display_solution_tracking_details
 from workflow import create_ml_workflow, get_analysis_results, get_validation_results, get_explanation_results, \
     get_improvement_results, get_execution_results
 from utils.data_utils import create_data_summary_from_string
 
 load_dotenv()
-
-
-def display_solution_tracking_details(analysis_results, result):
-    print("\n" + "=" * 60)
-    print("SOLUTION TRACKING & PERFORMANCE HISTORY")
-    print("=" * 60)
-
-    solution_history = analysis_results.get('solution_history', [])
-    current_best = analysis_results.get('current_best_solution')
-
-    if not solution_history:
-        print("No solution history available - this indicates first successful run or no iterations needed.")
-
-        final_execution = get_execution_results(result)
-        if final_execution.get('model_metrics', {}).get('accuracy'):
-            print(f"\nFINAL MODEL PERFORMANCE:")
-            print(f"   Accuracy: {final_execution['model_metrics']['accuracy']:.2f}%")
-            print(f"   Status: {final_execution.get('execution_status', 'unknown')}")
-        return
-
-    print(f"\nSOLUTION PERFORMANCE TIMELINE:")
-    for solution in solution_history:
-        status_marker = "BEST" if current_best and solution['iteration'] == current_best['iteration'] else "    "
-        print(
-            f"{status_marker} Iteration {solution['iteration']}: {solution['accuracy']:.3f} accuracy - {solution['status']} ({solution['timestamp'][:19]})")
-
-    if current_best:
-        print(f"\nBEST SOLUTION DETAILS:")
-        print(f"   Accuracy: {current_best['accuracy']:.3f}")
-        print(f"   Iteration: {current_best['iteration']}")
-        print(f"   Timestamp: {current_best['timestamp'][:19]}")
-        print(f"   Status: {current_best['status']}")
-
-        if 'model_metrics' in current_best and current_best['model_metrics']:
-            print(f"   Model Metrics: {current_best['model_metrics']}")
-
-    print("\n" + "=" * 60)
-
-
-def display_improvement_details(improvement_results):
-    print("\n" + "=" * 50)
-    print("IMPROVEMENT & ITERATION DETAILS")
-    print("=" * 50)
-
-    print(f"Total Iterations: {improvement_results['total_iterations']}")
-    print(f"Max Iterations: {improvement_results['max_iterations']}")
-
-    if improvement_results['improvement_history']:
-        print(f"\nImprovement History:")
-        for i, history_item in enumerate(improvement_results['improvement_history'], 1):
-            print(f"  {i}. {history_item}")
-
-    if improvement_results['improvement_attempts']:
-        print(f"\nDetailed Improvement Attempts:")
-        for i, attempt in enumerate(improvement_results['improvement_attempts'], 1):
-            print(f"\n--- Attempt {i} ---")
-            print(f"Change Focus: {attempt.get('change_focus', 'N/A')}")
-            print(f"Root Cause: {attempt['root_cause_analysis']}")
-            print(f"Improvement Plan: {attempt['improvement_plan']}")
-            print(f"Recommended Actions:")
-            for j, action in enumerate(attempt['recommended_actions'], 1):
-                print(f"  {j}. {action}")
-            print(f"Restart Point: {attempt['restart_point']}")
-    else:
-        print("\nNo improvement attempts needed - model succeeded on first try!")
-
-    print("=" * 50)
-
 
 def main():
     print("=== WINE QUALITY DATASET ANALYSIS WITH SOLUTION TRACKING ===")
@@ -93,7 +27,7 @@ def main():
     initial_state = {
         "data_file_path": "WineQT.csv",
         "data_summary": data_summary,
-        "user_objective": "I want to classify wine quality with accuracy of 75%",
+        "user_objective": "I want to classify wine quality with accuracy of 70%",
         "iteration_count": 0,
         "max_iterations": 3,
         "improvement_history": [],
@@ -107,7 +41,7 @@ def main():
     }
 
     print("Running ML workflow analysis with solution tracking...")
-    result = workflow.invoke(initial_state)
+    result = workflow.invoke(initial_state, {"recursion_limit": 50})
 
     analysis = get_analysis_results(result)
     validation = get_validation_results(result)

@@ -28,6 +28,9 @@ def explanation_agent_node(state: MLState) -> MLState:
             "data_analysis": state.get("data_analysis", {}),
             "target_analysis": state.get("target_analysis", {}),
             "feature_engineering": state.get("feature_engineering", {}),
+            "solution_history": [],
+            "current_best_solution": None,
+            "change_focus": None
         }
 
     real_feature_importance = execution_results.get('feature_importance', {})
@@ -120,6 +123,9 @@ def explanation_agent_node(state: MLState) -> MLState:
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": [],
+        "current_best_solution": None,
+        "change_focus": None
     }
 
 

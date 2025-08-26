@@ -130,6 +130,9 @@ Return ONLY valid JSON:
             "scaling_method": parsed_result["scaling_method"],
             "features_to_drop": parsed_result["features_to_drop"]
         },
+        "solution_history": [],
+        "current_best_solution": None,
+        "change_focus": None
     }
 
 

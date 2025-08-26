@@ -1,11 +1,12 @@
 import json
 import re
 import time
+from datetime import datetime
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
-from states.data_state import MLState, ValidationMessage
+from states.data_state import MLState, ValidationMessage, SolutionSnapshot
 
 load_dotenv()
 
@@ -32,7 +33,21 @@ def validation_agent_node(state: MLState) -> MLState:
         )
 
         existing_messages = state.get("messages", [])
-        return create_return_state(state, existing_messages + [error_message])
+        return {
+            "data_file_path": state["data_file_path"],
+            "data_summary": state["data_summary"],
+            "user_objective": state["user_objective"],
+            "iteration_count": state.get("iteration_count", 0),
+            "max_iterations": state.get("max_iterations", 3),
+            "improvement_history": state.get("improvement_history", []),
+            "messages": existing_messages + [error_message],
+            "data_analysis": state.get("data_analysis", {}),
+            "target_analysis": state.get("target_analysis", {}),
+            "feature_engineering": state.get("feature_engineering", {}),
+            "solution_history": state.get("solution_history", []),
+            "current_best_solution": state.get("current_best_solution"),
+            "change_focus": state.get("change_focus")
+        }
 
     parsed_requirements = extract_requirements_with_llm(state["user_objective"], llm)
     current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
@@ -106,6 +121,54 @@ def validation_agent_node(state: MLState) -> MLState:
 
     parsed_result = json.loads(json_str)
 
+    if current_accuracy > 0 and execution_results.get("execution_status") == "success":
+        generated_code = ""
+        messages = state.get("messages", [])
+
+        for message in reversed(messages):
+            msg_data = None
+            if hasattr(message, 'additional_kwargs'):
+                msg_data = message.additional_kwargs
+            elif isinstance(message, dict):
+                msg_data = message
+
+            if msg_data and msg_data.get("type") == "code_generation":
+                generated_code = msg_data.get("generated_code", "")
+                break
+
+        new_snapshot = SolutionSnapshot(
+            iteration=state.get("iteration_count", 0),
+            accuracy=current_accuracy,
+            model_metrics=execution_results.get("model_metrics", {}),
+            data_analysis=state.get("data_analysis", {}),
+            target_analysis=state.get("target_analysis", {}),
+            feature_engineering=state.get("feature_engineering", {}),
+            generated_code=generated_code,
+            status="success",
+            timestamp=datetime.now().isoformat()
+        )
+
+        updated_solution_history = state.get("solution_history", []).copy()
+        updated_solution_history.append(new_snapshot)
+
+        current_best = state.get("current_best_solution")
+        updated_best_solution = current_best
+
+        if not current_best or current_accuracy > current_best.get("accuracy", 0):
+            updated_best_solution = new_snapshot
+            print(f"=== NEW BEST SOLUTION: {current_accuracy:.2f}% ===")
+
+        print(f"=== VALIDATION SNAPSHOT DEBUG ===")
+        print(f"Created snapshot for iteration {state.get('iteration_count', 0)}")
+        print(f"Current accuracy: {current_accuracy}")
+        print(
+            f"Best solution accuracy: {updated_best_solution.get('accuracy', 0) if updated_best_solution else 'None'}")
+        print("=== END VALIDATION SNAPSHOT DEBUG ===")
+    else:
+        updated_solution_history = state.get("solution_history", [])
+        updated_best_solution = state.get("current_best_solution")
+        print("=== NO SNAPSHOT CREATED: Execution failed or no accuracy ===")
+
     validation_message = ValidationMessage(
         role="assistant",
         content=f"Model validation {parsed_result['validation_status']}: {parsed_result['model_assessment'][:100]}...",
@@ -124,7 +187,21 @@ def validation_agent_node(state: MLState) -> MLState:
     print("=== END VALIDATION RESULTS ===")
 
     existing_messages = state.get("messages", [])
-    return create_return_state(state, existing_messages + [validation_message])
+    return {
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
+        "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0),
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": state.get("improvement_history", []),
+        "messages": existing_messages + [validation_message],
+        "data_analysis": state.get("data_analysis", {}),
+        "target_analysis": state.get("target_analysis", {}),
+        "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": updated_solution_history,
+        "current_best_solution": updated_best_solution,
+        "change_focus": state.get("change_focus")
+    }
 
 
 def build_performance_comparison_context(current_best: dict, current_accuracy: float, solution_history: list,
@@ -162,24 +239,6 @@ def build_performance_comparison_context(current_best: dict, current_accuracy: f
             context_parts.append(f"- Iteration {solution['iteration']}: {solution['accuracy']:.3f}")
 
     return "\n".join(context_parts)
-
-
-def create_return_state(state: MLState, messages: list) -> dict:
-    return {
-        "data_file_path": state["data_file_path"],
-        "data_summary": state["data_summary"],
-        "user_objective": state["user_objective"],
-        "iteration_count": state.get("iteration_count", 0),
-        "max_iterations": state.get("max_iterations", 3),
-        "improvement_history": state.get("improvement_history", []),
-        "messages": messages,
-        "data_analysis": state.get("data_analysis", {}),
-        "target_analysis": state.get("target_analysis", {}),
-        "feature_engineering": state.get("feature_engineering", {}),
-        "solution_history": state.get("solution_history", []),
-        "current_best_solution": state.get("current_best_solution"),
-        "change_focus": state.get("change_focus")
-    }
 
 
 def get_execution_results_from_messages(messages) -> dict:
