@@ -58,13 +58,12 @@ STRATEGIC DECISION RULES:
 3. If marginal change: Continue with different single focused approach
 
     SINGLE CHANGE FOCUS OPTIONS (choose only ONE):
-- "hyperparameter_tuning": Only optimize model hyperparameters → restart at code_generator_agent
-- "feature_engineering_method": Only change encoding/scaling approach → restart at feature_agent
-- "feature_selection": Only optimize which features to use → restart at feature_agent
-- "model_algorithm": Only change the ML algorithm → restart at code_generator_agent
-- "class_balancing": Only address class imbalance → restart at feature_agent
-- "rollback_and_tune": Return to best solution + minor optimization → restart at feature_agent
-- "data_preprocessing": Only change data cleaning/preprocessing → restart at data_agent
+- "hyperparameter_tuning": Only optimize model hyperparameters -> restart at code_generator_agent
+- "encoding_method": Only change encoding approach ->  restart at feature_agent
+- "scaling_method": Only change scaling approach ->  restart at feature_agent
+- "feature_selection": Only optimize which features to use ->  restart at feature_agent
+- "model_algorithm": Only change the ML algorithm ->  restart at code_generator_agent
+- "class_balancing": Only address class imbalance ->  restart at feature_agent
 
 Your task: Analyze the situation and recommend exactly ONE focused change.
 
@@ -148,7 +147,7 @@ def create_solution_snapshot(state: MLState, iteration: int, accuracy: float,
     )
 
 
-def build_solution_history_context(solution_history: list, current_best: dict, current_accuracy: float) -> str:
+def build_solution_history_context(solution_history: list, current_best: SolutionSnapshot, current_accuracy: float) -> str:
     if not solution_history:
         return "No previous solutions to compare with. This is the first iteration."
 
@@ -156,9 +155,9 @@ def build_solution_history_context(solution_history: list, current_best: dict, c
     context_parts.append("SOLUTION PERFORMANCE HISTORY:")
 
     for solution in solution_history:
-        status_indicator = "🏆" if current_best and solution["iteration"] == current_best["iteration"] else "📊"
+        status_marker = "BEST" if current_best and solution['iteration'] == current_best['iteration'] else "    "
         context_parts.append(
-            f"{status_indicator} Iteration {solution['iteration']}: {solution['accuracy']:.3f} accuracy - {solution['status']}")
+            f"{status_marker} Iteration {solution['iteration']}: {solution['accuracy']:.3f} accuracy - {solution['status']}")
 
     if current_best:
         context_parts.append(f"\nBEST SOLUTION SO FAR:")
@@ -189,8 +188,8 @@ def build_solution_history_context(solution_history: list, current_best: dict, c
 
 
 
-def create_return_state(state: MLState, messages: list, solution_history: list, best_solution: dict,
-                        improvement_history: list = None, change_focus: str = None) -> dict:
+def create_return_state(state: MLState, messages: list, solution_history: list, best_solution: SolutionSnapshot,
+                        improvement_history: list = None, change_focus: str = None) -> MLState:
     if improvement_history is None:
         improvement_history = state.get("improvement_history", [])
 

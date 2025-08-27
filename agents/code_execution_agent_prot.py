@@ -57,8 +57,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
     print("=== CODE DUPLICATE CHECK ===")
     print(f"Current iteration: {current_iteration}")
-    print(f"Current code hash: {code_hash}")
-    print(f"Previous hashes: {previous_code_hashes}")
+    #print(f"Current code hash: {code_hash}")
+    #print(f"Previous hashes: {previous_code_hashes}")
 
     if code_hash in previous_code_hashes:
         print("DUPLICATE CODE DETECTED!")
@@ -83,9 +83,9 @@ def code_executor_agent_node(state: MLState) -> MLState:
     previous_code_hashes.add(code_hash)
     print("=== END DUPLICATE CHECK ===")
 
-    print("=== GENERATED CODE DEBUG ===")
-    print("First 500 characters of generated code:")
-    print(generated_code[:500])
+   #print("=== GENERATED CODE DEBUG ===")
+    #print("First 500 characters of generated code:")
+    #print(generated_code[:500])
     print("=== END CODE DEBUG ===")
 
     execution_result = execute_python_code_with_auto_install(generated_code, state["data_file_path"])
@@ -110,8 +110,8 @@ Provide analysis of what went wrong and suggestions for fixes.
         error_analysis = response.content
 
         print("=== CODE EXECUTOR ERROR ANALYSIS ===")
-        print(error_analysis)
-        print("=== END ERROR ANALYSIS ===")
+        #print(error_analysis)
+        #print("=== END ERROR ANALYSIS ===")
     else:
         error_analysis = ""
 
@@ -128,13 +128,13 @@ Provide analysis of what went wrong and suggestions for fixes.
     )
 
     print("=== CODE EXECUTOR AGENT RESULTS ===")
-    print(f"Status: {execution_result['status']}")
-    print(f"Logs: {execution_result['logs']}")
+    #print(f"Status: {execution_result['status']}")
+    #print(f"Logs: {execution_result['logs']}")
     if execution_result.get('metrics'):
         print(f"Metrics: {execution_result['metrics']}")
     if execution_result.get('feature_importance'):
         print(f"Feature Importance: {execution_result['feature_importance']}")
-    print("=== END CODE EXECUTOR RESULTS ===")
+    #print("=== END CODE EXECUTOR RESULTS ===")
 
     existing_messages = state.get("messages", [])
     return create_return_state(state, existing_messages + [execution_message])
@@ -144,15 +144,15 @@ def execute_python_code_with_auto_install(code: str, file_path: str) -> dict:
     try:
         with tempfile.TemporaryDirectory() as temp_dir:
             print(f"=== EXECUTION DEBUG ===")
-            print(f"Using temp directory: {temp_dir}")
-            print(f"Source data file: {file_path}")
+            #print(f"Using temp directory: {temp_dir}")
+            #print(f"Source data file: {file_path}")
 
             data_file = os.path.join(temp_dir, "data.csv")
             import shutil
             shutil.copy2(file_path, data_file)
 
-            print(f"Copied data to: {data_file}")
-            print(f"Data file exists: {os.path.exists(data_file)}")
+            #print(f"Copied data to: {data_file}")
+            #print(f"Data file exists: {os.path.exists(data_file)}")
 
             data_file_python = data_file.replace("\\", "/")
 
@@ -201,9 +201,9 @@ except ImportError:
             with open(code_file, "w") as f:
                 f.write(auto_install_code)
 
-            print(f"Written code file to: {code_file}")
-            print(f"Code file size: {os.path.getsize(code_file)} bytes")
-            print("=== END EXECUTION DEBUG ===")
+            #print(f"Written code file to: {code_file}")
+            #print(f"Code file size: {os.path.getsize(code_file)} bytes")
+            #print("=== END EXECUTION DEBUG ===")
 
             result = subprocess.run(
                 [sys.executable, code_file],
@@ -219,11 +219,11 @@ except ImportError:
                 feature_importance = extract_feature_importance(temp_dir, output)
 
                 print("=== EXECUTION SUCCESS DEBUG ===")
-                print(f"Return code: {result.returncode}")
-                print(f"Output length: {len(output)} chars")
-                print(f"Extracted metrics: {metrics}")
-                print(f"Feature importance: {feature_importance}")
-                print("=== END SUCCESS DEBUG ===")
+                #print(f"Return code: {result.returncode}")
+               # print(f"Output length: {len(output)} chars")
+                #print(f"Extracted metrics: {metrics}")
+                #print(f"Feature importance: {feature_importance}")
+                #print("=== END SUCCESS DEBUG ===")
 
                 return {
                     "status": "success",
@@ -235,10 +235,10 @@ except ImportError:
                 }
             else:
                 print("=== EXECUTION FAILURE DEBUG ===")
-                print(f"Return code: {result.returncode}")
-                print(f"STDOUT: {result.stdout}")
-                print(f"STDERR: {result.stderr}")
-                print("=== END FAILURE DEBUG ===")
+                #print(f"Return code: {result.returncode}")
+                #print(f"STDOUT: {result.stdout}")
+                #print(f"STDERR: {result.stderr}")
+                #print("=== END FAILURE DEBUG ===")
 
                 return {
                     "status": "error",
@@ -269,7 +269,7 @@ except ImportError:
         }
 
 
-def create_return_state(state: MLState, messages: list) -> dict:
+def create_return_state(state: MLState, messages: list) -> MLState:
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -281,6 +281,9 @@ def create_return_state(state: MLState, messages: list) -> dict:
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus")
     }
 
 

@@ -4,6 +4,8 @@ import time
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
+
+from prompts.data_agent_prompts import data_agent_prompt
 from states.data_state import MLState, DataAnalysisMessage
 from utils.data_utils import get_data_for_llm_analysis
 
@@ -15,27 +17,7 @@ def data_agent_node(state: MLState) -> MLState:
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
-
-    prompt = f"""
-    User objective: {state['user_objective']}
-
-    Analyze this dataset:
-    {data_for_analysis}
-
-    Perform:
-    1. Check class balance
-    2. Identify NA values and outliers  
-    3. Generate descriptive statistics
-    4. Consider the user's goal when analyzing the dataset structure
-
-    Return ONLY valid JSON in this exact format:
-    {{
-        "profile": "brief description of the dataset in context of user objective",
-        "columns": ["col1", "col2", "col3"],
-        "types": "description of data types",
-        "missing": "missing data analysis"
-    }}
-    """
+    prompt = data_agent_prompt(state.get('user_objective'), data_for_analysis)
 
     response = llm.invoke([HumanMessage(content=prompt)])
     result = response.content
@@ -58,7 +40,8 @@ def data_agent_node(state: MLState) -> MLState:
         data_profile=parsed_result["profile"],
         columns=parsed_result["columns"],
         data_types=parsed_result["types"],
-        missing_data=parsed_result["missing"]
+        missing_data=parsed_result["missing"],
+        outliers_info=parsed_result["outliers"]
     )
 
     existing_messages = state.get("messages", [])
@@ -75,11 +58,12 @@ def data_agent_node(state: MLState) -> MLState:
             "profile": parsed_result["profile"],
             "columns": parsed_result["columns"],
             "types": parsed_result["types"],
-            "missing": parsed_result["missing"]
+            "missing": parsed_result["missing"],
+            "outliers": parsed_result["outliers"]
         },
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
-        "solution_history": [],
-        "current_best_solution": None,
-        "change_focus": None
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus")
     }

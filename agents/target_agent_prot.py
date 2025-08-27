@@ -4,6 +4,8 @@ import time
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
+
+from prompts.target_agent_prompts import target_agent_prompt
 from states.data_state import MLState, TargetAnalysisMessage
 from utils.data_utils import get_data_for_llm_analysis
 
@@ -16,32 +18,7 @@ def target_agent_node(state: MLState) -> MLState:
     data_analysis = state.get("data_analysis", {})
     data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
 
-    prompt = f"""
-    User objective: {state['user_objective']}
-
-    Analyze this data for target variable selection:
-
-    Data profile: {data_analysis.get('profile', '')}
-    Available columns: {data_analysis.get('columns', [])}
-    Data types: {data_analysis.get('types', '')}
-    Missing data info: {data_analysis.get('missing', '')}
-
-    Dataset details:
-    {data_for_analysis}
-
-    Perform:
-    1. Analyze each column as potential target variable considering user's objective
-    2. Check correlations and relationships between variables
-    3. Determine if this is classification or regression problem based on user goal
-    4. Recommend the most likely target variable with reasoning that aligns with user objective
-
-    Return ONLY valid JSON in this exact format:
-    {{
-        "target_variable": "recommended_column_name",
-        "problem_type": "classification or regression",
-        "target_analysis": "detailed reasoning for target selection and problem type considering user objective"
-    }}
-    """
+    prompt = target_agent_prompt(state.get("user_objective"), data_analysis, data_for_analysis)
 
     response = llm.invoke([HumanMessage(content=prompt)])
     result = response.content
@@ -83,4 +60,7 @@ def target_agent_node(state: MLState) -> MLState:
             "analysis": parsed_result["target_analysis"]
         },
         "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus")
     }

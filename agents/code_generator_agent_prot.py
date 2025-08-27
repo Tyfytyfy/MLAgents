@@ -105,7 +105,7 @@ Return ONLY a valid JSON object in the following format:
     )
 
     existing_messages = state.get("messages", [])
-
+    print(f"BEST SOLUTION: {state.get('current_best_solution')}")
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -117,9 +117,9 @@ Return ONLY a valid JSON object in the following format:
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
-        "solution_history": [],
-        "current_best_solution": None,
-        "change_focus": None
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus")
     }
 
 

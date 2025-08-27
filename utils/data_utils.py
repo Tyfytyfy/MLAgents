@@ -81,6 +81,9 @@ Missing Values:
 
 Categorical Information:
 {data_summary['categorical_info']}
+
+Outlier information:
+{data_summary['outlier_info']}
 """
     return analysis_text
 
@@ -101,6 +104,26 @@ def create_data_summary_from_string(data_string: str) -> Dict[str, Any]:
         stats = {}
         if len(numeric_cols) > 0:
             stats = df[numeric_cols].describe().to_dict()
+
+        outlier_info = {}
+        if len(numeric_cols) > 0:
+            for col in numeric_cols:
+                Q1 = df[col].quantile(0.25)
+                Q3 = df[col].quantile(0.75)
+                IQR = Q3 - Q1
+                lower_bound = Q1 - 1.5 * IQR
+                upper_bound = Q3 + 1.5 * IQR
+
+                outliers_mask = (df[col] < lower_bound) | (df[col] > upper_bound)
+                outliers_count = outliers_mask.sum()
+                outlier_percentage = (outliers_count / len(df)) * 100
+
+                if outliers_count > 0:
+                    outlier_info[col] = {
+                        "count": int(outliers_count),
+                        "percentage": round(outlier_percentage, 2),
+                        "bounds": {"lower": lower_bound, "upper": upper_bound}
+                    }
 
         missing_info = df.isnull().sum().to_dict()
         missing_info = {k: v for k, v in missing_info.items() if v > 0}
@@ -123,7 +146,8 @@ def create_data_summary_from_string(data_string: str) -> Dict[str, Any]:
             "statistics": stats,
             "missing_values": missing_info,
             "categorical_info": categorical_info,
-            "sample_size_used": len(df.head(1000))
+            "outlier_info": outlier_info,
+            "sample_size_used": len(df.head(1000)),
         }
 
     except Exception as e:
@@ -137,5 +161,6 @@ def create_data_summary_from_string(data_string: str) -> Dict[str, Any]:
             "statistics": {},
             "missing_values": {},
             "categorical_info": {},
-            "sample_size_used": 0
+            "outlier_info": {},
+            "sample_size_used": 0,
         }

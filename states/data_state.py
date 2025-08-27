@@ -11,6 +11,7 @@ class DataAnalysisMessage(TypedDict):
     columns: List[str]
     data_types: str
     missing_data: str
+    outliers_info: str
 
 
 class TargetAnalysisMessage(TypedDict):

@@ -3,8 +3,12 @@ import json
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
+
+from prompts.feature_agent_prompts import no_focus_change_feature_agent_prompt, focus_change_feature_agent_prompt, \
+    create_feature_message_from_config, create_feature_return_state
 from states.data_state import MLState, FeatureEngineeringMessage
 from utils.data_utils import get_data_for_llm_analysis
+from utils.extract_utils import extract_json_from_output
 
 load_dotenv()
 
@@ -18,133 +22,84 @@ def feature_agent_node(state: MLState) -> MLState:
     improvement_context = get_improvement_context(state)
     current_iteration = state.get("iteration_count", 0)
 
-    print("=== FEATURE AGENT DEBUG ===")
-    print(f"Current iteration: {current_iteration}")
-    print(f"Improvement context: {improvement_context}")
-    print("=== END FEATURE DEBUG ===")
+    change_focus = state.get("change_focus", None)
+    best_solution = state.get("current_best_solution", None)
 
-    if current_iteration > 0 and improvement_context:
-        prompt = f"""
-PREVIOUS MODEL FAILED - ITERATION {current_iteration}
-
-{improvement_context}
-
-User objective: {state['user_objective']}
-Data profile: {data_analysis.get('profile', '')}
-Available columns: {data_analysis.get('columns', [])}
-Target variable: {target_analysis.get('target_variable', '')}
-
-You MUST implement completely different feature engineering strategy than before.
-Based on the failure analysis above, create a new approach that addresses the specific issues mentioned.
-
-Return ONLY valid JSON:
-{{
-    "feature_plan": "completely different strategy from previous failed attempts",
-    "preprocessing_steps": ["new_step1", "new_step2", "new_step3"],
-    "encoding_method": "specific encoding method",
-    "scaling_method": "different scaling method than before", 
-    "features_to_drop": ["feature1", "feature2"]
-}}
-"""
+    if change_focus is None:
+        prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", None), data_analysis,
+                                                      target_analysis, data_for_analysis)
+        response = llm.invoke([HumanMessage(content=prompt)])
+        result = response.content
+        parsed_result = extract_json_from_output(result)
+        message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")
+        return create_feature_return_state(state, message)
+    elif change_focus == 'encoding_method':
+        previous_config = best_solution.get('feature_engineering', None)
+        encoding_method = previous_config.get("encoding_method")
+        encoding_method_prompt = focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
+                                                                   target_analysis, data_for_analysis, encoding_method,
+                                                                   change_focus)
+        response = llm.invoke([HumanMessage(content=encoding_method_prompt)])
+        result = response.content
+        parsed_result = extract_json_from_output(result)
+        updated_config = previous_config.copy()
+        updated_config['encoding_method'] = parsed_result['encoding_method']
+        message = create_feature_message_from_config(updated_config, "Updated feature config with new encoding method")
+        return create_feature_return_state(state, message)
+    elif change_focus == 'scaling_method':
+        previous_config = best_solution.get('feature_engineering', None)
+        scaling_method = previous_config.get("scaling_method")
+        scaling_method_prompt = focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
+                                                                  target_analysis, data_for_analysis, scaling_method,
+                                                                  change_focus)
+        response = llm.invoke([HumanMessage(content=scaling_method_prompt)])
+        result = response.content
+        parsed_result = extract_json_from_output(result)
+        updated_config = previous_config.copy()
+        updated_config['scaling_method'] = parsed_result['scaling_method']
+        message = create_feature_message_from_config(updated_config, "Updated feature config with new scaling method")
+        return create_feature_return_state(state, message)
+    elif change_focus == 'feature_selection':
+        previous_config = best_solution.get('feature_engineering', None)
+        feature_selection = previous_config.get("features_to_drop")
+        feature_selection_prompt = focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
+                                                                     target_analysis, data_for_analysis, feature_selection,
+                                                                     change_focus)
+        response = llm.invoke([HumanMessage(content=feature_selection_prompt)])
+        result = response.content
+        parsed_result = extract_json_from_output(result)
+        updated_config = previous_config.copy()
+        updated_config['features_to_drop'] = parsed_result['features_to_drop']
+        message = create_feature_message_from_config(updated_config, "Updated feature config with new feature selection")
+        return create_feature_return_state(state, message)
+    elif change_focus == 'class_balancing':
+        previous_config = best_solution.get('feature_engineering', None)
+        class_balancing = previous_config.get("preprocessing_steps")
+        class_balancing_prompt = focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
+                                                                   target_analysis, data_for_analysis, class_balancing,
+                                                                   change_focus)
+        response = llm.invoke([HumanMessage(content=class_balancing_prompt)])
+        result = response.content
+        parsed_result = extract_json_from_output(result)
+        updated_config = previous_config.copy()
+        updated_config['preprocessing_steps'] = parsed_result['preprocessing_steps']
+        message = create_feature_message_from_config(updated_config, "Updated feature config with new preprocessing steps")
+        return create_feature_return_state(state, message)
     else:
-        prompt = f"""
-Plan feature engineering for this machine learning project:
+        if best_solution is not None:
+            previous_config = best_solution['feature_engineering']
+            message = create_feature_message_from_config(previous_config,
+                                                                 "Copied previous feature engineering config")
+            return create_feature_return_state(state, message)
+        else:
+            prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
+                                                          target_analysis, data_for_analysis)
+            response = llm.invoke([HumanMessage(content=prompt)])
+            result = response.content
+            parsed_result = extract_json_from_output(result)
+            message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")
+            return create_feature_return_state(state, message)
 
-User objective: {state['user_objective']}
-Data profile: {data_analysis.get('profile', '')}
-Available columns: {data_analysis.get('columns', [])}
-Data types: {data_analysis.get('types', '')}
-Missing data info: {data_analysis.get('missing', '')}
-Target variable: {target_analysis.get('target_variable', '')}
-Problem type: {target_analysis.get('problem_type', '')}
-
-Dataset details:
-{data_for_analysis}
-
-Perform:
-1. Propose preprocessing that supports user objective
-2. Choose encoding method for categorical variables
-3. Choose scaling method for numerical variables
-4. Identify features to drop
-
-Return ONLY valid JSON:
-{{
-    "feature_plan": "overall strategy",
-    "preprocessing_steps": ["step1", "step2", "step3"],
-    "encoding_method": "specific encoding method",
-    "scaling_method": "specific scaling method", 
-    "features_to_drop": ["feature1", "feature2"]
-}}
-"""
-
-    response = llm.invoke([HumanMessage(content=prompt)])
-    result = response.content
-
-    print("=== FEATURE AGENT RAW RESPONSE ===")
-    print(result)
-    print("=== END FEATURE RESPONSE ===")
-
-    if "```json" in result:
-        json_str = result.split("```json")[1].split("```")[0].strip()
-    else:
-        json_str = result
-
-    try:
-        parsed_result = json.loads(json_str)
-    except json.JSONDecodeError as e:
-        print(f"JSON parsing error: {e}")
-        print(f"Raw JSON string: {json_str}")
-
-        clean_json = clean_json_response(json_str)
-        print(f"Cleaned JSON: {clean_json}")
-
-        parsed_result = json.loads(clean_json)
-
-    feature_message = FeatureEngineeringMessage(
-        role="assistant",
-        content=f"Feature engineering completed: {json.dumps(parsed_result)}",
-        type="feature_engineering",
-        feature_plan=parsed_result["feature_plan"],
-        preprocessing_steps=parsed_result["preprocessing_steps"],
-        encoding_method=parsed_result["encoding_method"],
-        scaling_method=parsed_result["scaling_method"],
-        features_to_drop=parsed_result["features_to_drop"]
-    )
-
-    existing_messages = state.get("messages", [])
-
-    return {
-        "data_file_path": state["data_file_path"],
-        "data_summary": state["data_summary"],
-        "user_objective": state["user_objective"],
-        "iteration_count": state.get("iteration_count", 0),
-        "max_iterations": state.get("max_iterations", 3),
-        "improvement_history": state.get("improvement_history", []),
-        "messages": existing_messages + [feature_message],
-        "data_analysis": state.get("data_analysis", {}),
-        "target_analysis": state.get("target_analysis", {}),
-        "feature_engineering": {
-            "plan": parsed_result["feature_plan"],
-            "preprocessing_steps": parsed_result["preprocessing_steps"],
-            "encoding_method": parsed_result["encoding_method"],
-            "scaling_method": parsed_result["scaling_method"],
-            "features_to_drop": parsed_result["features_to_drop"]
-        },
-        "solution_history": [],
-        "current_best_solution": None,
-        "change_focus": None
-    }
-
-
-def clean_json_response(json_str: str) -> str:
-    import re
-
-    json_str = re.sub(r'//.*', '', json_str)
-    json_str = re.sub(r'/\*.*?\*/', '', json_str, flags=re.DOTALL)
-    json_str = re.sub(r'\s+', ' ', json_str)
-    json_str = json_str.strip()
-
-    return json_str
 
 
 def get_improvement_context(state: MLState) -> str:

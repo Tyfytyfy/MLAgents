@@ -1,11 +1,11 @@
 import json
-import re
 import time
 from datetime import datetime
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
+
 from states.data_state import MLState, ValidationMessage, SolutionSnapshot
 
 load_dotenv()
@@ -204,7 +204,7 @@ def validation_agent_node(state: MLState) -> MLState:
     }
 
 
-def build_performance_comparison_context(current_best: dict, current_accuracy: float, solution_history: list,
+def build_performance_comparison_context(current_best: SolutionSnapshot, current_accuracy: float, solution_history: list,
                                          change_focus: str) -> str:
     if not current_best:
         return f"FIRST SOLUTION: Current accuracy {current_accuracy:.3f} - no previous solutions to compare with."

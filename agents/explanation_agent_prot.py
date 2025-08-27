@@ -123,9 +123,9 @@ def explanation_agent_node(state: MLState) -> MLState:
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),
-        "solution_history": [],
-        "current_best_solution": None,
-        "change_focus": None
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus")
     }
 
 

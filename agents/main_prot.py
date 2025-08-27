@@ -27,7 +27,7 @@ def main():
     initial_state = {
         "data_file_path": "WineQT.csv",
         "data_summary": data_summary,
-        "user_objective": "I want to classify wine quality with accuracy of 70%",
+        "user_objective": "I want to classify wine quality with accuracy of 72%",
         "iteration_count": 0,
         "max_iterations": 3,
         "improvement_history": [],
@@ -41,7 +41,7 @@ def main():
     }
 
     print("Running ML workflow analysis with solution tracking...")
-    result = workflow.invoke(initial_state, {"recursion_limit": 50})
+    result = workflow.invoke(initial_state)
 
     analysis = get_analysis_results(result)
     validation = get_validation_results(result)
@@ -50,36 +50,17 @@ def main():
 
     print("\n=== FINAL ANALYSIS RESULTS ===")
 
-    data_analysis = analysis["data_analysis"]
-    print(f"Profile: {data_analysis.get('profile', '')}")
-    print(f"Columns: {data_analysis.get('columns', [])}")
-    print(f"Types: {data_analysis.get('types', '')}")
-    print(f"Missing: {data_analysis.get('missing', '')}")
+    #display_data_analysis_results(analysis["data_analysis"])
 
-    target_analysis = analysis["target_analysis"]
-    print(f"Target Variable: {target_analysis.get('target_variable', '')}")
-    print(f"Problem Type: {target_analysis.get('problem_type', '')}")
-    print(f"Target Analysis: {target_analysis.get('analysis', '')}")
+    #display_target_analysis_results(analysis["target_analysis"])
 
-    feature_engineering = analysis["feature_engineering"]
-    print(f"Feature Plan: {feature_engineering.get('plan', '')}")
-    print(f"Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}")
-    print(f"Encoding Method: {feature_engineering.get('encoding_method', '')}")
-    print(f"Scaling Method: {feature_engineering.get('scaling_method', '')}")
-    print(f"Features to Drop: {feature_engineering.get('features_to_drop', [])}")
+    display_feature_engineering_results(analysis["feature_engineering"])
 
-    print(f"\n=== MODEL VALIDATION RESULTS ===")
-    print(f"Validation Status: {validation['validation_status']}")
-    print(f"Requirements Met: {validation['requirements_met']}")
-    print(f"Assessment: {validation['model_assessment']}")
-    print(f"Suggestions: {validation['improvement_suggestions']}")
+    #display_validation_results(validation)
 
-    print(f"\n=== MODEL EXPLANATION RESULTS ===")
-    print(f"Feature Importance: {explanation['feature_importance']}")
-    print(f"Model Explanation: {explanation['model_explanation']}")
-    print(f"Domain Validation: {explanation['domain_validation']}")
+    #display_explanation_results(explanation)
 
-    display_solution_tracking_details(analysis, result)
+    #display_solution_tracking_details(analysis, result)
     display_improvement_details(improvement)
 
     return result
