@@ -1,3 +1,5 @@
+import re
+
 
 def extract_model_type_from_code(code: str) -> str:
     if "RandomForestClassifier" in code:
@@ -88,3 +90,54 @@ def extract_algorithm_from_code(code: str) -> str:
         return "Gradient Boosting"
     else:
         return "Unknown"
+
+
+def extract_hyperparameters_from_code(code: str) -> dict:
+    hyperparams = {"algorithm": "unknown"}
+
+    rf_match = re.search(r'RandomForestClassifier\((.*?)\)', code, re.DOTALL)
+    if rf_match:
+        hyperparams["algorithm"] = "RandomForestClassifier"
+        params_str = rf_match.group(1)
+        hyperparams["n_estimators"] = extract_param_value(params_str, "n_estimators", 100)
+        hyperparams["max_depth"] = extract_param_value(params_str, "max_depth", None)
+        hyperparams["min_samples_split"] = extract_param_value(params_str, "min_samples_split", 2)
+        hyperparams["random_state"] = extract_param_value(params_str, "random_state", None)
+
+    lr_match = re.search(r'LogisticRegression\((.*?)\)', code, re.DOTALL)
+    if lr_match:
+        hyperparams["algorithm"] = "LogisticRegression"
+        params_str = lr_match.group(1)
+        hyperparams["C"] = extract_param_value(params_str, "C", 1.0)
+        hyperparams["penalty"] = extract_param_value(params_str, "penalty", "l2")
+        hyperparams["solver"] = extract_param_value(params_str, "solver", "lbfgs")
+        hyperparams["random_state"] = extract_param_value(params_str, "random_state", None)
+
+    xgb_match = re.search(r'XGBClassifier\((.*?)\)', code, re.DOTALL)
+    if xgb_match:
+        hyperparams["algorithm"] = "XGBClassifier"
+        params_str = xgb_match.group(1)
+        hyperparams["n_estimators"] = extract_param_value(params_str, "n_estimators", 100)
+        hyperparams["max_depth"] = extract_param_value(params_str, "max_depth", 6)
+        hyperparams["learning_rate"] = extract_param_value(params_str, "learning_rate", 0.3)
+        hyperparams["random_state"] = extract_param_value(params_str, "random_state", None)
+
+    return hyperparams
+
+
+def extract_param_value(params_str: str, param_name: str, default_value):
+    pattern = f'{param_name}=([^,)]+)'
+    match = re.search(pattern, params_str)
+    if match:
+        value_str = match.group(1).strip()
+        if value_str == "None":
+            return None
+        elif value_str.isdigit():
+            return int(value_str)
+        elif value_str.replace(".", "").isdigit():
+            return float(value_str)
+        elif value_str.startswith('"') or value_str.startswith("'"):
+            return value_str.strip('"\'')
+        else:
+            return value_str
+    return default_value

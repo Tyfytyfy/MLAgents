@@ -164,3 +164,6 @@ def create_data_summary_from_string(data_string: str) -> Dict[str, Any]:
             "outlier_info": {},
             "sample_size_used": 0,
         }
+
+def data_len(data_summary: dict):
+    return data_summary['shape'][0]

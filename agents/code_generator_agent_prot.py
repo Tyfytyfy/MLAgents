@@ -1,126 +1,134 @@
-import json
-
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
-from states.data_state import MLState, CodeGenerationMessage
+
+from agents.explanation_agent_prot import extract_model_function_name_from_code
+from prompts.code_generator_prompts import create_no_change_focus_generator_prompt, create_code_generation_message, \
+    create_code_generation_return_state, create_change_focus_generator_prompt, extract_section, replace_section, \
+    change_hyperparameter_tuning, change_algorithm, change_imports
+from states.data_state import MLState
+from utils.extract_json import extract_json_from_output
+from utils.extract_text import extract_model_type_from_code, extract_hyperparameters_from_code
 
 load_dotenv()
 
 
 def code_generator_agent_node(state: MLState) -> MLState:
-    llm = ChatOpenAI(model="gpt-4o", temperature=0.1)
+    llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     data_analysis = state.get("data_analysis", {})
     target_analysis = state.get("target_analysis", {})
     feature_engineering = state.get("feature_engineering", {})
 
-    improvement_context = get_improvement_context(state)
-    current_iteration = state.get("iteration_count", 0)
+    change_focus = state.get("change_focus", None)
+    best_solution = state.get("current_best_solution", None)
 
-    print("=== CODE GENERATOR DEBUG ===")
-    print(f"Current iteration: {current_iteration}")
-    print(f"Improvement context length: {len(improvement_context)}")
-    print(f"Feature engineering plan: {feature_engineering.get('plan', 'None')}")
-    print("=== END CODE GENERATOR DEBUG ===")
+    if change_focus is None:
+        prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis, target_analysis, feature_engineering)
+        response = llm.invoke([HumanMessage(content=prompt)])
+        result = response.content
 
-    if current_iteration > 0 and improvement_context:
-        prompt = f"""
-You are an expert Python programmer specializing in machine-learning pipelines. Your task is to fix a failed ML pipeline.
+        config = extract_json_from_output(result)
+        code = config.get("generated_code", "NO CODE FOUND")
+        print(code)
+        model_section = extract_section(code, 'HYPERPARAMETERS')
+        print(f"MODEL DEFINITION SECTION {model_section}")
+        scaling_section = extract_section(code, 'SCALING')
+        print(f"SCALING SECTION {scaling_section}")
+        new_model = "model = RandomForestClassifier(n_estimators=200, max_depth=15, random_state=42)"
+        modified_code = replace_section(code, "HYPERPARAMETERS", new_model)
+        config["generated_code"] = modified_code
+        message = create_code_generation_message(config, "Initial generated code for ML pipeline")
+        print("+"*50)
+        print(f'CODE AFTER SECTION CHANGE {config.get("generated_code", "NO CODE FOUND")}')
+        model_section = extract_section(config.get("generated_code", "NO CODE FOUND"), 'HYPERPARAMETERS')
+        print(f"MODEL DEFINITION SECTION {model_section}")
+        print(f"MODEL NAME: {change_hyperparameter_tuning(model_section)}")
+        print("+"*50)
+        return create_code_generation_return_state(state, message)
+    elif change_focus == "HYPERPARAMETERS":
+        # if not best_solution or 'generated_code' not in best_solution:
+        #     prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis, target_analysis,
+        #                                                      feature_engineering)
+        # else:
+        #     previous_approach = best_solution['generated_code']
+        #     hyperparameters = extract_hyperparameters_from_code(previous_approach)
+        #     print(f"HYPER!PARAMETERS!!!: {hyperparameters}")
+        #     prompt = create_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis, target_analysis, feature_engineering,
+        #                                               change_focus, previous_approach)
+        # response = llm.invoke([HumanMessage(content=prompt)])
+        # result = response.content
+        # config = extract_json_from_output(result)
+        # print("=== HYPERPARAMETER TUNING GENERATED CODE ===")
+        # print(config.get("generated_code", "NO CODE FOUND"))
+        # print("=== END GENERATED CODE ===")
+        # message = create_code_generation_message(config, "Generated code with hyperparameter tuning")
+        # return create_code_generation_return_state(state, message)
+        if not best_solution or 'generated_code' not in best_solution:
+            prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
+                                                             target_analysis, feature_engineering)
+        else:
+            print("TERAZ??")
+            code = best_solution.get("generated_code", "")
+            model_section = extract_section(best_solution.get("generated_code", "NO CODE FOUND"), 'HYPERPARAMETERS')
+            new_hyperparameters = change_hyperparameter_tuning(model_section)
+            new_section = replace_section(code, "HYPERPARAMETERS", new_hyperparameters)
+            config = {
+                "generated_code": new_section,
+                "pipeline_code": extract_section(code, "FEATURE_ENGINEERING") or "",
+                "model_code": extract_section(code, "MODEL_TRAINING") or ""
+            }
+            message = create_code_generation_message(config, "Modified hyperparameters")
+            print(model_section)
+            print(f'new section {new_hyperparameters}')
+            return create_code_generation_return_state(state, message)
+    elif change_focus == "ALGORITHM_SELECTION":
+        # print(f"CHANGE MODEL TEST {change_algorithm(extract_section(best_solution.get("generated_code", "NO CODE FOUND"), 'ALGORITHM_SELECTION'))}")
+        # if not best_solution or 'generated_code' not in best_solution:
+        #     prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis, target_analysis,
+        #                                                      feature_engineering)
+        # else:
+        #     previous_approach = extract_model_type_from_code(best_solution['generated_code'])
+        #     prompt = create_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis, target_analysis,
+        #                                                   feature_engineering, change_focus, previous_approach)
+        #
+        # response = llm.invoke([HumanMessage(content=prompt)])
+        # result = response.content
+        # config = extract_json_from_output(result)
+        # message = create_code_generation_message(config, "Generated code with changed model algorithm")
+        # return create_code_generation_return_state(state, message)
+        original_code = best_solution.get("generated_code", "")
 
-CRITICAL CONTEXT FROM PREVIOUS FAILED RUN - ITERATION {current_iteration}:
-{improvement_context}
+        new_model_line = change_algorithm(original_code)
+        new_model_name = extract_model_function_name_from_code(new_model_line)
 
-A new feature engineering plan has been created based on the failure analysis. Your goal is to generate a new, corrected Python script that successfully implements this plan.
+        new_import_line = change_imports(new_model_name)
 
-DATA TO USE:
-- COLUMNS: {data_analysis.get('columns')}
-- TARGET: {target_analysis.get('target_variable')}
+        modified_code = replace_section(original_code, "HYPERPARAMETERS", new_model_line)
+        modified_code = replace_section(modified_code, "ALGORITHM_SELECTION", new_import_line)
+        config = {
+            "generated_code": modified_code,
+            "pipeline_code": extract_section(modified_code, "FEATURE_ENGINEERING") or "",
+            "model_code": extract_section(modified_code, "MODEL_TRAINING") or ""
+        }
 
-NEW FEATURE ENGINEERING PLAN TO IMPLEMENT:
-- Plan: {feature_engineering.get('plan', '')}
-- Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
-- Scaling Method: {feature_engineering.get('scaling_method', '')}
-- Encoding Method: {feature_engineering.get('encoding_method', '')}
-- Features to Drop: {feature_engineering.get('features_to_drop', [])}
+        message = create_code_generation_message(config, "Modified algorithm")
+        print(f"New model: {new_model_line}")
+        print(f"New import: {new_import_line}")
+        return create_code_generation_return_state(state, message)
 
-MANDATORY INSTRUCTIONS FOR FIXING THE CODE:
-1. Analyze and Implement: Carefully read the failure analysis and implement the new feature engineering plan that addresses these issues.
-2. Logical Order: When building a scikit-learn Pipeline, ensure that any step requiring specific columns is placed BEFORE any step that might remove or transform those columns.
-3. Complete Script: The code must be a single, runnable Python script that loads 'data.csv', trains a model, and prints the final accuracy.
-4. Use Specified Methods: You must use the exact methods specified in the NEW FEATURE ENGINEERING PLAN.
-5. Different Approach: Based on the failure analysis, implement a significantly different approach than what failed.
-
-Return ONLY a valid JSON object in the following format:
-{{
-    "generated_code": "The complete, corrected, and runnable Python script as a single string.",
-    "pipeline_code": "The part of the script that defines the scikit-learn preprocessing pipeline.",
-    "model_code": "The part of the script that trains the model and makes predictions."
-}}
-"""
     else:
-        prompt = f"""
-You are an expert Python programmer specializing in machine-learning pipelines. Your task is to create an ML pipeline.
+        prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis, target_analysis,
+                                                         feature_engineering)
+        response = llm.invoke([HumanMessage(content=prompt)])
+        result = response.content
 
-User objective: {state['user_objective']}
-Target Variable: {target_analysis.get('target_variable', 'quality')}
+        config = extract_json_from_output(result)
+        message = create_code_generation_message(config, "Generated code for ML pipeline")
+        return create_code_generation_return_state(state, message)
 
-FEATURE ENGINEERING REQUIREMENTS:
-- Feature Plan: {feature_engineering.get('plan', '')}
-- Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
-- Scaling Method: {feature_engineering.get('scaling_method', 'StandardScaler')}
-- Encoding Method: {feature_engineering.get('encoding_method', '')}
-- Features to Drop: {feature_engineering.get('features_to_drop', [])}
-
-MANDATORY INSTRUCTIONS:
-1. Implement the Plan: You must implement the feature engineering plan exactly as specified.
-2. Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
-3. Generate a Complete Script: The code must be a single, runnable Python script that loads 'data.csv' and prints the final model accuracy.
-
-Return ONLY a valid JSON object in the following format:
-{{
-    "generated_code": "A complete Python script that implements the feature engineering requirements.",
-    "pipeline_code": "The part of the script that defines the scikit-learn preprocessing pipeline.",
-    "model_code": "The part of the script that trains the model and makes predictions."
-}}
-"""
-
-    response = llm.invoke([HumanMessage(content=prompt)])
-    result = response.content
-
-    if "```json" in result:
-        json_str = result.split("```json")[1].split("```")[0].strip()
-    else:
-        json_str = result
-
-    parsed_result = json.loads(json_str)
-
-    code_message = CodeGenerationMessage(
-        role="assistant",
-        content=f"Code generation completed: ML pipeline ready",
-        type="code_generation",
-        generated_code=parsed_result["generated_code"],
-        pipeline_code=parsed_result["pipeline_code"],
-        model_code=parsed_result["model_code"]
-    )
-
-    existing_messages = state.get("messages", [])
-    print(f"BEST SOLUTION: {state.get('current_best_solution')}")
-    return {
-        "data_file_path": state["data_file_path"],
-        "data_summary": state["data_summary"],
-        "user_objective": state["user_objective"],
-        "iteration_count": state.get("iteration_count", 0),
-        "max_iterations": 5,
-        "improvement_history": state.get("improvement_history", []),
-        "messages": existing_messages + [code_message],
-        "data_analysis": state.get("data_analysis", {}),
-        "target_analysis": state.get("target_analysis", {}),
-        "feature_engineering": state.get("feature_engineering", {}),
-        "solution_history": state.get("solution_history", []),
-        "current_best_solution": state.get("current_best_solution"),
-        "change_focus": state.get("change_focus")
-    }
+    #improvement_context = get_improvement_context(state)
+    #current_iteration = state.get("iteration_count", 0)
 
 
 def get_improvement_context(state: MLState) -> str:

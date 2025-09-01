@@ -7,7 +7,7 @@ from langchain_openai import ChatOpenAI
 
 from prompts.data_agent_prompts import data_agent_prompt
 from states.data_state import MLState, DataAnalysisMessage
-from utils.data_utils import get_data_for_llm_analysis
+from utils.data_utils import get_data_for_llm_analysis, data_len
 
 load_dotenv()
 
@@ -41,7 +41,8 @@ def data_agent_node(state: MLState) -> MLState:
         columns=parsed_result["columns"],
         data_types=parsed_result["types"],
         missing_data=parsed_result["missing"],
-        outliers_info=parsed_result["outliers"]
+        outliers_info=parsed_result["outliers"],
+        data_length=data_len(state['data_summary'])
     )
 
     existing_messages = state.get("messages", [])
@@ -59,7 +60,8 @@ def data_agent_node(state: MLState) -> MLState:
             "columns": parsed_result["columns"],
             "types": parsed_result["types"],
             "missing": parsed_result["missing"],
-            "outliers": parsed_result["outliers"]
+            "outliers": parsed_result["outliers"],
+            "data_length": data_len(state['data_summary'])
         },
         "target_analysis": state.get("target_analysis", {}),
         "feature_engineering": state.get("feature_engineering", {}),

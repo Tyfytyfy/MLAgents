@@ -60,33 +60,33 @@ def code_executor_agent_node(state: MLState) -> MLState:
     #print(f"Current code hash: {code_hash}")
     #print(f"Previous hashes: {previous_code_hashes}")
 
-    if code_hash in previous_code_hashes:
-        print("DUPLICATE CODE DETECTED!")
+    # if code_hash in previous_code_hashes:
+    #     print("DUPLICATE CODE DETECTED!")
+    #
+    #     error_message = CodeExecutionMessage(
+    #         role="assistant",
+    #         content="Code execution failed: Duplicate code generated",
+    #         type="code_execution",
+    #         execution_status="error",
+    #         model_metrics={},
+    #         execution_logs="",
+    #         error_details="Code generator produced identical code as previous iteration. This indicates the improvement context is not being properly utilized.",
+    #         saved_model_path="",
+    #         feature_importance={}
+    #     )
+    #
+    #     existing_messages = state.get("messages", [])
+    #     return create_return_state(state, existing_messages + [error_message])
+    # else:
+    #     print("New code detected - different from previous iterations")
+    #
+    # previous_code_hashes.add(code_hash)
+    # print("=== END DUPLICATE CHECK ===")
 
-        error_message = CodeExecutionMessage(
-            role="assistant",
-            content="Code execution failed: Duplicate code generated",
-            type="code_execution",
-            execution_status="error",
-            model_metrics={},
-            execution_logs="",
-            error_details="Code generator produced identical code as previous iteration. This indicates the improvement context is not being properly utilized.",
-            saved_model_path="",
-            feature_importance={}
-        )
-
-        existing_messages = state.get("messages", [])
-        return create_return_state(state, existing_messages + [error_message])
-    else:
-        print("New code detected - different from previous iterations")
-
-    previous_code_hashes.add(code_hash)
-    print("=== END DUPLICATE CHECK ===")
-
-   #print("=== GENERATED CODE DEBUG ===")
+    #print("=== GENERATED CODE DEBUG ===")
     #print("First 500 characters of generated code:")
     #print(generated_code[:500])
-    print("=== END CODE DEBUG ===")
+    #print("=== END CODE DEBUG ===")
 
     execution_result = execute_python_code_with_auto_install(generated_code, state["data_file_path"])
 
@@ -109,7 +109,7 @@ Provide analysis of what went wrong and suggestions for fixes.
         response = llm.invoke([HumanMessage(content=analysis_prompt)])
         error_analysis = response.content
 
-        print("=== CODE EXECUTOR ERROR ANALYSIS ===")
+        #print("=== CODE EXECUTOR ERROR ANALYSIS ===")
         #print(error_analysis)
         #print("=== END ERROR ANALYSIS ===")
     else:
@@ -127,7 +127,7 @@ Provide analysis of what went wrong and suggestions for fixes.
         feature_importance=execution_result.get("feature_importance", {})
     )
 
-    print("=== CODE EXECUTOR AGENT RESULTS ===")
+    #print("=== CODE EXECUTOR AGENT RESULTS ===")
     #print(f"Status: {execution_result['status']}")
     #print(f"Logs: {execution_result['logs']}")
     if execution_result.get('metrics'):
@@ -234,7 +234,7 @@ except ImportError:
                     "model_path": ""
                 }
             else:
-                print("=== EXECUTION FAILURE DEBUG ===")
+                #print("=== EXECUTION FAILURE DEBUG ===")
                 #print(f"Return code: {result.returncode}")
                 #print(f"STDOUT: {result.stdout}")
                 #print(f"STDERR: {result.stderr}")

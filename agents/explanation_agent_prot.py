@@ -147,6 +147,24 @@ def extract_model_type_from_code(code: str) -> str:
     else:
         return "Unknown Model Type"
 
+def extract_model_function_name_from_code(code: str) -> str:
+    if "RandomForestClassifier" in code:
+        return "RandomForestClassifier"
+    elif "LogisticRegression" in code:
+        return "LogisticRegression"
+    elif "DecisionTreeClassifier" in code:
+        return "DecisionTreeClassifier"
+    elif "SVC" in code or "SVM" in code:
+        return "SVC"
+    elif "GradientBoostingClassifier" in code:
+        return "GradientBoostingClassifier"
+    elif "LinearRegression" in code:
+        return "LinearRegression"
+    elif "RandomForestRegressor" in code:
+        return "RandomForestRegressor"
+    else:
+        return "Unknown Model Type"
+
 
 def get_generated_code_from_messages(messages) -> dict:
     for message in reversed(messages):

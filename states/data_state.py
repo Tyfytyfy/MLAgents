@@ -12,6 +12,7 @@ class DataAnalysisMessage(TypedDict):
     data_types: str
     missing_data: str
     outliers_info: str
+    data_length: int
 
 
 class TargetAnalysisMessage(TypedDict):
@@ -41,6 +42,7 @@ class CodeGenerationMessage(TypedDict):
     generated_code: str
     pipeline_code: str
     model_code: str
+    hyperparameters: dict
 
 
 class CodeExecutionMessage(TypedDict):

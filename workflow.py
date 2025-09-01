@@ -100,7 +100,7 @@ def route_after_improvement(state: MLState) -> str:
     print("=== DEBUG: IMPROVEMENT ROUTING ===")
     print(f"Current iteration: {current_iteration}")
 
-    if current_iteration >= 5:
+    if current_iteration >= state.get("max_iterations", 3):
         print("Maximum iterations reached, ending")
         return END
 

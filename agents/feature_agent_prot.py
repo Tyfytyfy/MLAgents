@@ -1,14 +1,12 @@
-import json
-
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
 from prompts.feature_agent_prompts import no_focus_change_feature_agent_prompt, focus_change_feature_agent_prompt, \
     create_feature_message_from_config, create_feature_return_state
-from states.data_state import MLState, FeatureEngineeringMessage
+from states.data_state import MLState
 from utils.data_utils import get_data_for_llm_analysis
-from utils.extract_utils import extract_json_from_output
+from utils.extract_json import extract_json_from_output
 
 load_dotenv()
 
