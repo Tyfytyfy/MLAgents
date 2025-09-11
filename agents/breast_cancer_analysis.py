@@ -29,7 +29,7 @@ def main():
         "data_summary": data_summary,
         "user_objective": "I want to classify breast cancers with accuracy of 80%",
         "iteration_count": 0,
-        "max_iterations": 3,
+        "max_iterations": 10,
         "improvement_history": [],
         "messages": [],
         "data_analysis": {},

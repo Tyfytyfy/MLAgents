@@ -1,8 +1,9 @@
 import re
 
-from agents.explanation_agent_prot import extract_model_type_from_code, extract_model_function_name_from_code
+
 from states.data_state import CodeGenerationMessage, MLState
-from utils.extract_text import extract_hyperparameters_from_code
+from utils.extract_text import extract_hyperparameters_from_code, extract_algorithm_from_code, \
+    extract_model_type_from_code
 
 
 def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
@@ -228,7 +229,7 @@ def replace_section(code, section_name, new_content):
     return re.sub(pattern, replacement, code, flags=re.DOTALL)
 
 def change_hyperparameter_tuning(code):
-    model_name = extract_model_function_name_from_code(code)
+    model_name = extract_algorithm_from_code(code)
     current_hyperparameters = extract_hyperparameters_from_code(code)
 
     param_spaces = {
@@ -273,7 +274,7 @@ def change_hyperparameter_tuning(code):
     return new_model_code
 
 def change_algorithm(code):
-    model_name = extract_model_function_name_from_code(code)
+    model_name = extract_algorithm_from_code(code)
     model_names = ['RandomForestClassifier', 'GradientBoostingClassifier']
     current_idx = model_names.index(model_name)
     next_idx = (current_idx + 1) % len(model_names)

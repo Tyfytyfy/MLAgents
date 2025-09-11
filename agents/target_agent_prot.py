@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
-from prompts.target_agent_prompts import target_agent_prompt
+from agent_utils.target_agent_utils import target_agent_prompt
 from states.data_state import MLState, TargetAnalysisMessage
 from utils.data_utils import get_data_for_llm_analysis
 

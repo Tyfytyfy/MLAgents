@@ -30,7 +30,7 @@ def main():
         "data_summary": data_summary,
         "user_objective": "I want to classify red wine quality with accuracy of 70%",
         "iteration_count": 0,
-        "max_iterations": 3,
+        "max_iterations": 10,
         "improvement_history": [],
         "messages": [],
         "data_analysis": {},
@@ -42,7 +42,7 @@ def main():
     }
 
     print("Running ML workflow analysis with solution tracking...")
-    result = workflow.invoke(initial_state)
+    result = workflow.invoke(initial_state, {"recursion_limit": 50})
 
     analysis = get_analysis_results(result)
     validation = get_validation_results(result)

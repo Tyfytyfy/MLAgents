@@ -6,7 +6,11 @@ from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
+from agents.explanation_agent_prot import get_execution_results_from_messages
+from agent_utils.validation_agent_utils import create_error_validation_return_state, create_validation_return_state, \
+    build_performance_comparison_context
 from states.data_state import MLState, ValidationMessage, SolutionSnapshot
+from utils.extract_json import extract_requirements_with_llm
 
 load_dotenv()
 
@@ -32,22 +36,7 @@ def validation_agent_node(state: MLState) -> MLState:
             requirements_met={}
         )
 
-        existing_messages = state.get("messages", [])
-        return {
-            "data_file_path": state["data_file_path"],
-            "data_summary": state["data_summary"],
-            "user_objective": state["user_objective"],
-            "iteration_count": state.get("iteration_count", 0),
-            "max_iterations": state.get("max_iterations", 3),
-            "improvement_history": state.get("improvement_history", []),
-            "messages": existing_messages + [error_message],
-            "data_analysis": state.get("data_analysis", {}),
-            "target_analysis": state.get("target_analysis", {}),
-            "feature_engineering": state.get("feature_engineering", {}),
-            "solution_history": state.get("solution_history", []),
-            "current_best_solution": state.get("current_best_solution"),
-            "change_focus": state.get("change_focus")
-        }
+        return create_error_validation_return_state(state, error_message)
 
     parsed_requirements = extract_requirements_with_llm(state["user_objective"], llm)
     current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
@@ -186,134 +175,9 @@ def validation_agent_node(state: MLState) -> MLState:
     print(f"Change Impact: {parsed_result['performance_analysis'].get('change_impact', 'N/A')}")
     print("=== END VALIDATION RESULTS ===")
 
-    existing_messages = state.get("messages", [])
-    return {
-        "data_file_path": state["data_file_path"],
-        "data_summary": state["data_summary"],
-        "user_objective": state["user_objective"],
-        "iteration_count": state.get("iteration_count", 0),
-        "max_iterations": state.get("max_iterations", 3),
-        "improvement_history": state.get("improvement_history", []),
-        "messages": existing_messages + [validation_message],
-        "data_analysis": state.get("data_analysis", {}),
-        "target_analysis": state.get("target_analysis", {}),
-        "feature_engineering": state.get("feature_engineering", {}),
-        "solution_history": updated_solution_history,
-        "current_best_solution": updated_best_solution,
-        "change_focus": state.get("change_focus")
-    }
+    return create_validation_return_state(state, validation_message, updated_solution_history, updated_best_solution)
 
 
-def build_performance_comparison_context(current_best: SolutionSnapshot, current_accuracy: float, solution_history: list,
-                                         change_focus: str) -> str:
-    if not current_best:
-        return f"FIRST SOLUTION: Current accuracy {current_accuracy:.3f} - no previous solutions to compare with."
-
-    best_accuracy = current_best.get("accuracy", 0)
-    improvement = current_accuracy - best_accuracy
-
-    context_parts = []
-    context_parts.append(f"PERFORMANCE COMPARISON:")
-    context_parts.append(
-        f"- Best Solution: {best_accuracy:.3f} accuracy (Iteration {current_best.get('iteration', 'N/A')})")
-    context_parts.append(f"- Current Result: {current_accuracy:.3f} accuracy")
-    context_parts.append(f"- Difference: {improvement:+.3f}")
-
-    if change_focus:
-        context_parts.append(f"- Change Focus: {change_focus}")
-
-    if improvement > 0.02:
-        context_parts.append("- ASSESSMENT: Significant improvement - this could be the new best solution")
-    elif improvement > 0.005:
-        context_parts.append("- ASSESSMENT: Marginal improvement - modest progress")
-    elif improvement > -0.005:
-        context_parts.append("- ASSESSMENT: Similar performance - no clear change")
-    elif improvement > -0.02:
-        context_parts.append("- ASSESSMENT: Marginal degradation - minor setback")
-    else:
-        context_parts.append("- ASSESSMENT: Significant degradation - this approach is not working")
-
-    if len(solution_history) > 0:
-        context_parts.append(f"\nRECENT PERFORMANCE TREND:")
-        for solution in solution_history[-3:]:
-            context_parts.append(f"- Iteration {solution['iteration']}: {solution['accuracy']:.3f}")
-
-    return "\n".join(context_parts)
 
 
-def get_execution_results_from_messages(messages) -> dict:
-    for message in reversed(messages):
-        msg_data = None
 
-        if hasattr(message, 'additional_kwargs'):
-            msg_data = message.additional_kwargs
-        elif isinstance(message, dict):
-            msg_data = message
-
-        if msg_data and msg_data.get("type") == "code_execution":
-            return {
-                "execution_status": msg_data.get("execution_status", ""),
-                "model_metrics": msg_data.get("model_metrics", {}),
-                "execution_logs": msg_data.get("execution_logs", ""),
-                "error_details": msg_data.get("error_details", "")
-            }
-
-    return {}
-
-
-def extract_requirements_with_llm(user_objective: str, llm) -> dict:
-    requirements_prompt = f"""
-    Extract specific ML model requirements from this user objective:
-
-    User Objective: {user_objective}
-
-    Identify and extract any mentioned requirements such as:
-    - Minimum accuracy/performance thresholds
-    - Maximum training time or speed requirements  
-    - Model explainability/interpretability needs
-    - Model size or resource constraints
-    - Custom metrics (R², MAE, precision, recall, etc.)
-    - Business constraints or domain-specific needs
-
-    Return ONLY valid JSON in this exact format:
-    {{
-        "min_accuracy": 0.7,
-        "max_training_time_seconds": 300,
-        "explainable": false,
-        "model_size_limit_mb": null,
-        "custom_metrics": {{
-            "min_r2": null,
-            "max_mae": null,
-            "min_precision": null,
-            "min_recall": null
-        }},
-        "business_constraints": ["constraint1", "constraint2"],
-        "other_requirements": ["requirement1", "requirement2"]
-    }}
-
-    If no specific requirement is mentioned, use reasonable defaults for the domain.
-    Set null for requirements that are not specified.
-    """
-
-    try:
-        response = llm.invoke([HumanMessage(content=requirements_prompt)])
-        result = response.content
-
-        if "```json" in result:
-            json_str = result.split("```json")[1].split("```")[0].strip()
-        else:
-            json_str = result
-
-        return json.loads(json_str)
-
-    except Exception as e:
-        print(f"Error extracting requirements: {e}")
-        return {
-            "min_accuracy": 0.7,
-            "max_training_time_seconds": 300,
-            "explainable": False,
-            "model_size_limit_mb": None,
-            "custom_metrics": {},
-            "business_constraints": [],
-            "other_requirements": []
-        }

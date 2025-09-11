@@ -2,13 +2,12 @@ from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
-from agents.explanation_agent_prot import extract_model_function_name_from_code
-from prompts.code_generator_prompts import create_no_change_focus_generator_prompt, create_code_generation_message, \
-    create_code_generation_return_state, create_change_focus_generator_prompt, extract_section, replace_section, \
+from agent_utils.code_generator_utils import create_no_change_focus_generator_prompt, create_code_generation_message, \
+    create_code_generation_return_state, extract_section, replace_section, \
     change_hyperparameter_tuning, change_algorithm, change_imports
 from states.data_state import MLState
 from utils.extract_json import extract_json_from_output
-from utils.extract_text import extract_model_type_from_code, extract_hyperparameters_from_code
+from utils.extract_text import extract_algorithm_from_code
 
 load_dotenv()
 
@@ -100,7 +99,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
         original_code = best_solution.get("generated_code", "")
 
         new_model_line = change_algorithm(original_code)
-        new_model_name = extract_model_function_name_from_code(new_model_line)
+        new_model_name = extract_algorithm_from_code(new_model_line)
 
         new_import_line = change_imports(new_model_name)
 

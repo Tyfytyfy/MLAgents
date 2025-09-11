@@ -79,17 +79,21 @@ def get_execution_results_from_messages(messages) -> dict:
 
 def extract_algorithm_from_code(code: str) -> str:
     if "RandomForestClassifier" in code:
-        return "Random Forest"
+        return "RandomForestClassifier"
     elif "LogisticRegression" in code:
-        return "Logistic Regression"
-    elif "XGBClassifier" in code:
-        return "XGBoost"
-    elif "SVC" in code:
-        return "SVM"
+        return "LogisticRegression"
+    elif "DecisionTreeClassifier" in code:
+        return "DecisionTreeClassifier"
+    elif "SVC" in code or "SVM" in code:
+        return "SVC"
     elif "GradientBoostingClassifier" in code:
-        return "Gradient Boosting"
+        return "GradientBoostingClassifier"
+    elif "LinearRegression" in code:
+        return "LinearRegression"
+    elif "RandomForestRegressor" in code:
+        return "RandomForestRegressor"
     else:
-        return "Unknown"
+        return "Unknown Model Type"
 
 
 def extract_hyperparameters_from_code(code: str) -> dict:
