@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from langgraph.constants import END
 from langgraph.graph import StateGraph
 
@@ -126,7 +128,9 @@ def get_analysis_results(final_state: MLState) -> dict:
         "feature_engineering": final_state.get("feature_engineering", {}),
         "messages": final_state.get("messages", []),
         "solution_history": final_state.get("solution_history", []),
-        "current_best_solution": final_state.get("current_best_solution")
+        "current_best_solution": final_state.get("current_best_solution"),
+        "total_tokens": final_state.get("total_tokens", 0),
+        "execution_time": final_state.get("execution_time", timedelta(0))
     }
 
 

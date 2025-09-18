@@ -1,5 +1,6 @@
 import json
 import time
+from datetime import timedelta
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
@@ -12,7 +13,10 @@ from utils.data_utils import get_data_for_llm_analysis
 load_dotenv()
 
 def target_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
     time.sleep(3)
+    start = time.time()
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     data_analysis = state.get("data_analysis", {})
@@ -44,7 +48,7 @@ def target_agent_node(state: MLState) -> MLState:
     )
 
     existing_messages = state.get("messages", [])
-
+    end = time.time()
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -62,5 +66,7 @@ def target_agent_node(state: MLState) -> MLState:
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": state.get("solution_history", []),
         "current_best_solution": state.get("current_best_solution"),
-        "change_focus": state.get("change_focus")
+        "change_focus": state.get("change_focus"),
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=end - start),
+        "total_tokens": state.get("total_tokens", 0) + response.usage_metadata.get('total_tokens', 0)
     }

@@ -1,4 +1,3 @@
-import json
 import time
 
 from langchain_core.messages import HumanMessage
@@ -13,14 +12,18 @@ from utils.extract_text import extract_model_type_from_code, get_generated_code_
 
 
 def explanation_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
     time.sleep(3)
+    start = time.time()
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     validation_results = get_validation_results_from_messages(state.get("messages", []))
     execution_results = get_execution_results_from_messages(state.get("messages", []))
 
     if validation_results.get("validation_status") != "passed":
-        return create_passed_explanation_state(state)
+        end = time.time()
+        return create_passed_explanation_state(state, response=None, duration=end-start)
 
     real_feature_importance = execution_results.get('feature_importance', {})
     generated_code = get_generated_code_from_messages(state.get("messages", []))
@@ -47,10 +50,5 @@ def explanation_agent_node(state: MLState) -> MLState:
     print(f"Model Explanation: {parsed_result['model_explanation']}")
     print(f"Domain Validation: {parsed_result['domain_validation']}")
     print("=== END EXPLANATION RESULTS ===")
-
-    return create_explanation_return_state(state, explanation_message)
-
-
-
-
-
+    end = time.time()
+    return create_explanation_return_state(state, explanation_message, response, duration=end-start)

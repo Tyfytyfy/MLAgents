@@ -59,7 +59,8 @@ def create_data_summary(file_path: str, sample_size: int = 1000) -> Dict[str, An
 
 
 def get_data_for_llm_analysis(data_summary: dict) -> str:
-
+#Sample Data (first {data_summary['sample_size_used']} rows):
+#{data_summary['sample_csv']}
     if data_summary.get("error"):
         return f"Error loading data: {data_summary['error']}"
 
@@ -70,8 +71,7 @@ Dataset Summary:
 - Columns: {data_summary['columns']}
 - Data Types: {data_summary['dtypes']}
 
-Sample Data (first {data_summary['sample_size_used']} rows):
-{data_summary['sample_csv']}
+
 
 Statistical Summary:
 {data_summary['statistics']}
@@ -142,12 +142,12 @@ def create_data_summary_from_string(data_string: str) -> Dict[str, Any]:
             "shape": shape,
             "columns": columns,
             "dtypes": dtypes,
-            "sample_csv": sample_csv,
+            #"sample_csv": sample_csv,
             "statistics": stats,
             "missing_values": missing_info,
             "categorical_info": categorical_info,
             "outlier_info": outlier_info,
-            "sample_size_used": len(df.head(1000)),
+            #"sample_size_used": len(df.head(1000)),
         }
 
     except Exception as e:

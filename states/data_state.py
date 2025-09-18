@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import TypedDict, List, Annotated, Optional, Dict, Any
 
 from langgraph.graph import add_messages
@@ -114,3 +115,5 @@ class MLState(TypedDict):
     solution_history: List[SolutionSnapshot]
     current_best_solution: Optional[SolutionSnapshot]
     change_focus: Optional[str]
+    execution_time: Optional[timedelta]
+    total_tokens: Optional[int]

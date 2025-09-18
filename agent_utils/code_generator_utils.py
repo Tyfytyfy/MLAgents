@@ -1,5 +1,5 @@
 import re
-
+from datetime import timedelta
 
 from states.data_state import CodeGenerationMessage, MLState
 from utils.extract_text import extract_hyperparameters_from_code, extract_algorithm_from_code, \
@@ -174,7 +174,10 @@ def create_code_generation_message(config: dict, context_text: str) -> CodeGener
         hyperparameters=extract_hyperparameters_from_code(config['generated_code']),
     )
 
-def create_code_generation_return_state(state: MLState, code_message: CodeGenerationMessage) -> MLState:
+def create_code_generation_return_state(state: MLState, code_message: CodeGenerationMessage, response, duration) -> MLState:
+    total_tokens = 0
+    if response is not None:
+        total_tokens = response.usage_metadata.get('total_tokens', 0)
     return {
         "data_file_path": state.get("data_file_path", ""),
         "data_summary": state.get("data_summary", ""),
@@ -188,7 +191,9 @@ def create_code_generation_return_state(state: MLState, code_message: CodeGenera
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": state.get("solution_history", []),
         "current_best_solution": state.get("current_best_solution"),
-        "change_focus": state.get("change_focus")
+        "change_focus": state.get("change_focus"),
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
+        "total_tokens": state.get("total_tokens", 0) + total_tokens
     }
 
 

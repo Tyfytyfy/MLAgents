@@ -8,7 +8,7 @@ import numpy as np
 # === IMPORTS_END ===
 
 # === DATA_LOADING_START ===
-data = pd.read_csv('DrillinHoles3Classes_VM3_13112014_71attributes.csv')
+data = pd.read_csv('agents/DrillinHoles3Classes_VM3_13112014_71attributes.csv')
 # === DATA_LOADING_END ===
 
 # === FEATURE_ENGINEERING_START ===

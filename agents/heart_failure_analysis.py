@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pandas as pd
 from dotenv import load_dotenv
 
@@ -14,7 +16,7 @@ load_dotenv()
 def main():
     print("=== HEART FAILURE DATASET ANALYSIS WITH SOLUTION TRACKING ===")
 
-    data = pd.read_csv('heart.csv')
+    data = pd.read_csv('hd_data.csv')
     print("Dataset preview:")
     print(data.head())
     print(f"Dataset shape: {data.shape}")
@@ -25,11 +27,11 @@ def main():
     data_summary = create_data_summary_from_string(csv_string)
 
     initial_state = {
-        "data_file_path": "heart.csv",
+        "data_file_path": "hd_data.csv",
         "data_summary": data_summary,
-        "user_objective": "I want to classify heart failures with accuracy of 80%",
+        "user_objective": "I want to classify heart failures with accuracy of 85% and using 10-fold cross validation",
         "iteration_count": 0,
-        "max_iterations": 3,
+        "max_iterations": 15,
         "improvement_history": [],
         "messages": [],
         "data_analysis": {},
@@ -37,11 +39,13 @@ def main():
         "feature_engineering": {},
         "solution_history": [],
         "current_best_solution": None,
-        "change_focus": None
+        "change_focus": None,
+        "execution_time": timedelta(0),
+        "total_tokens": 0
     }
 
     print("Running ML workflow analysis with solution tracking...")
-    result = workflow.invoke(initial_state)
+    result = workflow.invoke(initial_state, {"recursion_limit": 100})
 
     analysis = get_analysis_results(result)
     validation = get_validation_results(result)
@@ -62,7 +66,8 @@ def main():
 
     display_solution_tracking_details(analysis, result)
     display_improvement_details(improvement)
-
+    print(f"EXECUTION TIME!: {analysis['execution_time']}")
+    print(f"TOTAL TOKENS: {analysis['total_tokens']}")
     return result
 
 

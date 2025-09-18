@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pandas as pd
 from dotenv import load_dotenv
 
@@ -37,7 +39,9 @@ def main():
         "feature_engineering": {},
         "solution_history": [],
         "current_best_solution": None,
-        "change_focus": None
+        "change_focus": None,
+        "execution_time": timedelta(0),
+        "total_tokens": 0
     }
 
     print("Running ML workflow analysis with solution tracking...")
@@ -62,7 +66,8 @@ def main():
 
     display_solution_tracking_details(analysis, result)
     display_improvement_details(improvement)
-
+    print(f"EXECUTION TIME!: {analysis['execution_time']}")
+    print(f"TOTAL TOKENS: {analysis['total_tokens']}")
     return result
 
 

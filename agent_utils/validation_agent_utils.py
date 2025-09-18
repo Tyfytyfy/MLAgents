@@ -1,7 +1,12 @@
+from datetime import timedelta
+
 from states.data_state import MLState, ValidationMessage, SolutionSnapshot
 
 
-def create_error_validation_return_state(state: MLState, error_message: ValidationMessage) -> MLState:
+def create_error_validation_return_state(state: MLState, error_message: ValidationMessage, response, duration) -> MLState:
+    total_tokens = 0
+    if response is not None:
+        total_tokens = response.usage_metadata.get('total_tokens', 0)
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -15,10 +20,15 @@ def create_error_validation_return_state(state: MLState, error_message: Validati
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": state.get("solution_history", []),
         "current_best_solution": state.get("current_best_solution"),
-        "change_focus": state.get("change_focus")
+        "change_focus": state.get("change_focus"),
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
+        "total_tokens": state.get("total_tokens", 0) + total_tokens
     }
 
-def create_validation_return_state(state: MLState, message: ValidationMessage, history, solution) -> MLState:
+def create_validation_return_state(state: MLState, message: ValidationMessage, history, solution, response, duration) -> MLState:
+    total_tokens = 0
+    if response is not None:
+        total_tokens = response.usage_metadata.get('total_tokens', 0)
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -32,7 +42,9 @@ def create_validation_return_state(state: MLState, message: ValidationMessage, h
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": history,
         "current_best_solution": solution,
-        "change_focus": state.get("change_focus")
+        "change_focus": state.get("change_focus"),
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
+        "total_tokens": state.get("total_tokens", 0) + total_tokens
     }
 
 def build_performance_comparison_context(current_best: SolutionSnapshot, current_accuracy: float, solution_history: list,

@@ -2,10 +2,11 @@ import json
 import subprocess
 import tempfile
 import os
+import time
 import traceback
 import sys
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
@@ -17,9 +18,12 @@ previous_code_hashes = set()
 load_dotenv()
 
 def code_executor_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
     global previous_code_hashes
-
-    llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0)
+    start = time.time()
+    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    response = None
 
     generated_code = ""
     messages = state.get("messages", [])
@@ -48,9 +52,9 @@ def code_executor_agent_node(state: MLState) -> MLState:
             saved_model_path="",
             feature_importance={}
         )
-
+        end_time = time.time()
         existing_messages = state.get("messages", [])
-        return create_return_state(state, existing_messages + [error_message])
+        return create_return_state(state, existing_messages + [error_message], response=None, duration=end_time - start)
 
     current_iteration = state.get("iteration_count", 0)
     code_hash = hashlib.md5(generated_code.encode()).hexdigest()
@@ -92,19 +96,19 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
     if execution_result["status"] == "error":
         analysis_prompt = f"""
-Analyze this code execution error:
-
-Generated Code:
-{generated_code[:1000]}...
-
-Error Details:
-{execution_result['error']}
-
-Execution Logs:
-{execution_result['logs']}
-
-Provide analysis of what went wrong and suggestions for fixes.
-"""
+        Analyze this code execution error:
+        
+        Generated Code:
+        {generated_code[:1000]}...
+        
+        Error Details:
+        {execution_result['error']}
+        
+        Execution Logs:
+        {execution_result['logs']}
+        
+        Provide analysis of what went wrong and suggestions for fixes.
+        """
 
         response = llm.invoke([HumanMessage(content=analysis_prompt)])
         error_analysis = response.content
@@ -137,7 +141,8 @@ Provide analysis of what went wrong and suggestions for fixes.
     #print("=== END CODE EXECUTOR RESULTS ===")
 
     existing_messages = state.get("messages", [])
-    return create_return_state(state, existing_messages + [execution_message])
+    end = time.time()
+    return create_return_state(state, existing_messages + [execution_message], response, duration=end - start)
 
 
 def execute_python_code_with_auto_install(code: str, file_path: str) -> dict:
@@ -269,7 +274,10 @@ except ImportError:
         }
 
 
-def create_return_state(state: MLState, messages: list) -> MLState:
+def create_return_state(state: MLState, messages: list, response, duration) -> MLState:
+    total_tokens = 0
+    if response is not None:
+        total_tokens = response.usage_metadata.get('total_tokens', 0)
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -283,7 +291,9 @@ def create_return_state(state: MLState, messages: list) -> MLState:
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": state.get("solution_history", []),
         "current_best_solution": state.get("current_best_solution"),
-        "change_focus": state.get("change_focus")
+        "change_focus": state.get("change_focus"),
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
+        "total_tokens": state.get("total_tokens", 0) + total_tokens
     }
 
 

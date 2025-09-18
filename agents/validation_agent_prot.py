@@ -10,13 +10,16 @@ from agents.explanation_agent_prot import get_execution_results_from_messages
 from agent_utils.validation_agent_utils import create_error_validation_return_state, create_validation_return_state, \
     build_performance_comparison_context
 from states.data_state import MLState, ValidationMessage, SolutionSnapshot
-from utils.extract_json import extract_requirements_with_llm
+from utils.extract_json import extract_requirements_with_llm, extract_json_from_output
 
 load_dotenv()
 
 
 def validation_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
     time.sleep(3)
+    start = time.time()
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     execution_results = get_execution_results_from_messages(state.get("messages", []))
@@ -35,8 +38,8 @@ def validation_agent_node(state: MLState) -> MLState:
             performance_analysis={},
             requirements_met={}
         )
-
-        return create_error_validation_return_state(state, error_message)
+        end = time.time()
+        return create_error_validation_return_state(state, error_message, None, end-start)
 
     parsed_requirements = extract_requirements_with_llm(state["user_objective"], llm)
     current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
@@ -103,12 +106,7 @@ def validation_agent_node(state: MLState) -> MLState:
     print(result)
     print("=== END VALIDATION RESPONSE ===")
 
-    if "```json" in result:
-        json_str = result.split("```json")[1].split("```")[0].strip()
-    else:
-        json_str = result
-
-    parsed_result = json.loads(json_str)
+    parsed_result = extract_json_from_output(result)
 
     if current_accuracy > 0 and execution_results.get("execution_status") == "success":
         generated_code = ""
@@ -175,7 +173,8 @@ def validation_agent_node(state: MLState) -> MLState:
     print(f"Change Impact: {parsed_result['performance_analysis'].get('change_impact', 'N/A')}")
     print("=== END VALIDATION RESULTS ===")
 
-    return create_validation_return_state(state, validation_message, updated_solution_history, updated_best_solution)
+    end = time.time()
+    return create_validation_return_state(state, validation_message, updated_solution_history, updated_best_solution, response, (end - start))
 
 
 
