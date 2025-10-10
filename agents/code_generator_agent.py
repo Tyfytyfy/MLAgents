@@ -1,116 +1,192 @@
-class CodeGeneratorAgent:
-    def __init__(self):
-        self.name = "CodeGeneratorAgent"
+import time
 
-    def generate_pipeline_code(self, data_profile, target_info, feature_plan, improvements=None):
-        """
-        generuje kompletny kod ML pipeline
-        improvements - opcjonalne poprawki z Improvement Agent
-        """
-        # jeśli są poprawki, zmodyfikuj plan
-        if improvements:
-            feature_plan = self._apply_improvements_to_plan(feature_plan, improvements)
+from dotenv import load_dotenv
+from langchain_core.messages import HumanMessage
+from langchain_openai import ChatOpenAI
 
-        code_sections = {
-            'imports': self._generate_imports(feature_plan, target_info, improvements),
-            'data_loading': self._generate_data_loading(),
-            'preprocessing': self._generate_preprocessing_code(feature_plan),
-            'feature_engineering': self._generate_feature_engineering_code(feature_plan),
-            'model_selection': self._generate_model_selection_code(
-                target_info, data_profile, improvements
-            ),
-            'training': self._generate_training_code(target_info, improvements),
-            'evaluation': self._generate_evaluation_code(target_info),
-            'hyperparameter_tuning': self._generate_hyperparameter_code(target_info, improvements),
-            'cross_validation': self._generate_cv_code(target_info)
-        }
+from agent_utils.code_generator_utils import create_no_change_focus_generator_prompt, create_code_generation_message, \
+    create_code_generation_return_state, extract_section, replace_section, \
+    change_hyperparameter_tuning, change_algorithm, change_imports
+from states.data_state import MLState
+from utils.extract_json import extract_json_from_output
+from utils.extract_text import extract_algorithm_from_code
 
-        # łączenie wszystkich sekcji w jeden kod
-        full_pipeline_code = self._combine_code_sections(code_sections)
-        return full_pipeline_code
+load_dotenv()
 
-    def _generate_imports(self, feature_plan, target_info):
-        """
-        generuje importy bibliotek na podstawie planu
-        """
-        # sklearn, pandas, numpy itd
-        pass
 
-    def _generate_data_loading(self):
-        """
-        kod ładowania i podstawowej walidacji danych
-        """
-        pass
+def code_generator_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
+    start = time.time()
+    llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
-    def _generate_preprocessing_code(self, feature_plan):
-        """
-        kod preprocessingu na podstawie feature_plan
-        """
-        # Pipeline preprocessingu na podstawie feature_plan
-        pass
+    data_analysis = state.get("data_analysis", {})
+    target_analysis = state.get("target_analysis", {})
+    feature_engineering = state.get("feature_engineering", {})
 
-    def _generate_feature_engineering_code(self, feature_plan):
-        """
-        kod tworzenia nowych cech
-        """
-        # tworzenie nowych cech, encoding na podstawie planu
-        pass
+    change_focus = state.get("change_focus", None)
+    best_solution = state.get("current_best_solution", None)
 
-    def _generate_model_selection_code(self, target_info, data_profile):
-        """
-        wybiera i generuje kod dla odpowiednich algorytmów na podstawie data_profile
-        """
-        algorithms = self._select_algorithms(target_info, data_profile)
-        # return kod na inicjalizacje modelu
-        pass
+    if change_focus is None:
+        prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
+                                                         target_analysis, feature_engineering)
+        response = llm.invoke([HumanMessage(content=prompt)])
+        result = response.content
 
-    def _select_algorithms(self, target_info, data_profile):
-        """
-        wybiera odpowiednie algorytmy ML
-        """
-        # dla klasyfikacji: LogReg, RF, XGBoost, SVM itd
-        # dla regresji: LinearReg, RF, XGBoost, SVR itd
-        pass
+        config = extract_json_from_output(result)
+        code = config.get("generated_code", "NO CODE FOUND")
+        print(code)
+        model_section = extract_section(code, 'HYPERPARAMETERS')
+        print(f"MODEL DEFINITION SECTION {model_section}")
+        scaling_section = extract_section(code, 'SCALING')
+        print(f"SCALING SECTION {scaling_section}")
+        new_model = "model = RandomForestClassifier(n_estimators=200, max_depth=15, random_state=42)"
+        modified_code = replace_section(code, "HYPERPARAMETERS", new_model)
+        config["generated_code"] = modified_code
+        message = create_code_generation_message(config, "Initial generated code for ML pipeline")
+        print("+" * 50)
+        print(f'CODE AFTER SECTION CHANGE {config.get("generated_code", "NO CODE FOUND")}')
+        model_section = extract_section(config.get("generated_code", "NO CODE FOUND"), 'HYPERPARAMETERS')
+        print(f"MODEL DEFINITION SECTION {model_section}")
+        print(f"MODEL NAME: {change_hyperparameter_tuning(model_section)}")
+        print("+" * 50)
+        end = time.time()
+        return create_code_generation_return_state(state, message, response, (end-start))
 
-    def _generate_training_code(self, target_info):
-        """
-        kod trenowania modeli
-        """
-        # fit(), train_test_split, validation strategy
-        pass
+    elif change_focus == "HYPERPARAMETERS":
+        if not best_solution or 'generated_code' not in best_solution:
+            prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
+                                                             target_analysis, feature_engineering)
+            response = llm.invoke([HumanMessage(content=prompt)])
+            result = response.content
+            config = extract_json_from_output(result)
+            message = create_code_generation_message(config, "Generated code with hyperparameter tuning")
+            end = time.time()
+            return create_code_generation_return_state(state, message, None, (end-start))
+        else:
+            code = best_solution.get("generated_code", "")
+            model_section = extract_section(best_solution.get("generated_code", "NO CODE FOUND"), 'HYPERPARAMETERS')
+            new_hyperparameters = change_hyperparameter_tuning(model_section)
+            new_section = replace_section(code, "HYPERPARAMETERS", new_hyperparameters)
+            config = {
+                "generated_code": new_section,
+                "pipeline_code": extract_section(code, "FEATURE_ENGINEERING") or "",
+                "model_code": extract_section(code, "MODEL_TRAINING") or ""
+            }
+            message = create_code_generation_message(config, "Modified hyperparameters")
+            print(model_section)
+            print(f'new section {new_hyperparameters}')
+            end = time.time()
+            return create_code_generation_return_state(state, message, None, (end - start))
 
-    def _generate_evaluation_code(self, target_info):
-        """
-        kod ewaluacji na podstawie recommended_metrics
-        """
-        # klasyfikacja: accuracy, precision, recall, f1, roc_auc
-        # regresja: mae, mse, rmse, r2
-        pass
+    elif change_focus == "ALGORITHM_SELECTION":
+        if not best_solution or 'generated_code' not in best_solution:
+            prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
+                                                             target_analysis, feature_engineering)
+            response = llm.invoke([HumanMessage(content=prompt)])
+            result = response.content
+            config = extract_json_from_output(result)
+            message = create_code_generation_message(config, "Generated code with algorithm selection")
+            end = time.time()
+            return create_code_generation_return_state(state, message, response, (end - start))
+        else:
+            original_code = best_solution.get("generated_code", "")
 
-    def _generate_hyperparameter_code(self, target_info):
-        """
-        kod optymalizacji hiperparametrów
-        """
-        # GridSearchCV, RandomizedSearchCV
-        pass
+            new_model_line = change_algorithm(original_code)
+            new_model_name = extract_algorithm_from_code(new_model_line)
 
-    def _generate_cv_code(self, target_info):
-        """
-        kod cross-validation
-        """
-        # dobór odpowiedniego sposobu na cross-validacje na podstawie target info
-        pass
+            new_import_line = change_imports(new_model_name)
 
-    def _combine_code_sections(self, code_sections):
-        """
-        łączy sekcje w kompletny, executable kod
-        """
-        # kolejność, obsługa błędów, odpowiednie returny
-        pass
+            modified_code = replace_section(original_code, "HYPERPARAMETERS", new_model_line)
+            modified_code = replace_section(modified_code, "ALGORITHM_SELECTION", new_import_line)
+            config = {
+                "generated_code": modified_code,
+                "pipeline_code": extract_section(modified_code, "FEATURE_ENGINEERING") or "",
+                "model_code": extract_section(modified_code, "MODEL_TRAINING") or ""
+            }
 
-    def optimize_code_for_data_size(self, code, data_profile):
-        """
-        optymalizuje kod pod rozmiar datasetu
-        """
-        # jeżeli jest duży dataset to wtedy sampling, chunking itd
-        pass
+            message = create_code_generation_message(config, "Modified algorithm")
+            print(f"New model: {new_model_line}")
+            print(f"New import: {new_import_line}")
+            end = time.time()
+            return create_code_generation_return_state(state, message, None, (end - start))
+
+    else:
+        prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
+                                                         target_analysis,
+                                                         feature_engineering)
+        response = llm.invoke([HumanMessage(content=prompt)])
+        result = response.content
+
+        config = extract_json_from_output(result)
+        message = create_code_generation_message(config, "Generated code for ML pipeline")
+        end = time.time()
+        return create_code_generation_return_state(state, message, response, (end - start))
+
+def get_improvement_context(state: MLState) -> str:
+    messages = state.get("messages", [])
+    current_iteration = state.get("iteration_count", 0)
+
+    if current_iteration == 0:
+        return ""
+
+    context_parts = []
+
+    validation_messages = []
+    improvement_messages = []
+    execution_messages = []
+
+    for message in reversed(messages):
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if not msg_data:
+            continue
+
+        msg_type = msg_data.get("type")
+
+        if msg_type == "validation":
+            validation_messages.append(msg_data)
+        elif msg_type == "improvement":
+            improvement_messages.append(msg_data)
+        elif msg_type == "code_execution":
+            execution_messages.append(msg_data)
+
+    if validation_messages:
+        assessment = validation_messages[0].get("model_assessment", "")
+        if assessment:
+            context_parts.append(f"ANALYSIS OF PREVIOUS FAILURE CAUSE:\n{assessment}\n")
+
+    if improvement_messages:
+        actions = improvement_messages[0].get("recommended_actions", [])
+        root_cause = improvement_messages[0].get("root_cause_analysis", "")
+
+        if root_cause:
+            context_parts.append(f"ROOT CAUSE ANALYSIS:\n{root_cause}\n")
+
+        if actions:
+            context_parts.append("RECOMMENDATIONS FROM THE IMPROVEMENT AGENT:")
+            for i, action in enumerate(actions, 1):
+                context_parts.append(f"{i}. {action}")
+            context_parts.append("")
+
+    if execution_messages:
+        error_details = execution_messages[0].get("error_details", "")
+        execution_logs = execution_messages[0].get("execution_logs", "")
+
+        if error_details:
+            context_parts.append(f"DETAILED ERROR LOG FROM PREVIOUS ITERATION:\n{error_details}\n")
+        elif execution_logs:
+            context_parts.append(f"EXECUTION LOGS FROM PREVIOUS ITERATION:\n{execution_logs}\n")
+
+    if not context_parts:
+        return ""
+
+    context_parts.append(
+        "CRITICAL: The new feature engineering plan was formulated based on the ABOVE analysis. Implement it to fix the identified issues.")
+
+    return "\n".join(context_parts)

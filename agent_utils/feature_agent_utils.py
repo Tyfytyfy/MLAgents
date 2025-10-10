@@ -166,5 +166,10 @@ def create_feature_return_state(state: MLState, feature_message: FeatureEngineer
         "current_best_solution": state.get("current_best_solution"),
         "change_focus": state.get("change_focus"),
         "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
-        "total_tokens": state.get("total_tokens", 0) + total_tokens
+        "total_tokens": state.get("total_tokens", 0) + total_tokens,
+        "dataset_description": state.get("dataset_description", ""),
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {})
     }

@@ -2,8 +2,7 @@ import re
 from datetime import timedelta
 
 from states.data_state import CodeGenerationMessage, MLState
-from utils.extract_text import extract_hyperparameters_from_code, extract_algorithm_from_code, \
-    extract_model_type_from_code
+from utils.extract_text import extract_hyperparameters_from_code, extract_algorithm_from_code
 
 
 def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
@@ -26,12 +25,13 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    1. Implement the Plan: You must implement the feature engineering plan exactly as specified.
    2. Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
    3. Generate a Complete Script: The code must be a single, runnable Python script that loads 'data.csv' and prints the final model accuracy.
+   4. Extract Feature Importance: After training, extract feature importance and save to 'feature_importance.json'.
 
    MANDATORY CODE STRUCTURE:
    Your generated_code MUST include these marker sections:
 
    # === IMPORTS_START ===
-   all import statements
+   all import statements including json
    # === IMPORTS_END ===
 
    # === DATA_LOADING_START ===
@@ -53,7 +53,7 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
     # === ALGORITHM_SELECTION_START ===
     algorithm import statement
     # === ALGORITHM_SELECTION_END ===
-    
+
     # === HYPERPARAMETERS_START ===
     model = AlgorithmName(parameters)
     # === HYPERPARAMETERS_END ===
@@ -66,9 +66,28 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    prediction and evaluation code
    # === PREDICTION_END ===
 
+   # === FEATURE_IMPORTANCE_START ===
+   import json
+   feature_names = list(X_train.columns) if hasattr(X_train, 'columns') else [f'feature_{{i}}' for i in range(X_train.shape[1])]
+
+   if hasattr(model, 'feature_importances_'):
+       importance_dict = {{name: float(imp) for name, imp in zip(feature_names, model.feature_importances_)}}
+   elif hasattr(model, 'coef_'):
+       if len(model.coef_.shape) == 1:
+           importance_dict = {{name: float(abs(coef)) for name, coef in zip(feature_names, model.coef_)}}
+       else:
+           importance_dict = {{name: float(abs(coef.mean())) for name, coef in zip(feature_names, model.coef_.T)}}
+   else:
+       importance_dict = {{}}
+
+   with open('feature_importance.json', 'w') as f:
+       json.dump(importance_dict, f)
+   # === FEATURE_IMPORTANCE_END ===
+
    EXAMPLES:
    # === IMPORTS_START ===
    import pandas as pd
+   import json
    from sklearn.ensemble import RandomForestClassifier
    from sklearn.preprocessing import StandardScaler
    # === IMPORTS_END ===
@@ -76,7 +95,7 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
     # === ALGORITHM_SELECTION_START ===
     from sklearn.ensemble import RandomForestClassifier
     # === ALGORITHM_SELECTION_END ===
-    
+
     # === HYPERPARAMETERS_START ===
     model = RandomForestClassifier(n_estimators=100, max_depth=None, random_state=42)
     # === HYPERPARAMETERS_END ===
@@ -85,12 +104,15 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
 
    Return ONLY a valid JSON object in the following format:
    {{
-       "generated_code": "A complete Python script that implements the feature engineering requirements with ALL marker sections.",
+       "generated_code": "A complete Python script that implements the feature engineering requirements with ALL marker sections INCLUDING FEATURE_IMPORTANCE section.",
        "pipeline_code": "The part of the script that defines the scikit-learn preprocessing pipeline.",
        "model_code": "The part of the script that trains the model and makes predictions."
    }}
    """
-def create_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict, feature_engineering: dict,
+
+
+def create_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
+                                         feature_engineering: dict,
                                          change_focus: str, previous_approach, hyperparams: dict = None):
     if change_focus == "hyperparameter_tuning":
         if hyperparams is None:
@@ -107,28 +129,29 @@ def create_change_focus_generator_prompt(user_objective: str, data_analysis: dic
         - Scaling Method: {feature_engineering.get('scaling_method', 'StandardScaler')}
         - Encoding Method: {feature_engineering.get('encoding_method', '')}
         - Features to Drop: {feature_engineering.get('features_to_drop', [])}
-    
+
         Current hyperparameters: {hyperparams}
 
         AVAILABLE PARAMETER OPTIONS (choose from these only):
         - n_estimators: {param_options['n_estimators']} (current: {hyperparams.get('n_estimators', 100)})
         - max_depth: {param_options['max_depth']} (current: {hyperparams.get('max_depth', 'None')})
-    
+
         CHANGE SPECIFIC PARAMETERS:
         - Choose n_estimators from available options that's different from current
         - Choose max_depth from available options that's different from current
-    
 
         Generate COMPLETE WORKING code that:
         1. Loads 'data.csv' using pd.read_csv  
         2. Implements the EXACT preprocessing from previous solution
         3. Only changes hyperparameters: n_estimators=200, max_depth=10
-        4. Must be runnable without modifications
+        4. MUST include FEATURE_IMPORTANCE section to save feature importance to JSON
+        5. Must be runnable without modifications
+
         Return ONLY valid JSON:
        {{
-            "generated_code": "Complete script with same preprocessing, DIFFERENT algorithm",
+            "generated_code": "Complete script with same preprocessing, DIFFERENT hyperparameters, and FEATURE_IMPORTANCE section",
            "pipeline_code": "Identical preprocessing pipeline from previous solution", 
-           "model_code": "NEW algorithm with default parameters",
+           "model_code": "Model with NEW hyperparameters",
        }}
         """
     elif change_focus == "model_algorithm":
@@ -150,19 +173,20 @@ def create_change_focus_generator_prompt(user_objective: str, data_analysis: dic
                - From current: {previous_approach}
                - To different algorithm: RandomForest -> XGBoost, LogisticRegression -> SVM, etc.
                - Use default hyperparameters for new algorithm
-               
+               - MUST include FEATURE_IMPORTANCE section to save feature importance to JSON
+
                Generate code with IDENTICAL preprocessing but DIFFERENT algorithm.
 
                Return ONLY valid JSON:
                {{
-                    "generated_code": "Complete script with same preprocessing, DIFFERENT algorithm",
+                    "generated_code": "Complete script with same preprocessing, DIFFERENT algorithm, and FEATURE_IMPORTANCE section",
                    "pipeline_code": "Identical preprocessing pipeline from previous solution", 
                    "model_code": "NEW algorithm with default parameters",
                }}
                """
     else:
-        return create_no_change_focus_generator_prompt(user_objective, data_analysis, target_analysis, feature_engineering)
-
+        return create_no_change_focus_generator_prompt(user_objective, data_analysis, target_analysis,
+                                                       feature_engineering)
 def create_code_generation_message(config: dict, context_text: str) -> CodeGenerationMessage:
     return CodeGenerationMessage(
         role="assistant",

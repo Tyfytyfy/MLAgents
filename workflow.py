@@ -3,15 +3,18 @@ from datetime import timedelta
 from langgraph.constants import END
 from langgraph.graph import StateGraph
 
-from agents.code_execution_agent_prot import code_executor_agent_node
-from agents.explanation_agent_prot import explanation_agent_node
-from agents.improvement_agent_prot import improvement_agent_node
-from agents.validation_agent_prot import validation_agent_node
+from agents.code_execution_agent import code_executor_agent_node
+from agents.explanation_agent import explanation_agent_node
+from agents.improvement_agent import improvement_agent_node
+from agents.question_generation_agent import question_generator_agent_node
+from agents.search_agent import research_executor_agent_node
+from agents.search_validator_agent import search_validator_agent_node
+from agents.validation_agent import validation_agent_node
 from states.data_state import MLState
-from agents.data_agent_prot import data_agent_node
-from agents.target_agent_prot import target_agent_node
-from agents.feature_agent_prot import feature_agent_node
-from agents.code_generator_agent_prot import code_generator_agent_node
+from agents.data_agent import data_agent_node
+from agents.target_agent import target_agent_node
+from agents.feature_agent import feature_agent_node
+from agents.code_generator_agent import code_generator_agent_node
 
 
 def create_ml_workflow():
@@ -23,6 +26,9 @@ def create_ml_workflow():
     workflow.add_node('code_generator_agent', code_generator_agent_node)
     workflow.add_node('code_executor_agent', code_executor_agent_node)
     workflow.add_node('validation_agent', validation_agent_node)
+    workflow.add_node('question_generator_agent', question_generator_agent_node)
+    workflow.add_node('research_executor_agent', research_executor_agent_node)
+    workflow.add_node('search_validator_agent', search_validator_agent_node)
     workflow.add_node('explanation_agent', explanation_agent_node)
     workflow.add_node('improvement_agent', improvement_agent_node)
 
@@ -34,10 +40,14 @@ def create_ml_workflow():
     workflow.add_edge('code_executor_agent', 'validation_agent')
 
     workflow.add_conditional_edges('validation_agent', route_after_validation, {
-        'explanation_agent': 'explanation_agent',
+        'question_generator_agent': 'question_generator_agent',
         'improvement_agent': 'improvement_agent',
         END: END
     })
+
+    workflow.add_edge('question_generator_agent', 'research_executor_agent')
+    workflow.add_edge('research_executor_agent', 'search_validator_agent')
+    workflow.add_edge('search_validator_agent', 'explanation_agent')
 
     workflow.add_conditional_edges(
         'improvement_agent',
@@ -54,7 +64,6 @@ def create_ml_workflow():
 
     return workflow.compile()
 
-
 def route_after_validation(state: MLState) -> str:
     messages = state.get("messages", [])
 
@@ -68,8 +77,8 @@ def route_after_validation(state: MLState) -> str:
             status = message.additional_kwargs.get("validation_status", "")
             print(f"Found validation status (additional_kwargs): {status}")
             if status == "passed":
-                print("→ Routing to explanation_agent")
-                return "explanation_agent"
+                print("→ Routing to question_generator_agent")
+                return "question_generator_agent"
             elif status in ["failed", "needs_improvement"]:
                 print("→ Routing to improvement_agent")
                 return "improvement_agent"
@@ -81,8 +90,8 @@ def route_after_validation(state: MLState) -> str:
             status = message.get("validation_status", "")
             print(f"Found validation status (dict): {status}")
             if status == "passed":
-                print("→ Routing to explanation_agent")
-                return "explanation_agent"
+                print("→ Routing to question_generator_agent")
+                return "question_generator_agent"
             elif status in ["failed", "needs_improvement"]:
                 print("→ Routing to improvement_agent")
                 return "improvement_agent"

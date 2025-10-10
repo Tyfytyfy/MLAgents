@@ -29,7 +29,7 @@ def main():
     initial_state = {
         "data_file_path": "Drilling3Classes_VM3_71attr_67rec.csv",
         "data_summary": data_summary,
-        "user_objective": "I want to classify drilling with accuracy of 90% with 10-fold cross validation",
+        "user_objective": "I want to classify drilling classes with accuracy of 90% with 10-fold cross validation",
         "iteration_count": 0,
         "max_iterations": 10,
         "improvement_history": [],
@@ -41,7 +41,31 @@ def main():
         "current_best_solution": None,
         "change_focus": None,
         "execution_time": timedelta(0),
-        "total_tokens": 0
+        "total_tokens": 0,
+        "dataset_description": """
+        This is a vibro-acoustic monitoring dataset from CNC drilling machine operations.
+        Contains 67 drilling cycles with 71 signal processing features extracted from accelerometer and microphone sensors.
+
+        Sensor signals and their features:
+        - TimeAccLoz1Dol: Time-domain accelerometer (bearing lower position) - min, max, mean, RMS, std
+        - TimeAccLoz1Gor: Time-domain accelerometer (bearing upper position) - min, max, mean, RMS, std  
+        - TimeAccOsZ: Time-domain accelerometer (Z-axis spindle) - min, max, mean, RMS, std
+        - TimeAccProbka: Time-domain accelerometer (workpiece) - min, max, mean, RMS, std
+        - TimeMicSignal: Time-domain microphone signal - min, max, mean, RMS, std
+
+        FFT frequency-domain features:
+        - FFTAccSignal1-4: Frequency analysis of accelerometer signals with:
+          * PeakTrackFilter: Peak detection at base frequencies
+          * PeakTrackFilterRange: Peak tracking in specific frequency bands (400-600 Hz, 1000-1400 Hz, 4700-5600 Hz)
+          * RMSFilter: RMS values in frequency ranges
+
+        - FFTMic: Microphone frequency analysis with RMS filters across frequency bands from 10 Hz to 12500 Hz
+
+        All measurements captured at 25kHz sampling rate during drilling operations.
+
+        Goal: classify drilling process quality (Class variable) based on vibro-acoustic signatures 
+        to detect normal operation, tool wear, or process anomalies for predictive maintenance.
+        """
     }
 
     print("Running ML workflow analysis with solution tracking...")

@@ -22,7 +22,12 @@ def create_error_validation_return_state(state: MLState, error_message: Validati
         "current_best_solution": state.get("current_best_solution"),
         "change_focus": state.get("change_focus"),
         "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
-        "total_tokens": state.get("total_tokens", 0) + total_tokens
+        "total_tokens": state.get("total_tokens", 0) + total_tokens,
+        "dataset_description": state.get("dataset_description", ""),
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {})
     }
 
 def create_validation_return_state(state: MLState, message: ValidationMessage, history, solution, response, duration) -> MLState:
@@ -44,7 +49,12 @@ def create_validation_return_state(state: MLState, message: ValidationMessage, h
         "current_best_solution": solution,
         "change_focus": state.get("change_focus"),
         "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
-        "total_tokens": state.get("total_tokens", 0) + total_tokens
+        "total_tokens": state.get("total_tokens", 0) + total_tokens,
+        "dataset_description": state.get("dataset_description", ""),
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {})
     }
 
 def build_performance_comparison_context(current_best: SolutionSnapshot, current_accuracy: float, solution_history: list,

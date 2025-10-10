@@ -11,6 +11,7 @@ def create_explanation_return_state(state: MLState, message: ExplanationMessage,
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
         "user_objective": state["user_objective"],
+        "dataset_description": state.get("dataset_description", ""),
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
         "improvement_history": state.get("improvement_history", []),
@@ -22,7 +23,11 @@ def create_explanation_return_state(state: MLState, message: ExplanationMessage,
         "current_best_solution": state.get("current_best_solution"),
         "change_focus": state.get("change_focus"),
         "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
-        "total_tokens": state.get("total_tokens", 0) + total_tokens
+        "total_tokens": state.get("total_tokens", 0) + total_tokens,
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {})
     }
 
 def create_passed_explanation_state(state: MLState, response, duration) -> MLState:
@@ -33,6 +38,7 @@ def create_passed_explanation_state(state: MLState, response, duration) -> MLSta
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
         "user_objective": state["user_objective"],
+        "dataset_description": state.get("dataset_description", ""),
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
         "improvement_history": state.get("improvement_history", []),
@@ -44,51 +50,62 @@ def create_passed_explanation_state(state: MLState, response, duration) -> MLSta
         "current_best_solution": None,
         "change_focus": None,
         "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
-        "total_tokens": state.get("total_tokens", 0) + total_tokens
+        "total_tokens": state.get("total_tokens", 0) + total_tokens,
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {})
     }
 
 def create_explanation_agent_prompt(state: MLState, model_type: str, validation_results: dict, execution_results: dict,
-                                    feature_importance: dict) -> str:
-    return  f"""
-        Explain this successful ML model using REAL feature importance data extracted from the trained model:
+                                    feature_importance: dict, search_validation: dict, validation_questions: dict) -> str:
+    return f"""
+Explain this successful ML model using REAL feature importance data and LITERATURE VALIDATION:
 
-        User Objective: {state['user_objective']}
+User Objective: {state['user_objective']}
 
-        CONFIRMED MODEL TYPE: {model_type}
-        (This is the ACTUAL model that was trained, not a guess)
+CONFIRMED MODEL TYPE: {model_type}
 
-        Model Performance:
-        - Validation Status: {validation_results.get('validation_status', '')}
-        - Model Metrics: {execution_results.get('model_metrics', {})}
-        - Model Assessment: {validation_results.get('model_assessment', '')}
+Model Performance:
+- Validation Status: {validation_results.get('validation_status', '')}
+- Model Metrics: {execution_results.get('model_metrics', {})}
+- Model Assessment: {validation_results.get('model_assessment', '')}
 
-        REAL FEATURE IMPORTANCE (extracted from the {model_type} model):
-        {feature_importance}
+REAL FEATURE IMPORTANCE (extracted from the {model_type} model):
+{feature_importance}
 
-        Dataset Context:
-        - Problem Type: {state.get('target_analysis', {}).get('problem_type', '')}
-        - Target Variable: {state.get('target_analysis', {}).get('target_variable', '')}
-        - Features: {state.get('data_analysis', {}).get('columns', [])}
-        - Data Types: {state.get('data_analysis', {}).get('types', '')}
-        - Feature Engineering Plan: {state.get('feature_engineering', {}).get('plan', '')}
-        - Encoding Method: {state.get('feature_engineering', {}).get('encoding_method', '')}
-        - Scaling Method: {state.get('feature_engineering', {}).get('scaling_method', '')}
+LITERATURE VALIDATION RESULTS:
+Domain: {validation_questions.get('domain', '')}
 
-        Execution Results:
-        - Execution Logs: {execution_results.get('execution_logs', '')}
+Feature Validation from Scientific Literature:
+{search_validation.get('validation_results', {})}
 
-        Provide comprehensive model explanation using the CONFIRMED model type and REAL feature importance:
-        1. Use the actual feature importance scores extracted from the trained {model_type} model
-        2. Explain how {model_type} specifically works and why these importance scores make sense for this model type
-        3. Validate the importance ranking against domain knowledge and scientific understanding
-        4. Do NOT guess or speculate - use only confirmed information
+Overall Literature Alignment: {search_validation.get('overall_alignment', '')}
+Red Flags from Literature: {search_validation.get('red_flags', [])}
 
-        Return ONLY valid JSON in this exact format:
-        {{
-            "feature_importance": {feature_importance if feature_importance else {"note": "No real feature importance available"} },
-            "model_explanation": "detailed explanation of how {model_type} specifically works, why it's suitable for this problem, and how it generates these exact importance scores",
-            "domain_validation": "analysis of whether the REAL feature importance from {model_type} makes sense from a domain/scientific perspective"
-        }}
+Dataset Context:
+- Problem Type: {state.get('target_analysis', {}).get('problem_type', '')}
+- Target Variable: {state.get('target_analysis', {}).get('target_variable', '')}
+- Features: {state.get('data_analysis', {}).get('columns', [])}
+- Data Types: {state.get('data_analysis', {}).get('types', '')}
 
-        IMPORTANT: Use ONLY confirmed information. The model type is {model_type} - do not use words like 'likely', 'probably', 'appears to be'.
-        """
+Your task:
+1. Explain how {model_type} works and why these importance scores make sense
+2. CRITICALLY COMPARE model findings with literature validation:
+   - Which features are CONFIRMED by literature (literature_consensus: "confirmed")
+   - Which features CONTRADICT literature (model says important, literature says not)
+   - Which features have WEAK evidence (model says important, literature unclear)
+3. Cite specific evidence from search_validation results
+4. Flag any discrepancies between model and established domain knowledge
+
+Return ONLY valid JSON:
+{{
+    "feature_importance": {feature_importance if feature_importance else {"note": "No real feature importance available"}},
+    "model_explanation": "explanation of {model_type}, why it chose these features, and how it aligns/differs from literature",
+    "domain_validation": "CRITICAL assessment combining model results with literature evidence. For each top feature, state: (1) what model found, (2) what literature says, (3) if they agree or conflict. Include evidence from sources.",
+    "literature_alignment_score": "high/medium/low - based on how well model aligns with scientific consensus",
+    "concerns": ["list any features where model contradicts established knowledge"]
+}}
+
+Be critical - if model disagrees with literature, say so explicitly with evidence.
+"""

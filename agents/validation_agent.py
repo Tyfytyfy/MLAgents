@@ -1,102 +1,182 @@
-class ValidationAgent:
-    def __init__(self):
-        self.name = "ValidationAgent"
+import json
+import time
+from datetime import datetime
 
-    def validate_model(self, execution_results, target_info, feature_plan):
-        """
-        główna funkcja walidacji - ocena modelu
-        """
-        if not execution_results['success']:
-            return self._handle_failed_execution(execution_results)
+from dotenv import load_dotenv
+from langchain_core.messages import HumanMessage
+from langchain_openai import ChatOpenAI
 
-        validation_report = {
-            'overall_score': self._calculate_overall_score(execution_results, target_info),
-            'performance_analysis': self._analyze_performance(execution_results, target_info),
-            'overfitting_check': self._check_overfitting(execution_results),
-            'underfitting_check': self._check_underfitting(execution_results),
-            'data_leakage_check': self._check_data_leakage(execution_results, feature_plan),
-            'model_stability': self._assess_model_stability(execution_results),
-            'feature_quality': self._validate_feature_quality(execution_results),
-            'business_validity': self._check_business_validity(execution_results, target_info),
-            'needs_improvement': False,
-            'recommendations': [],
-            'red_flags': []
-        }
+from agents.explanation_agent import get_execution_results_from_messages
+from agent_utils.validation_agent_utils import create_error_validation_return_state, create_validation_return_state, \
+    build_performance_comparison_context
+from states.data_state import MLState, ValidationMessage, SolutionSnapshot
+from utils.extract_json import extract_requirements_with_llm, extract_json_from_output
 
-        # czy potrzeba poprawek
-        validation_report['needs_improvement'] = self._needs_improvement(validation_report)
-        validation_report['recommendations'] = self._generate_recommendations(validation_report)
-
-        return validation_report
-
-    def _calculate_overall_score(self, execution_results, target_info):
-        """
-        oblicza ogólny score modelu (0-100)
-        """
-        # ocena modelu na podsatwie metryk itd
-        pass
-
-    def _analyze_performance(self, execution_results, target_info):
-        """
-        szczegółowa analiza performance modelu
-        """
-        # analiza metryk, analiza CM itd
-        pass
-
-    def _check_overfitting(self, execution_results):
-        """
-        wykrywa overfitting porównując train vs validation performance
-        """
-        # jeżeli jest duża luka pomiędzy train/val metrykami, duża wariancja w CV
-        pass
-
-    def _check_underfitting(self, execution_results):
-        """
-        wykrywa underfitting - model zbyt prosty
-        """
-        # duży bias, niskie metryki
-        pass
-
-    def _check_data_leakage(self, execution_results, feature_plan):
-        """
-        sprawdza czy nie ma data leakage
-        """
-        # dziwie dobre wyniki, anomalie w ważności cech
-        pass
-
-    def _assess_model_stability(self, execution_results):
-        """
-        ocenia stabilność modelu na podstawie CV scores
-        """
-        # wariancja w CV, podatnośc na zmianę danych
-        pass
-
-    def _validate_feature_quality(self, execution_results):
-        """
-        sprawdza jakość użytych cech
-        """
-        # rozkład ważności cech
-        pass
+load_dotenv()
 
 
-    def _needs_improvement(self, validation_report):
-        """
-        decyzja czy model potrzebuje poprawek
-        """
-        # na podsatwie wyników, czerownych flag, over/underfittingu
-        pass
+def validation_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
+    time.sleep(3)
+    start = time.time()
+    llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
-    def _generate_recommendations(self, validation_report):
-        """
-        generuje konkretne rekomendacje poprawek
-        """
-        # użycie większej ilości danych, zmiana stragtegii, wybór innego algorytmu
-        pass
+    execution_results = get_execution_results_from_messages(state.get("messages", []))
+    current_best = state.get("current_best_solution")
+    solution_history = state.get("solution_history", [])
+    change_focus = state.get("change_focus")
 
-    def _handle_failed_execution(self, execution_results):
-        """
-        obsługuje przypadek gdy execution się nie powiódł
-        """
-        # proponuje poprawki do kodu
-        pass
-    
+    if not execution_results or execution_results.get("execution_status") != "success":
+        error_message = ValidationMessage(
+            role="assistant",
+            content="Validation failed: No successful execution results found",
+            type="validation",
+            validation_status="failed",
+            model_assessment="Cannot validate model - execution failed or no results found",
+            improvement_suggestions=["Fix code execution errors first", "Check message passing between agents"],
+            performance_analysis={},
+            requirements_met={}
+        )
+        end = time.time()
+        return create_error_validation_return_state(state, error_message, None, end-start)
+
+    parsed_requirements = extract_requirements_with_llm(state["user_objective"], llm)
+    current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
+
+    comparison_context = build_performance_comparison_context(current_best, current_accuracy, solution_history,
+                                                              change_focus)
+
+    prompt = f"""
+    You are an advanced ML model validator with solution tracking capabilities.
+
+    User Objective: {state['user_objective']}
+    Extracted Requirements: {parsed_requirements}
+
+    CURRENT EXECUTION RESULTS:
+    - Status: {execution_results.get('execution_status', '')}
+    - Model Metrics: {execution_results.get('model_metrics', {})}
+    - Execution Logs: {execution_results.get('execution_logs', '')}
+
+    PERFORMANCE COMPARISON CONTEXT:
+    {comparison_context}
+
+    DATA & MODEL CONTEXT:
+    - Problem Type: {state.get('target_analysis', {}).get('problem_type', '')}
+    - Dataset Profile: {state.get('data_analysis', {}).get('profile', '')}
+    - Feature Engineering: {state.get('feature_engineering', {}).get('plan', '')}
+    - Change Focus This Iteration: {change_focus or 'initial_run'}
+
+    VALIDATION CRITERIA:
+    1. Compare current performance against best historical performance
+    2. Evaluate if the focused change (if any) had positive impact
+    3. Check if model meets user requirements
+    4. Assess model quality and potential issues
+    5. Determine if this solution should become the new best solution
+
+    Your decision logic:
+    - "passed": Current model meets requirements AND (is best so far OR shows clear improvement)
+    - "needs_improvement": Model works but has clear improvement potential
+    - "failed": Model has serious issues or significantly worse than best solution
+
+    Return ONLY valid JSON in this exact format:
+    {{
+        "validation_status": "passed | failed | needs_improvement",
+        "model_assessment": "detailed assessment comparing current vs best solution and evaluating the focused change impact",
+        "improvement_suggestions": ["specific suggestion based on comparison with best solution"],
+        "performance_analysis": {{
+            "current_vs_best": "direct comparison with best solution",
+            "change_impact": "assessment of whether the focused change helped",
+            "business_fit": "how well model meets business needs",
+            "technical_quality": "model quality assessment"
+        }},
+        "requirements_met": {{
+            "accuracy_requirement": true/false,
+            "improvement_over_best": true/false,
+            "focused_change_effective": true/false,
+            "ready_for_production": true/false
+        }}
+    }}
+    """
+
+    response = llm.invoke([HumanMessage(content=prompt)])
+    result = response.content
+
+    print("=== VALIDATION AGENT RAW RESPONSE ===")
+    print(result)
+    print("=== END VALIDATION RESPONSE ===")
+
+    parsed_result = extract_json_from_output(result)
+
+    if current_accuracy > 0 and execution_results.get("execution_status") == "success":
+        generated_code = ""
+        messages = state.get("messages", [])
+
+        for message in reversed(messages):
+            msg_data = None
+            if hasattr(message, 'additional_kwargs'):
+                msg_data = message.additional_kwargs
+            elif isinstance(message, dict):
+                msg_data = message
+
+            if msg_data and msg_data.get("type") == "code_generation":
+                generated_code = msg_data.get("generated_code", "")
+                break
+
+        new_snapshot = SolutionSnapshot(
+            iteration=state.get("iteration_count", 0),
+            accuracy=current_accuracy,
+            model_metrics=execution_results.get("model_metrics", {}),
+            data_analysis=state.get("data_analysis", {}),
+            target_analysis=state.get("target_analysis", {}),
+            feature_engineering=state.get("feature_engineering", {}),
+            generated_code=generated_code,
+            status="success",
+            timestamp=datetime.now().isoformat()
+        )
+
+        updated_solution_history = state.get("solution_history", []).copy()
+        updated_solution_history.append(new_snapshot)
+
+        current_best = state.get("current_best_solution")
+        updated_best_solution = current_best
+
+        if not current_best or current_accuracy > current_best.get("accuracy", 0):
+            updated_best_solution = new_snapshot
+            print(f"=== NEW BEST SOLUTION: {current_accuracy:.2f}% ===")
+
+        print(f"=== VALIDATION SNAPSHOT DEBUG ===")
+        print(f"Created snapshot for iteration {state.get('iteration_count', 0)}")
+        print(f"Current accuracy: {current_accuracy}")
+        print(
+            f"Best solution accuracy: {updated_best_solution.get('accuracy', 0) if updated_best_solution else 'None'}")
+        print("=== END VALIDATION SNAPSHOT DEBUG ===")
+    else:
+        updated_solution_history = state.get("solution_history", [])
+        updated_best_solution = state.get("current_best_solution")
+        print("=== NO SNAPSHOT CREATED: Execution failed or no accuracy ===")
+
+    validation_message = ValidationMessage(
+        role="assistant",
+        content=f"Model validation {parsed_result['validation_status']}: {parsed_result['model_assessment'][:100]}...",
+        type="validation",
+        validation_status=parsed_result["validation_status"],
+        model_assessment=parsed_result["model_assessment"],
+        improvement_suggestions=parsed_result["improvement_suggestions"],
+        performance_analysis=parsed_result["performance_analysis"],
+        requirements_met=parsed_result["requirements_met"]
+    )
+
+    print("=== VALIDATION AGENT RESULTS ===")
+    print(f"Status: {parsed_result['validation_status']}")
+    print(f"Current vs Best: {parsed_result['performance_analysis'].get('current_vs_best', 'N/A')}")
+    print(f"Change Impact: {parsed_result['performance_analysis'].get('change_impact', 'N/A')}")
+    print("=== END VALIDATION RESULTS ===")
+
+    end = time.time()
+    return create_validation_return_state(state, validation_message, updated_solution_history, updated_best_solution, response, (end - start))
+
+
+
+
+

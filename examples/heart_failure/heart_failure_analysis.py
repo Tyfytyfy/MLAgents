@@ -16,7 +16,7 @@ load_dotenv()
 def main():
     print("=== HEART FAILURE DATASET ANALYSIS WITH SOLUTION TRACKING ===")
 
-    data = pd.read_csv('hd_data.csv')
+    data = pd.read_csv('heart.csv')
     print("Dataset preview:")
     print(data.head())
     print(f"Dataset shape: {data.shape}")
@@ -27,7 +27,7 @@ def main():
     data_summary = create_data_summary_from_string(csv_string)
 
     initial_state = {
-        "data_file_path": "hd_data.csv",
+        "data_file_path": "heart.csv",
         "data_summary": data_summary,
         "user_objective": "I want to classify heart failures with accuracy of 85% and using 10-fold cross validation",
         "iteration_count": 0,
@@ -41,7 +41,17 @@ def main():
         "current_best_solution": None,
         "change_focus": None,
         "execution_time": timedelta(0),
-        "total_tokens": 0
+        "total_tokens": 0,
+        "dataset_description": """
+        This is a heart failure clinical dataset from cardiology patients.
+        Contains 1025 patient records with cardiac measurements including:
+        - Blood pressure and cholesterol readings
+        - ECG test results
+        - Exercise stress test data (heart rate, ST depression)
+        - Vessel imaging from fluoroscopy
+
+        Goal: predict heart failure events in patients.
+        """
     }
 
     print("Running ML workflow analysis with solution tracking...")

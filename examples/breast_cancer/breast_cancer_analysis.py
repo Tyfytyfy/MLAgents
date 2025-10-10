@@ -41,7 +41,27 @@ def main():
         "current_best_solution": None,
         "change_focus": None,
         "execution_time": timedelta(0),
-        "total_tokens": 0
+        "total_tokens": 0,
+        "dataset_description": """
+    This is a breast cancer diagnostic dataset from clinical pathology.
+    Contains patient records with tumor cell measurements obtained from digitized images of fine needle aspirate (FNA) of breast masses.
+
+    Features describe characteristics of cell nuclei present in the images:
+    - Radius: mean distance from center to perimeter points
+    - Texture: standard deviation of gray-scale values
+    - Perimeter: perimeter of the nucleus
+    - Area: area of the nucleus
+    - Smoothness: local variation in radius lengths
+    - Compactness: perimeter^2 / area - 1.0
+    - Concavity: severity of concave portions of the contour
+    - Concave points: number of concave portions of the contour
+    - Symmetry: symmetry of the nucleus
+    - Fractal dimension: coastline approximation - 1
+
+    Each feature has mean, standard error (SE), and worst (largest) values computed.
+
+    Goal: classify tumors as malignant or benign based on cell nucleus characteristics.
+    """
     }
 
     print("Running ML workflow analysis with solution tracking...")

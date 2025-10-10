@@ -101,6 +101,19 @@ class SolutionSnapshot(TypedDict):
     timestamp: str
 
 
+class SourceResult(TypedDict):
+    url: str
+    title: str
+    snippet: str
+
+
+class ResearchResult(TypedDict):
+    question: str
+    sources: List[SourceResult]
+    search_status: str
+    error: Optional[str]
+
+
 class MLState(TypedDict):
     data_file_path: str
     data_summary: dict
@@ -117,3 +130,8 @@ class MLState(TypedDict):
     change_focus: Optional[str]
     execution_time: Optional[timedelta]
     total_tokens: Optional[int]
+    dataset_description: Optional[str]
+    feature_importance: Optional[dict]
+    validation_questions: Optional[dict]
+    research_results: Optional[List[ResearchResult]]
+    search_validation_results: Optional[dict]

@@ -1,129 +1,82 @@
-class DataAgent:
-    def __init__(self):
-        self.name = "DataAgent"
+import json
+import time
+from datetime import timedelta
 
-    def analyze_data(self, data):
-        """
-        główna funkcja analizy danych - tworzy data profile
-        """
-        profile = {
-            'basic_info': self._get_basic_info(data),
-            'column_types': self._analyze_column_types(data),
-            'missing_values': self._analyze_missing_values(data),
-            'statistics': self._get_statistical_summary(data),
-            'outliers': self._detect_outliers(data),
-            'correlations': self._calculate_correlations(data),
-            'data_quality': self._assess_data_quality(data)
-        }
-        return profile
+from dotenv import load_dotenv
+from langchain_core.messages import HumanMessage
+from langchain_openai import ChatOpenAI
 
-    def _get_basic_info(self, data):
-        """
-        podstawowe informacje o danych (shape, rozmiar, typy)
-        """
-        # return {'rows': data.shape[0], 'columns': data.shape[1], ...}
+from agent_utils.data_agent_utils import data_agent_prompt
+from states.data_state import MLState, DataAnalysisMessage
+from utils.data_utils import get_data_for_llm_analysis, data_len
 
-    def _get_previous_attempts_for_issues(self, current_issues):
-        """
-        sprawdza jakie poprawki już próbowano
-        """
-        # przeszukuje improvement_history dla podobnych issues
-        # zwraca listę poprzednich prób poprawek
+load_dotenv()
 
-    def _apply_improvements_to_plan(self, feature_plan, improvements):
-        """
-        modyfikuje feature_plan na podstawie sugestii z Improvement Agent
-        """
-        pass
 
-    def apply_feature_improvements(self, current_plan, feature_improvements):
-        """
-        wprowadza proponowane poprawki
-        """
-        updated_plan = current_plan.copy()
+def data_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
+    time.sleep(3)
+    start = time.time()
+    llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
-        # Przykładowe poprawki:
-        if 'try_different_encoding' in feature_improvements:
-            # inna strategia encodowania
-            pass
+    data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
+    prompt = data_agent_prompt(state.get('user_objective'), data_for_analysis)
 
-        if 'add_feature_interactions' in feature_improvements:
-            # interakcje między cechami
-            pass
+    response = llm.invoke([HumanMessage(content=prompt)])
+    result = response.content
 
-        if 'try_different_scaling' in feature_improvements:
-            # inne skalowanie
-            pass
+    print("=== DATA AGENT RAW RESPONSE ===")
+    print(result)
+    print("=== END DATA AGENT RESPONSE ===")
 
-        if 'different_feature_selection' in feature_improvements:
-            # zmiana tresholdu dla feature selection
-            pass
+    if "```json" in result:
+        json_str = result.split("```json")[1].split("```")[0].strip()
+    else:
+        json_str = result
 
-        return updated_plan
+    parsed_result = json.loads(json_str)
 
-    def _should_stop_iterations(self, iteration_number):
-        """
-        decyduje czy zatrzymać iteracje poprawek
-        """
-        # na podstawie poprzednich prób decyduje czy zatrzymać
-        if iteration_number >= 2:  # max X prób
-            return True
-        # sprawdzenie czy ostatnie X prób przyniosło zmiany
-        return self._no_improvement_in_recent_iterations()
+    data_message = DataAnalysisMessage(
+        role="assistant",
+        content=f"Data analysis completed: {json.dumps(parsed_result)}",
+        type="data_analysis",
+        data_profile=parsed_result["profile"],
+        columns=parsed_result["columns"],
+        data_types=parsed_result["types"],
+        missing_data=parsed_result["missing"],
+        outliers_info=parsed_result["outliers"],
+        data_length=data_len(state['data_summary'])
+    )
 
-    def _no_improvement_in_recent_iterations(self):
-        """
-        sprawdza czy ostatnie iteracje przyniosły poprawę
-        """
-        # porównanie metryk z ostatnich iteracji
-        pass
-
-    def _analyze_column_types(self, data):
-        """
-        klasyfikuje kolumny na typy: numerical, categorical, datetime, text, binary
-        """
-        # logika klasyfikacji typów kolumn
-        # return {'numerical': [...], 'categorical': [...], 'datetime': [...]}
-        pass
-
-    def _analyze_missing_values(self, data):
-        """
-        analizuje pattern brakujących wartości
-        """
-        # Analizuje % missing, pattern, czy random czy strukturalne
-        pass
-
-    def _get_statistical_summary(self, data):
-        """
-        statystyki opisowe dla kolumn numerycznych
-        """
-        # Mean, median, std, quartiles, distribution shape
-        pass
-
-    def _detect_outliers(self, data):
-        """
-        wykrywa outliers różnymi metodami
-        """
-        # Zwraca outliers per kolumna + metoda wykrycia
-        pass
-
-    def _calculate_correlations(self, data):
-        """
-        macierz korelacji między zmiennymi numerycznymi
-        """
-        # Pearson, Spearman correlations
-        pass
-
-    def _assess_data_quality(self, data):
-        """
-        ogólna ocena jakości danych (0-100 score)
-        """
-        # ocena jest na podstawie brakujących wartości, odstających wartości i spójności
-        pass
-
-    def suggest_data_cleaning(self, data_profile):
-        """
-        proponuje kroki czyszczenia danych na podstawie profilu
-        """
-        # lista kroków preprocessing na podstawie wykrytych problemów
-        pass
+    existing_messages = state.get("messages", [])
+    end = time.time()
+    return {
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
+        "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0),
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": state.get("improvement_history", []),
+        "messages": existing_messages + [data_message],
+        "data_analysis": {
+            "profile": parsed_result["profile"],
+            "columns": parsed_result["columns"],
+            "types": parsed_result["types"],
+            "missing": parsed_result["missing"],
+            "outliers": parsed_result["outliers"],
+            "data_length": data_len(state['data_summary'])
+        },
+        "target_analysis": state.get("target_analysis", {}),
+        "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus"),
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=end - start),
+        "total_tokens": state.get("total_tokens", 0) + response.usage_metadata.get('total_tokens', 0),
+        "dataset_description": state.get("dataset_description", ""),
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {})
+    }
