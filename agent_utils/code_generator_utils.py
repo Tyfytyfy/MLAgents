@@ -7,6 +7,28 @@ from utils.extract_text import extract_hyperparameters_from_code, extract_algori
 
 def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
                                             feature_engineering: dict):
+    target_variable = target_analysis.get("target_variable", "target")
+    missing_info = data_analysis.get("missing", "")
+    has_missing_data = len(str(missing_info)) > 10 and "no missing" not in str(missing_info).lower()
+    missing_data_instruction = ""
+    if has_missing_data:
+        missing_data_instruction = f"""
+        CRITICAL DATA ISSUE: The dataset contains missing values (NaNs).
+
+        YOU MUST FOLLOW THESE RULES FOR HANDLING MISSING DATA (SMART APPROACH):
+
+        1. TARGET VARIABLE CLEANUP:
+           - Rows where target '{target_variable}' is NaN MUST be dropped immediately.
+
+        2. FEATURE IMPUTATION STRATEGY:
+           - Do NOT use SimpleImputer with 'mean' strategy blindly.
+           - **For Numerical Columns**: Use `KNNImputer(n_neighbors=5)`.
+             (Logic: Find 5 similar rows and impute based on them - this preserves data structure).
+           - **For Categorical Columns**: Use `SimpleImputer(strategy='most_frequent')`.
+
+        3. IMPORTS:
+           - You MUST import: `from sklearn.impute import KNNImputer, SimpleImputer`
+        """
     return f"""
    You are an expert Python programmer specializing in machine-learning pipelines. Your task is to create an ML pipeline.
 
@@ -14,6 +36,9 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    Target Variable: {target_analysis.get('target_variable', '')}
    Data profile: {data_analysis.get('profile', '')}
    Available columns: {data_analysis.get('columns', [])}
+   *** MISSING DATA & SAFETY INSTRUCTIONS ***
+   {missing_data_instruction}
+   ******************************************
    FEATURE ENGINEERING REQUIREMENTS:
    - Feature Plan: {feature_engineering.get('plan', '')}
    - Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
@@ -26,7 +51,14 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    2. Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
    3. Generate a Complete Script: The code must be a single, runnable Python script that loads 'data.csv' and prints the final model accuracy.
    4. Extract Feature Importance: After training, extract feature importance and save to 'feature_importance.json'.
-
+    5.CRITICAL CODING INSTRUCTION FOR FEATURE SEPARATION:
+        Do NOT try to remove the target variable from column lists using `.remove()`. It causes crashes if the type doesn't match.
+        
+        INSTEAD, use this exact pattern:
+        1. Define y: `y = data['{target_variable}']`
+        2. Define X: `X = data.drop(columns=['{target_variable}'])`
+        3. Identify numerical columns based on X: `numerical_cols = X.select_dtypes(include=['number']).columns.tolist()`
+        4. Identify categorical columns based on X: `categorical_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()`
    MANDATORY CODE STRUCTURE:
    Your generated_code MUST include these marker sections:
 
@@ -262,63 +294,129 @@ def replace_section(code, section_name, new_content):
     replacement = f'# === {section_name}_START ===\n{new_content}\n# === {section_name}_END ==='
     return re.sub(pattern, replacement, code, flags=re.DOTALL)
 
-def change_hyperparameter_tuning(code):
-    model_name = extract_algorithm_from_code(code)
-    current_hyperparameters = extract_hyperparameters_from_code(code)
 
-    param_spaces = {
-        'RandomForestClassifier': {
-            'n_estimators': [50, 100, 200, 300],
-            'max_depth': [None, 10, 15, 20],
-            'min_samples_split': [2, 5, 10]
-        },
-        'GradientBoostingClassifier': {
-            'n_estimators': [50, 100, 200],
-            'learning_rate': [0.01, 0.1, 0.2],
-            'max_depth': [3, 5, 7]
-        },
-        'LogisticRegression': {
-            'C': [0.01, 0.1, 1, 10],
-            'penalty': ['l1', 'l2'],
-            'solver': ['liblinear', 'saga']
-        }
-    }
+# def change_hyperparameter_tuning(code):
+#     model_name = extract_algorithm_from_code(code)
+#     current_hyperparameters = extract_hyperparameters_from_code(code)
+#
+#     param_spaces = {
+#         'RandomForestClassifier': {
+#             'n_estimators': [50, 100, 200, 300],
+#             'max_depth': [None, 10, 20, 30],
+#             'min_samples_split': [2, 5, 10]
+#         },
+#         'GradientBoostingClassifier': {
+#             'n_estimators': [50, 100, 200],
+#             'learning_rate': [0.01, 0.1, 0.2],
+#             'max_depth': [3, 5, 7]
+#         },
+#         'XGBClassifier': {
+#             'n_estimators': [100, 200, 300],
+#             'learning_rate': [0.01, 0.1, 0.2],
+#             'max_depth': [3, 6, 9]
+#         },
+#         'LogisticRegression': {
+#             'C': [0.1, 1, 10, 100],
+#             'solver': ['liblinear', 'lbfgs'],
+#         },
+#         'SVC': {
+#             'C': [0.1, 1, 10, 100],
+#             'kernel': ['rbf', 'linear', 'poly'],
+#             'gamma': ['scale', 'auto']
+#         },
+#         'DecisionTreeClassifier': {
+#             'max_depth': [None, 10, 20, 30],
+#             'min_samples_split': [2, 5, 10],
+#             'criterion': ['gini', 'entropy']
+#         },
+#         'KNeighborsClassifier': {
+#             'n_neighbors': [3, 5, 7, 9, 11],
+#             'weights': ['uniform', 'distance'],
+#             'metric': ['euclidean', 'manhattan']
+#         },
+#         'AdaBoostClassifier': {
+#             'n_estimators': [50, 100, 200],
+#             'learning_rate': [0.01, 0.1, 1.0]
+#         }
+#     }
+#
+#     if model_name not in param_spaces:
+#         return code
+#
+#     model_params = param_spaces[model_name]
+#     new_params = {}
+#
+#     for param, options in model_params.items():
+#         current_val = current_hyperparameters.get(param, options[0])
+#
+#         try:
+#             current_idx = -1
+#             for i, opt in enumerate(options):
+#                 if str(opt) == str(current_val):
+#                     current_idx = i
+#                     break
+#
+#             if current_idx != -1:
+#                 next_idx = (current_idx + 1) % len(options)
+#                 new_params[param] = options[next_idx]
+#             else:
+#                 new_params[param] = options[0]
+#         except ValueError:
+#             new_params[param] = options[0]
+#
+#     param_strings = [f'{k}={repr(v)}' for k, v in new_params.items()]
+#
+#     if model_name == 'LogisticRegression':
+#         param_strings.append('max_iter=1000')
+#     if model_name == 'SVC':
+#         param_strings.append('probability=True')
+#     if model_name == 'XGBClassifier':
+#         param_strings.append('use_label_encoder=False')
+#         param_strings.append('eval_metric="logloss"')
+#
+#     if model_name != 'KNeighborsClassifier' and 'random_state' not in new_params:
+#         param_strings.append('random_state=42')
+#
+#     new_model_code = f"model = {model_name}({', '.join(param_strings)})"
+#     return new_model_code
 
-    if model_name not in param_spaces:
-        return code
-
-    model_params = param_spaces[model_name]
-    new_params = {}
-
-    for param, options in model_params.items():
-        current_val = current_hyperparameters.get(param, options[0])
-
-        try:
-            current_idx = options.index(current_val)
-            next_idx = (current_idx + 1) % len(options)
-            new_params[param] = options[next_idx]
-        except ValueError:
-            new_params[param] = options[0]
-
-    param_strings = [f'{k}={repr(v)}' for k, v in new_params.items()]
-    if 'random_state' not in new_params:
-        param_strings.append('random_state=42')
-
-    new_model_code = f"model = {model_name}({','.join(param_strings)})"
-    return new_model_code
 
 def change_algorithm(code):
     model_name = extract_algorithm_from_code(code)
-    model_names = ['RandomForestClassifier', 'GradientBoostingClassifier']
-    current_idx = model_names.index(model_name)
-    next_idx = (current_idx + 1) % len(model_names)
+
+    model_names = [
+        'RandomForestClassifier',
+        'GradientBoostingClassifier',
+        'XGBClassifier',
+        'LogisticRegression',
+        'SVC',
+        'DecisionTreeClassifier',
+        'KNeighborsClassifier',
+        'AdaBoostClassifier'
+    ]
+
+    if model_name in model_names:
+        current_idx = model_names.index(model_name)
+        next_idx = (current_idx + 1) % len(model_names)
+    else:
+        next_idx = 0
+
     next_model = model_names[next_idx]
     print(f'Current model: {model_name}, next model: {next_model}')
+
     default_params = {
         'RandomForestClassifier': 'n_estimators=100, random_state=42',
-        'GradientBoostingClassifier': 'n_estimators=100, learning_rate=0.1, random_state=42'
+        'GradientBoostingClassifier': 'n_estimators=100, learning_rate=0.1, random_state=42',
+        'XGBClassifier': 'n_estimators=100, learning_rate=0.1, use_label_encoder=False, eval_metric="logloss", random_state=42',
+        'LogisticRegression': 'max_iter=1000, random_state=42',
+        'SVC': 'kernel="rbf", probability=True, random_state=42',
+        'DecisionTreeClassifier': 'criterion="gini", random_state=42',
+        'KNeighborsClassifier': 'n_neighbors=5',
+        'AdaBoostClassifier': 'n_estimators=50, random_state=42'
     }
-    new_model_line = f"model = {next_model}({default_params[next_model]})"
+
+    params = default_params.get(next_model, 'random_state=42')
+    new_model_line = f"model = {next_model}({params})"
     return new_model_line
 
 
@@ -327,7 +425,69 @@ def change_imports(new_model_name):
         'RandomForestClassifier': 'from sklearn.ensemble import RandomForestClassifier',
         'GradientBoostingClassifier': 'from sklearn.ensemble import GradientBoostingClassifier',
         'LogisticRegression': 'from sklearn.linear_model import LogisticRegression',
-        'SVC': 'from sklearn.svm import SVC'
+        'SVC': 'from sklearn.svm import SVC',
+        'XGBClassifier': 'from xgboost import XGBClassifier',
+        'DecisionTreeClassifier': 'from sklearn.tree import DecisionTreeClassifier',
+        'KNeighborsClassifier': 'from sklearn.neighbors import KNeighborsClassifier',
+        'AdaBoostClassifier': 'from sklearn.ensemble import AdaBoostClassifier'
     }
 
     return import_mapping.get(new_model_name, 'from sklearn.ensemble import RandomForestClassifier')
+
+def create_feature_engineering_update_prompt(current_code: str, change_focus: str, feature_engineering: dict):
+    return f"""
+    You are an expert Python ML Engineer. We have an existing, working Python script. 
+    Your task is to MODIFY ONLY the Data Preprocessing/Feature Engineering part to implement: {change_focus}.
+
+    CURRENT WORKING CODE:
+    ```python
+    {current_code}
+    ```
+
+    NEW REQUIREMENTS FOR FEATURE ENGINEERING:
+    - Focus: {change_focus}
+    - Plan: {feature_engineering.get('plan', '')}
+    - Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
+    - Features to drop: {feature_engineering.get('features_to_drop', [])}
+    - Encoding Method: {feature_engineering.get('encoding_method', '')}
+    - Scaling Method: {feature_engineering.get('scaling_method', '')}
+
+    INSTRUCTIONS:
+    1. Analyze the "CURRENT WORKING CODE".
+    2. Generate a NEW 'IMPORTS' section (include everything needed + new libraries like imblearn if needed).
+    3. Generate a NEW 'FEATURE_ENGINEERING' section that implements the requirements.
+    4. Ensure variable names (data, X, y) are consistent with the rest of the code.
+    5. DO NOT change the model, hyperparameters, or data loading.
+
+    Return ONLY a valid JSON with exactly two fields:
+    {{
+        "new_imports_code": "The complete content for the # === IMPORTS === section",
+        "new_feature_engineering_code": "The complete content for the # === FEATURE_ENGINEERING === section"
+    }}
+    """
+
+def create_optuna_optimization_prompt(current_code: str, model_type: str):
+    return f"""
+    You are an ML Expert. Convert the current static model definition into an Optuna Hyperparameter Optimization script.
+
+    CURRENT CODE CONTEXT:
+    ```python
+    {current_code}
+    ```
+
+    CURRENT MODEL: {model_type}
+
+    TASK:
+    1. Generate Python code that uses 'optuna' to optimize hyperparameters for {model_type}.
+    2. Define an 'objective' function that trains with cross-validation.
+    3. Define an intelligent search space for {model_type}.
+    4. Run the study for 20 trials.
+    5. CRITICAL: After optimization, retrain the 'model' variable using the best parameters on the full X_train.
+
+    REQUIRED OUTPUT FORMAT:
+    Return valid JSON with two fields:
+    {{
+        "new_imports": "import optuna ...",
+        "optuna_implementation": "The complete code block replacing the HYPERPARAMETERS and MODEL_TRAINING sections. It must end with 'model = ...' defined."
+    }}
+    """

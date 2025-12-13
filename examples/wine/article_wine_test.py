@@ -31,7 +31,7 @@ def main():
         "data_summary": data_summary,
         "user_objective": "I want to classify wine quality with accuracy of 85% and 10-fold cross validation",
         "iteration_count": 0,
-        "max_iterations": 10,
+        "max_iterations": 15,
         "improvement_history": [],
         "messages": [],
         "data_analysis": {},
@@ -41,7 +41,29 @@ def main():
         "current_best_solution": None,
         "change_focus": None,
         "execution_time": timedelta(0),
-        "total_tokens": 0
+        "total_tokens": 0,
+        "dataset_description": """
+            This dataset contains physicochemical properties of red "Vinho Verde" wine samples from the north of Portugal.
+            It comprises 1599 instances representing different wine variants.
+            
+            Features include:
+            - Fixed acidity: most acids involved with wine or fixed or nonvolatile (mostly tartaric acid).
+            - Volatile acidity: the amount of acetic acid in wine, which at too high of levels can lead to an unpleasant, vinegar taste.
+            - Citric acid: found in small quantities, acts as a preservative and adds 'freshness' and flavor to wines.
+            - Residual sugar: the amount of sugar remaining after fermentation stops; rare to find wines with less than 1 gram/liter.
+            - Chlorides: the amount of salt in the wine.
+            - Free sulfur dioxide: the free form of SO2 exists in equilibrium between molecular SO2 (as a dissolved gas) and bisulfite ion; it prevents microbial growth and oxidation.
+            - Total sulfur dioxide: amount of free and bound forms of S02; in low concentrations, SO2 is mostly undetectable in wine, but at free SO2 concentrations over 50 ppm, SO2 becomes evident in the nose and taste of wine.
+            - Density: the density of water is close to that of water depending on the percent alcohol and sugar content.
+            - pH: describes how acidic or basic a wine is on a scale from 0 (very acidic) to 14 (very basic); most wines are between 3-4 on the pH scale.
+            - Sulphates: a wine additive which can contribute to sulfur dioxide gas (S02) levels, which acts as an antimicrobial and antioxidant.
+            - Alcohol: the percent alcohol content of the wine.
+        
+            Target variable:
+            - Quality: a sensory score between 0 and 10 given by wine experts.
+        
+            Goal: predict the quality score based on the chemical composition of the wine.
+            """
     }
 
     print("Running ML workflow analysis with solution tracking...")

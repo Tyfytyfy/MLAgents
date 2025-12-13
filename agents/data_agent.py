@@ -21,6 +21,7 @@ def data_agent_node(state: MLState) -> MLState:
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
+
     prompt = data_agent_prompt(state.get('user_objective'), data_for_analysis)
 
     response = llm.invoke([HumanMessage(content=prompt)])

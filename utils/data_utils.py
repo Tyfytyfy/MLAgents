@@ -58,9 +58,22 @@ def create_data_summary(file_path: str, sample_size: int = 1000) -> Dict[str, An
         }
 
 
+
+
+def format_class_balance(categorical_info: dict) -> str:
+    report_lines = []
+
+    for col, info in categorical_info.items():
+        if isinstance(info, dict) and "unique_count" not in info:
+            dist = ", ".join([f"'{k}': {v:.1%}" for k, v in info.items()])
+            report_lines.append(f"- {col}: {dist}")
+
+    return "\n".join(report_lines) if report_lines else "No categorical targets found or too many unique values."
+
+
 def get_data_for_llm_analysis(data_summary: dict) -> str:
-#Sample Data (first {data_summary['sample_size_used']} rows):
-#{data_summary['sample_csv']}
+
+    class_balance_text = format_class_balance(data_summary.get('categorical_info', {}))
     if data_summary.get("error"):
         return f"Error loading data: {data_summary['error']}"
 
@@ -84,6 +97,9 @@ Categorical Information:
 
 Outlier information:
 {data_summary['outlier_info']}
+
+Class balance information:
+{class_balance_text}
 """
     return analysis_text
 

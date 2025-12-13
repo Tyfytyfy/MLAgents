@@ -5,8 +5,8 @@ from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
 from agent_utils.code_generator_utils import create_no_change_focus_generator_prompt, create_code_generation_message, \
-    create_code_generation_return_state, extract_section, replace_section, \
-    change_hyperparameter_tuning, change_algorithm, change_imports
+    create_code_generation_return_state, extract_section, replace_section, change_algorithm, change_imports, create_feature_engineering_update_prompt, \
+    create_optuna_optimization_prompt
 from states.data_state import MLState
 from utils.extract_json import extract_json_from_output
 from utils.extract_text import extract_algorithm_from_code
@@ -27,99 +27,112 @@ def code_generator_agent_node(state: MLState) -> MLState:
     change_focus = state.get("change_focus", None)
     best_solution = state.get("current_best_solution", None)
 
+    data_focus_areas = ['encoding_method', 'scaling_method', 'feature_selection', 'class_balancing']
+
     if change_focus is None:
         prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
                                                          target_analysis, feature_engineering)
         response = llm.invoke([HumanMessage(content=prompt)])
         result = response.content
-
         config = extract_json_from_output(result)
-        code = config.get("generated_code", "NO CODE FOUND")
-        print(code)
-        model_section = extract_section(code, 'HYPERPARAMETERS')
-        print(f"MODEL DEFINITION SECTION {model_section}")
-        scaling_section = extract_section(code, 'SCALING')
-        print(f"SCALING SECTION {scaling_section}")
-        new_model = "model = RandomForestClassifier(n_estimators=200, max_depth=15, random_state=42)"
-        modified_code = replace_section(code, "HYPERPARAMETERS", new_model)
-        config["generated_code"] = modified_code
         message = create_code_generation_message(config, "Initial generated code for ML pipeline")
-        print("+" * 50)
-        print(f'CODE AFTER SECTION CHANGE {config.get("generated_code", "NO CODE FOUND")}')
-        model_section = extract_section(config.get("generated_code", "NO CODE FOUND"), 'HYPERPARAMETERS')
-        print(f"MODEL DEFINITION SECTION {model_section}")
-        print(f"MODEL NAME: {change_hyperparameter_tuning(model_section)}")
-        print("+" * 50)
         end = time.time()
-        return create_code_generation_return_state(state, message, response, (end-start))
+        return create_code_generation_return_state(state, message, response, (end - start))
 
     elif change_focus == "HYPERPARAMETERS":
-        if not best_solution or 'generated_code' not in best_solution:
-            prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
-                                                             target_analysis, feature_engineering)
+        if best_solution and 'generated_code' in best_solution:
+            base_code = best_solution.get("generated_code", "")
+            model_line = extract_section(base_code, "HYPERPARAMETERS")
+            model_type = extract_algorithm_from_code(model_line)
+            prompt = create_optuna_optimization_prompt(base_code, model_type)
             response = llm.invoke([HumanMessage(content=prompt)])
-            result = response.content
-            config = extract_json_from_output(result)
-            message = create_code_generation_message(config, "Generated code with hyperparameter tuning")
-            end = time.time()
-            return create_code_generation_return_state(state, message, None, (end-start))
-        else:
-            code = best_solution.get("generated_code", "")
-            model_section = extract_section(best_solution.get("generated_code", "NO CODE FOUND"), 'HYPERPARAMETERS')
-            new_hyperparameters = change_hyperparameter_tuning(model_section)
-            new_section = replace_section(code, "HYPERPARAMETERS", new_hyperparameters)
+            updates = extract_json_from_output(response.content)
+            new_imports = updates.get("new_imports", "")
+            optuna_code = updates.get("optuna_implementation", "")
+            generated_code = base_code
+            if new_imports:
+                old_imports = extract_section(generated_code, "IMPORTS")
+                generated_code = replace_section(generated_code, "IMPORTS", old_imports + "\n" + new_imports)
+            generated_code = replace_section(generated_code, "HYPERPARAMETERS", optuna_code)
+            # generated_code = replace_section(generated_code, "MODEL_TRAINING", "# Model trained via Optuna above")
             config = {
-                "generated_code": new_section,
-                "pipeline_code": extract_section(code, "FEATURE_ENGINEERING") or "",
-                "model_code": extract_section(code, "MODEL_TRAINING") or ""
+                "generated_code": generated_code,
+                "pipeline_code": extract_section(generated_code, "FEATURE_ENGINEERING"),
+                "model_code": "Optuna Optimized " + model_type
             }
-            message = create_code_generation_message(config, "Modified hyperparameters")
-            print(model_section)
-            print(f'new section {new_hyperparameters}')
-            end = time.time()
-            return create_code_generation_return_state(state, message, None, (end - start))
-
+            message = create_code_generation_message(config, f"Implemented Optuna optimization for {model_type}")
+        else:
+            prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis, target_analysis,
+                                                             feature_engineering)
+            response = llm.invoke([HumanMessage(content=prompt)])
+            config = extract_json_from_output(response.content)
+            message = create_code_generation_message(config, "Generated code (Fallback)")
+        end = time.time()
+        return create_code_generation_return_state(state, message, None, (end - start))
     elif change_focus == "ALGORITHM_SELECTION":
         if not best_solution or 'generated_code' not in best_solution:
             prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
                                                              target_analysis, feature_engineering)
             response = llm.invoke([HumanMessage(content=prompt)])
-            result = response.content
-            config = extract_json_from_output(result)
-            message = create_code_generation_message(config, "Generated code with algorithm selection")
-            end = time.time()
-            return create_code_generation_return_state(state, message, response, (end - start))
+            config = extract_json_from_output(response.content)
+            message = create_code_generation_message(config, "Generated code (Fallback)")
         else:
             original_code = best_solution.get("generated_code", "")
-
             new_model_line = change_algorithm(original_code)
             new_model_name = extract_algorithm_from_code(new_model_line)
-
             new_import_line = change_imports(new_model_name)
-
             modified_code = replace_section(original_code, "HYPERPARAMETERS", new_model_line)
             modified_code = replace_section(modified_code, "ALGORITHM_SELECTION", new_import_line)
             config = {
                 "generated_code": modified_code,
                 "pipeline_code": extract_section(modified_code, "FEATURE_ENGINEERING") or "",
-                "model_code": extract_section(modified_code, "MODEL_TRAINING") or ""
+                "model_code": extract_section(modified_code, "HYPERPARAMETERS") or ""
             }
-
             message = create_code_generation_message(config, "Modified algorithm")
-            print(f"New model: {new_model_line}")
-            print(f"New import: {new_import_line}")
-            end = time.time()
-            return create_code_generation_return_state(state, message, None, (end - start))
+        end = time.time()
+        return create_code_generation_return_state(state, message, None, (end - start))
+
+    elif change_focus in data_focus_areas:
+        if best_solution and 'generated_code' in best_solution:
+            base_code = best_solution.get("generated_code", "")
+            prompt = create_feature_engineering_update_prompt(
+                current_code=base_code,
+                change_focus=change_focus,
+                feature_engineering=feature_engineering
+            )
+            response = llm.invoke([HumanMessage(content=prompt)])
+            result = response.content
+            updates = extract_json_from_output(result)
+            new_imports = updates.get("new_imports_code", "")
+            new_fe = updates.get("new_feature_engineering_code", "")
+
+            generated_code = base_code
+            if new_imports:
+                generated_code = replace_section(generated_code, "IMPORTS", new_imports)
+            if new_fe:
+                generated_code = replace_section(generated_code, "FEATURE_ENGINEERING", new_fe)
+
+            config = {
+                "generated_code": generated_code,
+                "pipeline_code": new_fe,
+                "model_code": extract_section(generated_code, "HYPERPARAMETERS")
+            }
+            message = create_code_generation_message(config, f"Updated feature engineering for {change_focus}")
+        else:
+            prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
+                                                             target_analysis, feature_engineering)
+            response = llm.invoke([HumanMessage(content=prompt)])
+            config = extract_json_from_output(response.content)
+            message = create_code_generation_message(config, f"Initial code for {change_focus}")
+        end = time.time()
+        return create_code_generation_return_state(state, message, response, (end - start))
 
     else:
         prompt = create_no_change_focus_generator_prompt(state.get("user_objective", ""), data_analysis,
-                                                         target_analysis,
-                                                         feature_engineering)
+                                                         target_analysis, feature_engineering)
         response = llm.invoke([HumanMessage(content=prompt)])
-        result = response.content
-
-        config = extract_json_from_output(result)
-        message = create_code_generation_message(config, "Generated code for ML pipeline")
+        config = extract_json_from_output(response.content)
+        message = create_code_generation_message(config, "Generated code (Generic Fallback)")
         end = time.time()
         return create_code_generation_return_state(state, message, response, (end - start))
 

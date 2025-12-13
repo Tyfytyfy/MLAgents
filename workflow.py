@@ -10,6 +10,7 @@ from agents.question_generation_agent import question_generator_agent_node
 from agents.search_agent import research_executor_agent_node
 from agents.search_validator_agent import search_validator_agent_node
 from agents.validation_agent import validation_agent_node
+from agents.debugger_agent import debugger_agent_node
 from states.data_state import MLState
 from agents.data_agent import data_agent_node
 from agents.target_agent import target_agent_node
@@ -17,7 +18,33 @@ from agents.feature_agent import feature_agent_node
 from agents.code_generator_agent import code_generator_agent_node
 
 
-def create_ml_workflow():
+def route_after_execution(state: MLState) -> str:
+    messages = state.get("messages", [])
+
+    print("=== DEBUG: EXECUTION ROUTING ===")
+
+    for message in reversed(messages):
+        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
+            status = message.additional_kwargs.get("execution_status", "")
+            if status == "error":
+                print("-> Execution FAILED. Routing to debugger_agent")
+                return "debugger_agent"
+            print("-> Execution PASSED. Routing to validation_agent")
+            return "validation_agent"
+
+        elif isinstance(message, dict) and message.get("type") == "code_execution":
+            status = message.get("execution_status", "")
+            if status == "error":
+                print("-> Execution FAILED. Routing to debugger_agent")
+                return "debugger_agent"
+            print("-> Execution PASSED. Routing to validation_agent")
+            return "validation_agent"
+
+    print("-> No execution status found. Defaulting to validation_agent")
+    return "validation_agent"
+
+
+def create_ml_workflow(with_explanation: bool = False):
     workflow = StateGraph(MLState)
 
     workflow.add_node('data_agent', data_agent_node)
@@ -25,11 +52,8 @@ def create_ml_workflow():
     workflow.add_node('feature_agent', feature_agent_node)
     workflow.add_node('code_generator_agent', code_generator_agent_node)
     workflow.add_node('code_executor_agent', code_executor_agent_node)
+    workflow.add_node('debugger_agent', debugger_agent_node)
     workflow.add_node('validation_agent', validation_agent_node)
-    workflow.add_node('question_generator_agent', question_generator_agent_node)
-    workflow.add_node('research_executor_agent', research_executor_agent_node)
-    workflow.add_node('search_validator_agent', search_validator_agent_node)
-    workflow.add_node('explanation_agent', explanation_agent_node)
     workflow.add_node('improvement_agent', improvement_agent_node)
 
     workflow.set_entry_point('data_agent')
@@ -37,17 +61,17 @@ def create_ml_workflow():
     workflow.add_edge('target_agent', 'feature_agent')
     workflow.add_edge('feature_agent', 'code_generator_agent')
     workflow.add_edge('code_generator_agent', 'code_executor_agent')
-    workflow.add_edge('code_executor_agent', 'validation_agent')
 
-    workflow.add_conditional_edges('validation_agent', route_after_validation, {
-        'question_generator_agent': 'question_generator_agent',
-        'improvement_agent': 'improvement_agent',
-        END: END
-    })
+    workflow.add_conditional_edges(
+        'code_executor_agent',
+        route_after_execution,
+        {
+            'debugger_agent': 'debugger_agent',
+            'validation_agent': 'validation_agent'
+        }
+    )
 
-    workflow.add_edge('question_generator_agent', 'research_executor_agent')
-    workflow.add_edge('research_executor_agent', 'search_validator_agent')
-    workflow.add_edge('search_validator_agent', 'explanation_agent')
+    workflow.add_edge('debugger_agent', 'code_executor_agent')
 
     workflow.add_conditional_edges(
         'improvement_agent',
@@ -60,9 +84,33 @@ def create_ml_workflow():
             END: END
         }
     )
-    workflow.add_edge('explanation_agent', END)
+
+    if with_explanation:
+        workflow.add_node('question_generator_agent', question_generator_agent_node)
+        workflow.add_node('research_executor_agent', research_executor_agent_node)
+        workflow.add_node('search_validator_agent', search_validator_agent_node)
+        workflow.add_node('explanation_agent', explanation_agent_node)
+
+        workflow.add_conditional_edges('validation_agent', route_after_validation, {
+            'question_generator_agent': 'question_generator_agent',
+            'improvement_agent': 'improvement_agent',
+            END: END
+        })
+
+        workflow.add_edge('question_generator_agent', 'research_executor_agent')
+        workflow.add_edge('research_executor_agent', 'search_validator_agent')
+        workflow.add_edge('search_validator_agent', 'explanation_agent')
+        workflow.add_edge('explanation_agent', END)
+
+    else:
+        workflow.add_conditional_edges('validation_agent', route_after_validation, {
+            'question_generator_agent': END,
+            'improvement_agent': 'improvement_agent',
+            END: END
+        })
 
     return workflow.compile()
+
 
 def route_after_validation(state: MLState) -> str:
     messages = state.get("messages", [])
@@ -71,8 +119,6 @@ def route_after_validation(state: MLState) -> str:
     print(f"Total messages: {len(messages)}")
 
     for message in reversed(messages):
-        print(f"Checking message type: {type(message)}")
-
         if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
             status = message.additional_kwargs.get("validation_status", "")
             print(f"Found validation status (additional_kwargs): {status}")
