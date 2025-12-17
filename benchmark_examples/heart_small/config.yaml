@@ -1,0 +1,34 @@
+
+dataset_name: "heart_small"
+dataset_path: "heart_statlog.csv"
+objective: "I want to classify presence or absence of heart disease with accuracy of 80%, include recall, precision, f1, auc-roc accuracy is your stop condition, if its achieved stop workflow"
+max_iterations: 15
+dataset_description: |
+  This is the Heart-Statlog dataset from Cleveland Clinic Foundation.
+  Contains 270 patient records described by 13 clinical features for heart disease prediction.
+  
+  Clinical features measured:
+  - Age: Age in years
+  - Sex: Gender (1 = male, 0 = female)
+  - Chest: Chest pain type (categorical)
+  - Resting Blood Pressure: Resting blood pressure (mm Hg)
+  - Serum Cholesterol: Serum cholesterol level (mg/dL)
+  - Fasting Blood Sugar: Fasting blood sugar > 120 mg/dL (1 = true, 0 = false)
+  - Resting Electrocardiographic: Resting electrocardiographic results (categorical)
+  - Maximum Heart Rate: Maximum heart rate achieved
+  - Exercise Induced Angina: Exercise induced angina (1 = yes, 0 = no)
+  - Old Peak: ST depression induced by exercise relative to rest
+  - Slope: Slope of the peak exercise ST segment
+  - Number of Major Vessels: Number of major vessels colored by fluoroscopy (0-3)
+  - Thalassemia: Thalassemia type (categorical)
+  
+  Data collected by Cleveland Clinic Foundation for cardiovascular disease research.
+  Dataset contains 150 patients without heart disease and 120 patients with heart disease.
+  
+  Medical context:
+  - Features selected by cardiologists as clinically relevant for heart disease diagnosis
+  - ST segment changes and exercise-induced symptoms are key diagnostic indicators
+  - Chest pain type and electrocardiographic results provide critical diagnostic information
+  - Major vessel involvement and thalassemia indicate cardiovascular system health
+
+

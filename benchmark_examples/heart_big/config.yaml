@@ -1,0 +1,26 @@
+dataset_name: "heart_big"
+dataset_path: "heart_2022_no_nans.csv"
+objective: "I want to classify heart diseases with accuracy of 90%, include recall, precision, f1, auc-roc accuracy is your stop condition, if its achieved stop workflow"
+max_iterations: 15
+dataset_description: |
+  This dataset contains key health indicators and lifestyle information derived from the 2022 CDC Behavioral Risk Factor Surveillance System (BRFSS) survey.
+  It comprises over 400,000 instances representing adults from the United States, focused on identifying risk factors for heart disease.
+
+  Features include:
+  - BMI: Body Mass Index.
+  - Smoking: Indicates if the individual has smoked at least 100 cigarettes in their entire life.
+  - AlcoholDrinking: Indicates heavy drinkers (adult men having more than 14 drinks per week and adult women having more than 7 drinks per week).
+  - Stroke: Indicates if the individual has ever been told they had a stroke.
+  - PhysicalHealth: The number of days during the past 30 days that the individual's physical health was not good (illness or injury).
+  - MentalHealth: The number of days during the past 30 days that the individual's mental health was not good.
+  - DiffWalking: Indicates if the individual has serious difficulty walking or climbing stairs.
+  - Sex: The biological sex of the individual (Female or Male).
+  - AgeCategory: The age group category of the individual.
+  - Race: The race or ethnicity of the individual.
+  - Diabetic: Indicates if the individual has ever been told they have diabetes.
+  - PhysicalActivity: Indicates if the individual reported doing physical activity or exercise during the past 30 days other than their regular job.
+  - GenHealth: Self-reported rating of general health (ranging from Excellent to Poor).
+  - SleepTime: The average number of hours of sleep the individual gets in a 24-hour period.
+  - Asthma: Indicates if the individual has ever been told they have asthma.
+  - KidneyDisease: Indicates if the individual has ever been told they have kidney disease (excluding kidney stones, bladder infection, or incontinence).
+  - SkinCancer: Indicates if the individual has ever been told they have skin cancer.

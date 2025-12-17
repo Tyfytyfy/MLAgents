@@ -1,0 +1,32 @@
+
+dataset_name: "diabetes_big"
+dataset_path: "diabetes_dataset.csv"
+objective: " want to classify if diabetes is diagnosed with accuracy of 92%, include recall, precision, f1, auc-roc accuracy is your stop condition, if its achieved stop workflow"
+max_iterations: 15
+dataset_description: |
+  This dataset contains 100,000 synthetic patient records designed for diabetes risk prediction, generated using statistical distributions inspired by real-world medical research.
+  It includes demographic, lifestyle, and detailed clinical data to reflect realistic health patterns.
+
+  Features include:
+  - Demographics:
+      - Age: Patient age (18–90 years).
+      - Gender: Male, Female, Other.
+      - Ethnicity: Cultural background (White, Hispanic, Black, Asian, Other).
+      - Socioeconomic: Education level, Income level, and Employment status.
+  - Lifestyle Habits:
+      - Smoking Status: Never, Former, Current.
+      - Alcohol Consumption: Number of drinks per week.
+      - Physical Activity: Minutes of exercise per week.
+      - Diet Score: A score from 0 to 10 indicating diet quality.
+      - Sleep & Screen Time: Daily hours of sleep and screen usage.
+  - Medical History:
+      - Family History: Whether family members had diabetes (0/1).
+      - Chronic Conditions: History of Hypertension or Cardiovascular issues (0/1).
+  - Clinical Measurements:
+      - Anthropometrics: BMI and Waist-to-hip ratio.
+      - Vitals: Systolic/Diastolic BP and Resting Heart Rate.
+      - Lab Results: Total Cholesterol, HDL, LDL, Triglycerides, Fasting Glucose, Post-prandial Glucose, Insulin levels, and HbA1c.
+  - Outcomes (Potential Targets):
+      - Diabetes Risk Score: A calculated score (0–100).
+      - Diabetes Stage: Specific classification (No Diabetes, Pre-Diabetes, Type 1, Type 2, Gestational).
+      - Diagnosed Diabetes: Binary indicator of diagnosis (0 = No, 1 = Yes).

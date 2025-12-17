@@ -1,0 +1,26 @@
+
+dataset_name: "drilling"
+dataset_path: "Drilling3Classes_VM3_96attr_978rec.csv"
+objective: "I want to classify drilling classes with accuracy of 90%, include recall, precision, f1, auc-roc accuracy is your stop condition, if its achieved stop workflow"
+max_iterations: 15
+dataset_description: |
+  This is a vibro-acoustic monitoring dataset from CNC drilling machine operations.
+  Contains 67 drilling cycles with 71 signal processing features extracted from accelerometer and microphone sensors.
+
+  Sensor signals and their features:
+  - TimeAccLoz1Dol: Time-domain accelerometer (bearing lower position) - min, max, mean, RMS, std
+  - TimeAccLoz1Gor: Time-domain accelerometer (bearing upper position) - min, max, mean, RMS, std  
+  - TimeAccOsZ: Time-domain accelerometer (Z-axis spindle) - min, max, mean, RMS, std
+  - TimeAccProbka: Time-domain accelerometer (workpiece) - min, max, mean, RMS, std
+  - TimeMicSignal: Time-domain microphone signal - min, max, mean, RMS, std
+
+  FFT frequency-domain features:
+  - FFTAccSignal1-4: Frequency analysis of accelerometer signals with:
+    * PeakTrackFilter: Peak detection at base frequencies
+    * PeakTrackFilterRange: Peak tracking in specific frequency bands (400-600 Hz, 1000-1400 Hz, 4700-5600 Hz)
+    * RMSFilter: RMS values in frequency ranges
+
+  - FFTMic: Microphone frequency analysis with RMS filters across frequency bands from 10 Hz to 12500 Hz
+
+  All measurements captured at 25kHz sampling rate during drilling operations.
+

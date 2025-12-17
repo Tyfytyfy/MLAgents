@@ -1,0 +1,16 @@
+dataset_name: "kidney"
+dataset_path: "kidney.csv"
+objective: "I want to classify kidney diseases with accuracy of 85%,  include recall, precision, f1, auc-roc"
+max_iterations: 15
+dataset_description: |
+  This dataset contains clinical records of patients evaluated for chronic kidney disease (CKD).
+  It includes 491 instances (56 patients diagnosed with CKD and 435 non-CKD cases).
+  Each record captures a set of laboratory, demographic, and physiological measurements.
+
+  Features include:
+  - Serum creatinine and blood urea levels
+  - Glycosylated hemoglobin (HbA1C)
+  - Age, blood pressure, and body mass index (BMI)
+  - Hemoglobin concentration, albumin, and total proteins
+  - Diabetes and hypertension history
+
