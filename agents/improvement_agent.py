@@ -1,4 +1,5 @@
 import json
+import math
 import time
 from datetime import datetime, timedelta
 
@@ -52,27 +53,65 @@ def improvement_agent_node(state: MLState) -> MLState:
 
     if current_iteration > 0:
         best_accuracy = get_best_accuracy_from_history(solution_history)
-        print(f"DEBUG: Current: {current_accuracy}, Best from history: {best_accuracy}")
+        previous_accuracy = get_previous_accuracy_from_history(solution_history)
+        print(f"DEBUG METRICS:")
+        print(f"  Current: {current_accuracy:.4f}")
+        print(f"  Previous: {previous_accuracy:.4f}")
+        print(f"  Best: {best_accuracy:.4f}")
+
         executed_strategy = state.get("change_focus")
 
-        if current_accuracy > 80:
-            reward = 1.0
-            print(f"HIGH PERFORMANCE: {executed_strategy} gets reward +1.0")
-        elif current_accuracy > best_accuracy:
-            reward = 1.0
-            print(f"NEW BEST: {executed_strategy} gets reward +1.0")
-        elif current_accuracy == best_accuracy:
-            reward = 0.3
-            print(f"EQUAL: {executed_strategy} gets reward +0.3")
-        elif current_accuracy >= best_accuracy - 3:
-            reward = 0.0
-            print(f"CLOSE BUT WORSE: {executed_strategy} gets reward 0.0")
+        #obliczenie delta
+
+        delta_absolute = current_accuracy - previous_accuracy # zmiana względem ostatniej iteracji
+        delta_vs_best = current_accuracy - best_accuracy # zmiana względem najlepszego wyniku
+
+
+        if previous_accuracy != 0:
+            relative_change = (delta_absolute / previous_accuracy) * 100 # względa zmiana procetnowa
         else:
-            reward = 0.0
-            print(f"POOR: {executed_strategy} gets reward 0.0")
+            relative_change = delta_absolute * 100
+
+        k = 0.3  # stromość krzywej, im większa wartość tym wrażliwsza na zmainy
+        base_reward = (2 / (1 + math.exp(-k * relative_change))) - 1 # sigmoid
+
+        bonus = 0
+        penalty = 0
+
+        if delta_vs_best > 0:
+            bonus += 0.3
+            print(f"BONUS: New record! (+0.3)")
+
+        # bonus za duży skok
+        if relative_change > 15:
+            bonus += 0.2
+            print(f"BONUS: Huge improvement! (+0.2)")
+
+        # kara za stagnację
+        if abs(relative_change) < 0.5:
+            penalty += 0.25
+            print(f"PENALTY: Stagnation (-0.25)")
+
+            # kara za powtarzanie nieefektywnej strategii
+        times_used = focus_count.get(executed_strategy, 0)
+        if times_used > 2 and delta_absolute <= 0:
+            extra_penalty = 0.15 * (times_used - 2)
+            penalty += extra_penalty
+            print(f"PENALTY: Strategy '{executed_strategy}' failed {times_used} times (-{extra_penalty:.2f})")
+
+        reward = base_reward + bonus - penalty
+        reward = max(-1.0, min(1.0, reward))
+
+        print(f"REWARD CALCULATION:")
+        print(f"  Delta absolute: {delta_absolute:.4f}")
+        print(f"  Relative change: {relative_change:.2f}%")
+        print(f"  Base reward (sigmoid): {base_reward:.3f}")
+        print(f"  Total bonuses: +{bonus:.2f}")
+        print(f"  Total penalties: -{penalty:.2f}")
+        print(f"  >>> FINAL REWARD: {reward:.3f} <<<")
 
         strategy_bandit.update(executed_strategy, reward)
-        print(f"Updated bandit: {executed_strategy} with reward {reward}")
+        print(f"Updated bandit: {executed_strategy} with reward {reward:.3f}")
         print(f'Alphas: {strategy_bandit.alpha}')
         print(f'Betas: {strategy_bandit.beta}')
 
