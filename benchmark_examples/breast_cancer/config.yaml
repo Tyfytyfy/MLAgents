@@ -1,6 +1,6 @@
 dataset_name: "breast_cancer"
 dataset_path: "data.csv"
-objective: "I want to classify breast cancers with accuracy of 80%, include recall, precision, f1, auc-roc accuracy is your stop condition, if its achieved stop workflow"
+objective: "I want to classify breast cancers with auc-roc of 80%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
 max_iterations: 15
 dataset_description: |
     This is a breast cancer diagnostic dataset from clinical pathology.

@@ -1,10 +1,7 @@
-import json
 import math
+from utils.metric_utils import get_best_value_from_history, get_previous_value_from_history
 import time
 from datetime import datetime, timedelta
-
-from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
 from states.data_state import MLState, ImprovementMessage, SolutionSnapshot
 from utils.extract_text import extract_algorithm_from_code, get_execution_results_from_messages
 from utils.thompson_bandit import ThompsonStrategyBandit
@@ -31,7 +28,13 @@ def improvement_agent_node(state: MLState) -> MLState:
     focus_count = count_focus_attempts(messages)
     print(f"Focus count: {focus_count}")
 
-    current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
+    opt_config = state.get("optimization_config", {})
+    primary_metric = opt_config.get("primary_metric", "accuracy")
+    metric_direction = opt_config.get("metric_direction", "maximize")
+
+    current_value = execution_results.get("model_metrics", {}).get(primary_metric, 0)
+
+    print(f"=== IMPROVEMENT: Optimizing {primary_metric} ({metric_direction}) ===")
 
     if current_iteration >= max_iterations:
         improvement_message = ImprovementMessage(
@@ -52,23 +55,28 @@ def improvement_agent_node(state: MLState) -> MLState:
     next_strategy = strategy_bandit.select_strategy()
 
     if current_iteration > 0:
-        best_accuracy = get_best_accuracy_from_history(solution_history)
-        previous_accuracy = get_previous_accuracy_from_history(solution_history)
-        print(f"DEBUG METRICS:")
-        print(f"  Current: {current_accuracy:.4f}")
-        print(f"  Previous: {previous_accuracy:.4f}")
-        print(f"  Best: {best_accuracy:.4f}")
+        best_value = get_best_value_from_history(solution_history, metric_direction)
+        previous_value = get_previous_value_from_history(solution_history)
+
+        print(f"DEBUG METRICS ({primary_metric}):")
+        print(f"  Current: {current_value:.4f}")
+        print(f"  Previous: {previous_value:.4f}")
+        print(f"  Best: {best_value:.4f}")
+        print(f"  Direction: {metric_direction}")
 
         executed_strategy = state.get("change_focus")
 
         #obliczenie delta
 
-        delta_absolute = current_accuracy - previous_accuracy # zmiana względem ostatniej iteracji
-        delta_vs_best = current_accuracy - best_accuracy # zmiana względem najlepszego wyniku
+        delta_absolute = current_value  - previous_value # zmiana względem ostatniej iteracji
+        delta_vs_best = current_value  - best_value # zmiana względem najlepszego wyniku
 
-
-        if previous_accuracy != 0:
-            relative_change = (delta_absolute / previous_accuracy) * 100 # względa zmiana procetnowa
+        if metric_direction == "minimize":
+            delta_absolute = -delta_absolute
+            delta_vs_best = -delta_vs_best
+            print(f"  (Minimizing metric - deltas inverted)")
+        if previous_value != 0:
+            relative_change = (delta_absolute / previous_value) * 100 # względa zmiana procetnowa
         else:
             relative_change = delta_absolute * 100
 
@@ -225,6 +233,7 @@ def create_return_state(state: MLState, messages: list, solution_history: list, 
         "messages": messages,
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
+        "optimization_config": state.get("optimization_config"),
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": solution_history,
         "current_best_solution": best_solution,

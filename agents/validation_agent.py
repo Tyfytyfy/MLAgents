@@ -39,12 +39,27 @@ def validation_agent_node(state: MLState) -> MLState:
             requirements_met={}
         )
         end = time.time()
-        return create_error_validation_return_state(state, error_message, None, end-start)
+        return create_error_validation_return_state(state, error_message, None, end - start)
 
     parsed_requirements = extract_requirements_with_llm(state["user_objective"], llm)
-    current_accuracy = execution_results.get("model_metrics", {}).get("accuracy", 0)
 
-    comparison_context = build_performance_comparison_context(current_best, current_accuracy, solution_history,
+    opt_config = state.get("optimization_config", {})
+    primary_metric = opt_config.get("primary_metric", "accuracy")
+    metric_direction = opt_config.get("metric_direction", "maximize")
+    secondary_metrics = opt_config.get("secondary_metrics", [])
+
+    current_value = execution_results.get("model_metrics", {}).get(primary_metric, 0)
+
+    print(f"=== VALIDATION METRICS ===")
+    print(f"PRIMARY: {primary_metric} = {current_value:.4f}")
+    if secondary_metrics:
+        print(f"SECONDARY:")
+        for metric in secondary_metrics:
+            val = execution_results.get("model_metrics", {}).get(metric, 0)
+            print(f"  {metric} = {val:.4f}")
+    print("==========================")
+
+    comparison_context = build_performance_comparison_context(current_best, current_value, solution_history,
                                                               change_focus)
 
     prompt = f"""
@@ -52,6 +67,12 @@ def validation_agent_node(state: MLState) -> MLState:
 
     User Objective: {state['user_objective']}
     Extracted Requirements: {parsed_requirements}
+
+    OPTIMIZATION CONFIG:
+    - Primary metric being optimized: {primary_metric}
+    - Target value: {opt_config.get('target_value') or 'not specified'}
+    - Metric direction: {metric_direction}
+    - Secondary metrics tracked: {', '.join(secondary_metrics) if secondary_metrics else 'none'}
 
     CURRENT EXECUTION RESULTS:
     - Status: {execution_results.get('execution_status', '')}
@@ -70,7 +91,7 @@ def validation_agent_node(state: MLState) -> MLState:
     VALIDATION CRITERIA:
     1. Compare current performance against best historical performance
     2. Evaluate if the focused change (if any) had positive impact
-    3. Check if model meets user requirements
+    3. Check if model meets user requirements based on PRIMARY METRIC ({primary_metric})
     4. Assess model quality and potential issues
     5. Determine if this solution should become the new best solution
 
@@ -91,7 +112,7 @@ def validation_agent_node(state: MLState) -> MLState:
             "technical_quality": "model quality assessment"
         }},
         "requirements_met": {{
-            "accuracy_requirement": true/false,
+            "{primary_metric}_requirement": true/false,
             "improvement_over_best": true/false,
             "focused_change_effective": true/false,
             "ready_for_production": true/false
@@ -108,7 +129,7 @@ def validation_agent_node(state: MLState) -> MLState:
 
     parsed_result = extract_json_from_output(result)
 
-    if current_accuracy > 0 and execution_results.get("execution_status") == "success":
+    if current_value > 0 and execution_results.get("execution_status") == "success":
         generated_code = ""
         messages = state.get("messages", [])
 
@@ -125,7 +146,7 @@ def validation_agent_node(state: MLState) -> MLState:
 
         new_snapshot = SolutionSnapshot(
             iteration=state.get("iteration_count", 0),
-            accuracy=current_accuracy,
+            accuracy=current_value,
             model_metrics=execution_results.get("model_metrics", {}),
             data_analysis=state.get("data_analysis", {}),
             target_analysis=state.get("target_analysis", {}),
@@ -141,20 +162,33 @@ def validation_agent_node(state: MLState) -> MLState:
         current_best = state.get("current_best_solution")
         updated_best_solution = current_best
 
-        if not current_best or current_accuracy > current_best.get("accuracy", 0):
+        if not current_best:
             updated_best_solution = new_snapshot
-            print(f"=== NEW BEST SOLUTION: {current_accuracy:.2f}% ===")
+            print(f"=== FIRST BEST {primary_metric.upper()}: {current_value:.4f} ===")
+        else:
+            best_value = current_best.get("accuracy", 0)
+
+            if metric_direction == "maximize":
+                is_new_best = current_value > best_value
+            else:
+                is_new_best = current_value < best_value
+
+            if is_new_best:
+                updated_best_solution = new_snapshot
+                print(f"=== NEW BEST {primary_metric.upper()}: {current_value:.4f} (previous: {best_value:.4f}) ===")
+            else:
+                updated_best_solution = current_best
 
         print(f"=== VALIDATION SNAPSHOT DEBUG ===")
         print(f"Created snapshot for iteration {state.get('iteration_count', 0)}")
-        print(f"Current accuracy: {current_accuracy}")
+        print(f"Current {primary_metric}: {current_value}")
         print(
-            f"Best solution accuracy: {updated_best_solution.get('accuracy', 0) if updated_best_solution else 'None'}")
+            f"Best solution {primary_metric}: {updated_best_solution.get('accuracy', 0) if updated_best_solution else 'None'}")
         print("=== END VALIDATION SNAPSHOT DEBUG ===")
     else:
         updated_solution_history = state.get("solution_history", [])
         updated_best_solution = state.get("current_best_solution")
-        print("=== NO SNAPSHOT CREATED: Execution failed or no accuracy ===")
+        print(f"=== NO SNAPSHOT CREATED: Execution failed or no {primary_metric} ===")
 
     validation_message = ValidationMessage(
         role="assistant",
@@ -174,9 +208,5 @@ def validation_agent_node(state: MLState) -> MLState:
     print("=== END VALIDATION RESULTS ===")
 
     end = time.time()
-    return create_validation_return_state(state, validation_message, updated_solution_history, updated_best_solution, response, (end - start))
-
-
-
-
-
+    return create_validation_return_state(state, validation_message, updated_solution_history, updated_best_solution,
+                                          response, (end - start))

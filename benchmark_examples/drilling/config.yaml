@@ -1,7 +1,7 @@
 
 dataset_name: "drilling"
 dataset_path: "Drilling3Classes_VM3_96attr_978rec.csv"
-objective: "I want to classify drilling classes with accuracy of 90%, include recall, precision, f1, auc-roc accuracy is your stop condition, if its achieved stop workflow"
+objective: "I want to classify drilling classes with auc-roc of 90%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
 max_iterations: 15
 dataset_description: |
   This is a vibro-acoustic monitoring dataset from CNC drilling machine operations.

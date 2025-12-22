@@ -98,6 +98,7 @@ def research_executor_agent_node(state: MLState) -> MLState:
         "messages": state.get("messages", []),
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
+        "optimization_config": state.get("optimization_config"),
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": state.get("solution_history", []),
         "current_best_solution": state.get("current_best_solution"),

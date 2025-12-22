@@ -155,6 +155,7 @@ def create_feature_return_state(state: MLState, feature_message: FeatureEngineer
         "messages": state.get('messages', []) + [feature_message],
         "data_analysis": state.get("data_analysis", {}),
         "target_analysis": state.get("target_analysis", {}),
+        "optimization_config": state.get("optimization_config"),
         "feature_engineering": {
             "plan": feature_message["feature_plan"],
             "preprocessing_steps": feature_message["preprocessing_steps"],

@@ -1,7 +1,7 @@
 
 dataset_name: "heart_small"
 dataset_path: "heart_statlog.csv"
-objective: "I want to classify presence or absence of heart disease with accuracy of 80%, include recall, precision, f1, auc-roc accuracy is your stop condition, if its achieved stop workflow"
+objective: "I want to classify presence or absence of heart disease with auc-roc of 80%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
 max_iterations: 15
 dataset_description: |
   This is the Heart-Statlog dataset from Cleveland Clinic Foundation.

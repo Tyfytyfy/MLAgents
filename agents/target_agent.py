@@ -37,6 +37,21 @@ def target_agent_node(state: MLState) -> MLState:
         json_str = result
 
     parsed_result = json.loads(json_str)
+    optimization_config = {
+        "primary_metric": parsed_result.get("primary_metric", "accuracy"),
+        "metric_direction": parsed_result.get("metric_direction", "maximize"),
+        "target_value": parsed_result.get("target_value"),  # może być None
+        "stop_condition": ">=" if parsed_result.get("metric_direction", "maximize") == "maximize" else "<=",
+        "metric_reasoning": parsed_result.get("metric_reasoning", ""),
+        "secondary_metrics": parsed_result.get("secondary_metrics", [])
+    }
+
+    print(f"OPTIMIZATION CONFIG")
+    print(f"Primary: {optimization_config['primary_metric']} ({optimization_config['metric_direction']})")
+    print(f"Target: {optimization_config['target_value']}")
+    print(
+        f"Secondary: {', '.join(optimization_config['secondary_metrics']) if optimization_config['secondary_metrics'] else 'none'}")
+    print(f"Reasoning: {optimization_config['metric_reasoning']}")
 
     target_message = TargetAnalysisMessage(
         role="assistant",
@@ -63,6 +78,7 @@ def target_agent_node(state: MLState) -> MLState:
             "problem_type": parsed_result["problem_type"],
             "analysis": parsed_result["target_analysis"]
         },
+        "optimization_config": optimization_config,
         "feature_engineering": state.get("feature_engineering", {}),
         "solution_history": state.get("solution_history", []),
         "current_best_solution": state.get("current_best_solution"),

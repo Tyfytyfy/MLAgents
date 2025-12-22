@@ -123,6 +123,7 @@ class MLState(TypedDict):
     improvement_history: List[str]
     data_analysis: dict
     target_analysis: dict
+    optimization_config: dict
     feature_engineering: dict
     user_objective: str
     solution_history: List[SolutionSnapshot]

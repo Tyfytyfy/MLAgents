@@ -9,13 +9,16 @@ def display_solution_tracking_details(analysis_results, result):
     solution_history = analysis_results.get('solution_history', [])
     current_best = analysis_results.get('current_best_solution')
 
+    opt_config = result.get("optimization_config", {})
+    primary_metric = opt_config.get("primary_metric", "accuracy")
+
     if not solution_history:
         print("No solution history available - this indicates first successful run or no iterations needed.")
 
         final_execution = get_execution_results(result)
-        if final_execution.get('model_metrics', {}).get('accuracy'):
+        if final_execution.get('model_metrics', {}).get(primary_metric):
             print(f"\nFINAL MODEL PERFORMANCE:")
-            print(f"   Accuracy: {final_execution['model_metrics']['accuracy']:.2f}%")
+            print(f"   {primary_metric}: {final_execution['model_metrics'][primary_metric]:.4f}")
             print(f"   Status: {final_execution.get('execution_status', 'unknown')}")
         return
 
@@ -23,17 +26,17 @@ def display_solution_tracking_details(analysis_results, result):
     for solution in solution_history:
         status_marker = "BEST" if current_best and solution['iteration'] == current_best['iteration'] else "    "
         print(
-            f"{status_marker} Iteration {solution['iteration']}: {solution['accuracy']:.3f} accuracy - {solution['status']} ({solution['timestamp'][:19]})")
+            f"{status_marker} Iteration {solution['iteration']}: {solution['accuracy']:.3f} {primary_metric} - {solution['status']} ({solution['timestamp'][:19]})")
 
     if current_best:
         print(f"\nBEST SOLUTION DETAILS:")
-        print(f"   Accuracy: {current_best['accuracy']:.3f}")
+        print(f"   {primary_metric}: {current_best['accuracy']:.3f}")
         print(f"   Iteration: {current_best['iteration']}")
         print(f"   Timestamp: {current_best['timestamp'][:19]}")
         print(f"   Status: {current_best['status']}")
 
         if 'model_metrics' in current_best and current_best['model_metrics']:
-            print(f"   Model Metrics: {current_best['model_metrics']}")
+            print(f"   All Metrics: {current_best['model_metrics']}")
 
     print("\n" + "=" * 60)
 

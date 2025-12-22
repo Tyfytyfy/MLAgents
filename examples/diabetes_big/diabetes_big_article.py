@@ -31,7 +31,7 @@ def main():
     initial_state = {
         "data_file_path": "diabetes_dataset.csv",
         "data_summary": data_summary,
-        "user_objective": "I want to classify if diabetes is diagnosed with accuracy of 93%",
+        "user_objective": "I want to classify if diabetes is diagnosed with auc-roc of 70%, include accuracy",
         "iteration_count": 0,
         "max_iterations": 15,
         "improvement_history": [],
