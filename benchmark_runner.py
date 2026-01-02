@@ -5,11 +5,13 @@ from pathlib import Path
 from datetime import datetime
 import traceback
 from tqdm import tqdm
+import json
 
+from benchmark.git_tracker import GitTracker
 from benchmark.results_writer import BenchmarkResultsWriter
 
 
-def find_example_directories(examples_path="benchmark_examples"):
+def find_example_directories(examples_path="examples"):
     examples_dir = Path(examples_path)
     test_dirs = []
 
@@ -77,30 +79,70 @@ def extract_metrics_from_result(result):
 
     model_metrics = {}
     execution_status = "unknown"
+    successful_iterations = 0
 
     messages = final_state.get("messages", [])
+
+    for message in messages:
+        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
+            if message.additional_kwargs.get("execution_status") == "success":
+                successful_iterations += 1
+        elif isinstance(message, dict) and message.get("type") == "code_execution":
+            if message.get("execution_status") == "success":
+                successful_iterations += 1
+
     for message in reversed(messages):
         if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
-            model_metrics = message.additional_kwargs.get("model_metrics", {})
-            execution_status = message.additional_kwargs.get("execution_status", "unknown")
-            break
+            if message.additional_kwargs.get("execution_status") == "success":
+                model_metrics = message.additional_kwargs.get("model_metrics", {})
+                execution_status = message.additional_kwargs.get("execution_status", "unknown")
+                break
         elif isinstance(message, dict) and message.get("type") == "code_execution":
-            model_metrics = message.get("model_metrics", {})
-            execution_status = message.get("execution_status", "unknown")
-            break
+            if message.get("execution_status") == "success":
+                model_metrics = message.get("model_metrics", {})
+                execution_status = message.get("execution_status", "unknown")
+                break
+
+    data_file_path = final_state.get("data_file_path", "")
+    dataset_name = os.path.basename(data_file_path).replace(".csv", "")
 
     metrics = {
         "dataset": config["dataset_name"],
         "objective": config["objective"],
-        "iterations": final_state.get("iteration_count", 0),
+        "iterations": successful_iterations,
         "execution_time": str(final_state.get("execution_time", "N/A")),
         "total_tokens": final_state.get("total_tokens", 0),
-        "status": execution_status
+        "status": execution_status,
+        "_dataset_folder_name": dataset_name
     }
 
     metrics.update(model_metrics)
 
     return metrics
+def load_iteration_metrics(dataset_name):
+    solutions_dir = Path("benchmark_solutions") / dataset_name
+
+    print(f"Loading iterations for {dataset_name} from {solutions_dir}")
+
+    if not solutions_dir.exists():
+        print(f"  Directory does not exist: {solutions_dir}")
+        return []
+
+    iterations = []
+    metrics_files = sorted(solutions_dir.glob("metrics_iteration_*.json"))
+
+    print(f"  Found {len(metrics_files)} metric files")
+
+    for metrics_file in metrics_files:
+        try:
+            with open(metrics_file, 'r') as f:
+                iteration_data = json.load(f)
+                iterations.append(iteration_data)
+                print(f"  Loaded: {metrics_file.name}")
+        except Exception as e:
+            print(f"  Warning: Could not load {metrics_file}: {e}")
+
+    return iterations
 
 
 def main():
@@ -130,11 +172,26 @@ def main():
         results.append(result)
 
         metrics = extract_metrics_from_result(result)
+
         if metrics:
+            dataset_folder_name = metrics.pop("_dataset_folder_name")
             writer.add_result(metrics)
+
+            print(f"\n=== Loading iterations for {dataset_folder_name} ===")
+            iterations = load_iteration_metrics(dataset_folder_name)
+            if iterations:
+                writer.add_iteration_data(metrics["dataset"], iterations)
+                print(f"Added {len(iterations)} iterations for {metrics['dataset']}")
+            else:
+                print(f"No iterations found for {dataset_folder_name}")
+
+            dataset_dir = Path("benchmark_solutions") / dataset_folder_name
+            GitTracker.commit_test_run(str(dataset_dir), metrics["dataset"], metrics)
+
         else:
+            dataset_name = result.get("test_name", "unknown")
             writer.add_result({
-                "dataset": result["test_name"],
+                "dataset": dataset_name,
                 "objective": "N/A",
                 "status": "ERROR",
                 "error": result.get("error", "Unknown error")

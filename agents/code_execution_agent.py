@@ -6,9 +6,8 @@ import textwrap
 import time
 import traceback
 import sys
-import hashlib
-import shutil
 from datetime import timedelta
+from pathlib import Path
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
@@ -32,6 +31,16 @@ def code_executor_agent_node(state: MLState) -> MLState:
     current_iteration = state.get("iteration_count", 0)
     messages = state.get("messages", [])
 
+    SOLUTIONS_DIR = get_solutions_dir(state)
+
+    if current_iteration == 0:
+        for old_file in Path(SOLUTIONS_DIR).glob("metrics_iteration_*.json"):
+            old_file.unlink()
+            print(f"Cleaned old metrics: {old_file.name}")
+        for old_file in Path(SOLUTIONS_DIR).glob("code_*.py"):
+            old_file.unlink()
+            print(f"Cleaned old code: {old_file.name}")
+
     code_gen_messages_count = 0
     for m in messages:
         msg_type = ""
@@ -42,17 +51,6 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
         if msg_type == "code_generation":
             code_gen_messages_count += 1
-
-    if current_iteration == 0 and code_gen_messages_count == 1:
-        if os.path.exists(SOLUTIONS_DIR):
-            try:
-                shutil.rmtree(SOLUTIONS_DIR)
-                print(f"Cleaned directory: {SOLUTIONS_DIR}")
-            except Exception as e:
-                print(f"Warning: Could not clean directory {SOLUTIONS_DIR}: {e}")
-        os.makedirs(SOLUTIONS_DIR, exist_ok=True)
-    else:
-        os.makedirs(SOLUTIONS_DIR, exist_ok=True)
 
     generated_code = ""
 
@@ -143,6 +141,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
         feature_importance=execution_result.get("feature_importance", {})
     )
 
+    save_iteration_metrics(state, execution_result, current_iteration)
+
     if execution_result.get('metrics'):
         print(f"Metrics: {execution_result['metrics']}")
     if execution_result.get('feature_importance'):
@@ -151,7 +151,6 @@ def code_executor_agent_node(state: MLState) -> MLState:
     existing_messages = state.get("messages", [])
     end = time.time()
     return create_return_state(state, existing_messages + [execution_message], response, duration=end - start)
-
 
 def execute_python_code_with_auto_install(code: str, file_path: str) -> dict:
     try:
@@ -380,3 +379,33 @@ def extract_metrics_from_output(output: str) -> dict:
                     pass
 
     return metrics
+
+
+def get_solutions_dir(state: MLState) -> str:
+    dataset_name = state.get("data_file_path", "unknown")
+    if "/" in dataset_name or "\\" in dataset_name:
+        dataset_name = os.path.basename(dataset_name).replace(".csv", "")
+
+    solutions_dir = os.path.join("benchmark_solutions", dataset_name)
+    os.makedirs(solutions_dir, exist_ok=True)
+    return solutions_dir
+
+def save_iteration_metrics(state: MLState, execution_result: dict, iteration: int):
+    solutions_dir = get_solutions_dir(state)
+    metrics_file = os.path.join(solutions_dir, f"metrics_iteration_{iteration}.json")
+
+    metrics_data = {
+        "iteration": iteration,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "status": execution_result.get("status", "unknown"),
+        "metrics": execution_result.get("metrics", {}),
+        "execution_logs": execution_result.get("logs", ""),
+        "error_details": execution_result.get("error", "")
+    }
+
+    try:
+        with open(metrics_file, "w", encoding="utf-8") as f:
+            json.dump(metrics_data, f, indent=2)
+        print(f"Saved iteration metrics to: {metrics_file}")
+    except Exception as e:
+        print(f"Failed to save metrics: {e}")
