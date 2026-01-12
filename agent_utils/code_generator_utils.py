@@ -51,14 +51,19 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    2. Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
    3. Generate a Complete Script: The code must be a single, runnable Python script that loads 'data.csv' and prints the final model accuracy.
    4. Extract Feature Importance: After training, extract feature importance and save to 'feature_importance.json'.
-    5.CRITICAL CODING INSTRUCTION FOR FEATURE SEPARATION:
-        Do NOT try to remove the target variable from column lists using `.remove()`. It causes crashes if the type doesn't match.
-        
-        INSTEAD, use this exact pattern:
-        1. Define y: `y = data['{target_variable}']`
-        2. Define X: `X = data.drop(columns=['{target_variable}'])`
-        3. Identify numerical columns based on X: `numerical_cols = X.select_dtypes(include=['number']).columns.tolist()`
-        4. Identify categorical columns based on X: `categorical_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()`
+    5. CRITICAL CODING INSTRUCTION FOR DATA FLOW (FOLLOW EXACTLY):
+         1. Define y: `y = data['{target_variable}']`
+         2. Define X: `X = data.drop(columns=['{target_variable}'])`
+         3. **DROP METADATA FIRST**: `X = X.drop(columns=['StudyID', 'Age.3.categories', ...], errors='ignore')`
+         4. Identify columns FROM THE REDUCED X:
+            `numerical_cols = X.select_dtypes(include=['number']).columns.tolist()`
+            `categorical_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()`
+         
+     6. CRITICAL PIPELINE RULE:
+         - DO NOT call `fit_transform` on X before `train_test_split`.
+         - DO NOT create `X_transformed_df`.
+         - ALWAYS perform `train_test_split` on the RAW DataFrame `X` (the one with original column names).
+         - The ONLY place where fitting happens is `clf.fit(X_train, y_train)`, where `clf` is your Pipeline.
    MANDATORY CODE STRUCTURE:
    Your generated_code MUST include these marker sections:
 

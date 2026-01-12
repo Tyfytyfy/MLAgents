@@ -1,7 +1,12 @@
 dataset_name: "breast_cancer"
 dataset_path: "data.csv"
-objective: "I want to classify breast cancers with auc-roc of 80%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
+objective: "I want to classify breast cancers with accuracy of 97%, include recall, precision, f1, auc-roc, accuracy is your stop condition, if its achieved stop workflow"
 max_iterations: 15
+reference_metrics:
+  accuracy: 0.96
+  recall: 0.99
+  precision:
+  auc_roc: 0.97
 dataset_description: |
     This is a breast cancer diagnostic dataset from clinical pathology.
     Contains patient records with tumor cell measurements obtained from digitized images of fine needle aspirate (FNA) of breast masses.

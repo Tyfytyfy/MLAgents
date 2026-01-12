@@ -1,34 +1,47 @@
 
 dataset_name: "heart_small"
-dataset_path: "heart_statlog.csv"
-objective: "I want to classify presence or absence of heart disease with auc-roc of 80%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
+dataset_path: "hd_data.csv"
+objective: "I want to classify presence or absence of heart disease with accuracy of 97%, include recall, precision, f1, auc-roc, accuracy is your stop condition, if its achieved stop workflow"
 max_iterations: 15
+reference_metrics:
+  accuracy: 0.96
+  recall:
+  precision: 0.86
+  auc_roc:
 dataset_description: |
-  This is the Heart-Statlog dataset from Cleveland Clinic Foundation.
-  Contains 270 patient records described by 13 clinical features for heart disease prediction.
+  This is the Heart Disease database from the UCI Machine Learning Repository.
+  Contains data from 4 medical institutions: Cleveland Clinic Foundation, Hungarian Institute of Cardiology (Budapest), 
+  V.A. Medical Center (Long Beach), and University Hospital (Zurich, Switzerland).
   
-  Clinical features measured:
+  The Cleveland database is the most commonly used and contains 303 patient records and 14 attributes.
+  
+  Clinical features (13 attributes):
   - Age: Age in years
   - Sex: Gender (1 = male, 0 = female)
-  - Chest: Chest pain type (categorical)
-  - Resting Blood Pressure: Resting blood pressure (mm Hg)
-  - Serum Cholesterol: Serum cholesterol level (mg/dL)
-  - Fasting Blood Sugar: Fasting blood sugar > 120 mg/dL (1 = true, 0 = false)
-  - Resting Electrocardiographic: Resting electrocardiographic results (categorical)
-  - Maximum Heart Rate: Maximum heart rate achieved
-  - Exercise Induced Angina: Exercise induced angina (1 = yes, 0 = no)
-  - Old Peak: ST depression induced by exercise relative to rest
-  - Slope: Slope of the peak exercise ST segment
-  - Number of Major Vessels: Number of major vessels colored by fluoroscopy (0-3)
-  - Thalassemia: Thalassemia type (categorical)
+  - CP (Chest Pain Type): Type of chest pain (4 values: typical angina, atypical angina, non-anginal pain, asymptomatic)
+  - Trestbps: Resting blood pressure in mm Hg on admission
+  - Chol: Serum cholesterol in mg/dl
+  - FBS: Fasting blood sugar > 120 mg/dl (1 = true, 0 = false)
+  - Restecg: Resting electrocardiographic results (0 = normal, 1 = ST-T wave abnormality, 2 = left ventricular hypertrophy)
+  - Thalach: Maximum heart rate achieved
+  - Exang: Exercise induced angina (1 = yes, 0 = no)
+  - Oldpeak: ST depression induced by exercise relative to rest
+  - Slope: Slope of the peak exercise ST segment (1 = upsloping, 2 = flat, 3 = downsloping)
+  - CA: Number of major vessels (0-3) colored by fluoroscopy
+  - Thal: Thalassemia (3 = normal, 6 = fixed defect, 7 = reversible defect)
   
-  Data collected by Cleveland Clinic Foundation for cardiovascular disease research.
-  Dataset contains 150 patients without heart disease and 120 patients with heart disease.
+  Target variable:
+  - Goal (num): Diagnosis of heart disease, integer valued from 0 (no presence) to 4 (increasing severity)
+  
+  Research typically focuses on binary classification: presence (values 1,2,3,4) vs absence (value 0).
+  Patient names and social security numbers have been removed and replaced with dummy values for privacy protection.
+  The dataset was donated on June 30, 1988.
   
   Medical context:
-  - Features selected by cardiologists as clinically relevant for heart disease diagnosis
-  - ST segment changes and exercise-induced symptoms are key diagnostic indicators
-  - Chest pain type and electrocardiographic results provide critical diagnostic information
-  - Major vessel involvement and thalassemia indicate cardiovascular system health
+  - Dataset compiled for cardiovascular disease diagnosis and prediction research
+  - Features selected based on clinical significance in cardiology
+  - Exercise-induced symptoms (angina, ST depression) serve as critical diagnostic markers
+  - Fluoroscopy vessel visualization and thalassemia assessment provide structural cardiac evaluation
+  - Cleveland database is the most widely used subset in machine learning research for heart disease classification
 
 

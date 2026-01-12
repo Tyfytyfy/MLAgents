@@ -10,7 +10,7 @@ def data_agent_prompt(user_objective: str, data_for_analysis: str):
     2. Identify NA values: DO NOT SUMMARIZE. List every single column with missing values.
     3. Generate descriptive statistics summary
     4. Consider the user's goal when analyzing the dataset structure
-    5. CRITICAL: Analyze technical constraints. Specifically, warn if categorical columns (strings) prevent direct numerical operations like SMOTE without prior encoding.
+    5. CRITICAL: Identify data type constraints. Note if categorical columns contain strings that would require encoding before numerical operations.
 
     Return ONLY valid JSON in this exact format:
     {{
@@ -19,6 +19,6 @@ def data_agent_prompt(user_objective: str, data_for_analysis: str):
         "types": "description of data types",
         "missing": "A complete text list of ALL columns containing NaNs, including their counts and data types.",
         "outliers": "outlier data analysis",
-        "class_balance": "State the balance AND explicit processing requirements (e.g., 'Must encode categorical variables BEFORE applying SMOTE because dataset contains strings')."    }}
+        "class_balance": "State the class distribution and note if categorical target requires encoding."
+    }}
     """
-

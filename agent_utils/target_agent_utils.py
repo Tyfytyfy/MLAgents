@@ -32,8 +32,14 @@ def target_agent_prompt(user_objective: str, data_analysis: dict, data_for_analy
 
        Do NOT use underscores or hyphens. Use spaces where sklearn uses spaces.
 
-       PRIMARY METRIC: The ONE metric to optimize (for rewards and stop condition)
-       SECONDARY METRICS: Other metrics user wants to track
+       PRIMARY METRIC: 
+       - The ONE metric to optimize and use as STOP CONDITION
+       - **CRITICAL**: If user says "X is your stop condition" or "stop when X reaches Y", then X MUST be the primary_metric
+       - If user says "with accuracy of 97%, accuracy is your stop condition" → primary_metric MUST be "accuracy"
+       - target_value should match what user specified for this metric
+       
+       SECONDARY METRICS: Other metrics user wants to track (but NOT the stop condition)
+
 
     Return ONLY valid JSON in this exact format:
     {{

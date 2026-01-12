@@ -48,15 +48,14 @@ def run_test():
     }
 
     workflow = create_ml_workflow()
-    result = workflow.invoke(initial_state, {"recursion_limit": 50})
+    result = workflow.invoke(initial_state, {"recursion_limit": 150})
 
     return {
         "config": config,
         "final_state": result,
-        "dataset_name": config['dataset_name']
+        "dataset_name": config['dataset_name'],
+        "reference_metrics": config.get('reference_metrics', {})
     }
-
-
 if __name__ == "__main__":
     result = run_test()
     print(f"\n=== Test completed ===")

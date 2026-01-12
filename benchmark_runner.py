@@ -76,6 +76,7 @@ def extract_metrics_from_result(result):
 
     final_state = result["result"]["final_state"]
     config = result["result"]["config"]
+    reference_metrics = result["result"].get("reference_metrics", {})
 
     model_metrics = {}
     execution_status = "unknown"
@@ -106,19 +107,48 @@ def extract_metrics_from_result(result):
     data_file_path = final_state.get("data_file_path", "")
     dataset_name = os.path.basename(data_file_path).replace(".csv", "")
 
+    primary_metric = None
+    target_value = None
+
+    target_analysis = final_state.get("target_analysis", {})
+    if isinstance(target_analysis, dict):
+        primary_metric = target_analysis.get("primary_metric")
+        target_value = target_analysis.get("target_value")
+
+    final_status = execution_status
+    iteration_count = final_state.get("iteration_count", 0)
+    max_iterations = final_state.get("max_iterations", 15)
+
+    if execution_status == "success":
+        if primary_metric and target_value:
+            achieved_value = model_metrics.get(primary_metric, 0)
+            if achieved_value != "N/A":
+                try:
+                    if float(achieved_value) < float(target_value):
+                        final_status = "failed"
+                except:
+                    pass
+
+        if iteration_count >= max_iterations:
+            if final_status != "failed":
+                final_status = "failed"
+
     metrics = {
         "dataset": config["dataset_name"],
         "objective": config["objective"],
         "iterations": successful_iterations,
         "execution_time": str(final_state.get("execution_time", "N/A")),
         "total_tokens": final_state.get("total_tokens", 0),
-        "status": execution_status,
-        "_dataset_folder_name": dataset_name
+        "status": final_status,
+        "_dataset_folder_name": dataset_name,
+        "_reference_metrics": reference_metrics
     }
 
     metrics.update(model_metrics)
 
     return metrics
+
+
 def load_iteration_metrics(dataset_name):
     solutions_dir = Path("benchmark_solutions") / dataset_name
 
@@ -129,7 +159,9 @@ def load_iteration_metrics(dataset_name):
         return []
 
     iterations = []
-    metrics_files = sorted(solutions_dir.glob("metrics_iteration_*.json"))
+    metrics_files = list(solutions_dir.glob("metrics_iteration_*.json"))
+
+    metrics_files.sort(key=lambda x: int(x.stem.split('_')[-1]))
 
     print(f"  Found {len(metrics_files)} metric files")
 

@@ -1,8 +1,13 @@
 
 dataset_name: "diabetes_big"
 dataset_path: "diabetes_dataset.csv"
-objective: " want to classify if diabetes is diagnosed with auc-roc of 92%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
+objective: " want to classify if diabetes is diagnosed with auc-roc of 75%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
 max_iterations: 15
+reference_metrics:
+  accuracy:
+  recall:
+  precision:
+  auc_roc: 0.73
 dataset_description: |
   This dataset contains 100,000 synthetic patient records designed for diabetes risk prediction, generated using statistical distributions inspired by real-world medical research.
   It includes demographic, lifestyle, and detailed clinical data to reflect realistic health patterns.

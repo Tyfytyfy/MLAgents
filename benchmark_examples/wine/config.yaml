@@ -1,7 +1,12 @@
 dataset_name: "wine"
 dataset_path: "winequality-red.csv"
-objective: "I want to classify wine quality with auc-roc of 85%, include recall, precision, f1, accuracy, auc-roc is your stop condition, if its achieved stop workflow"
+objective: "I want to classify wine quality with accuracy of 90%, include recall, precision, f1, auc-roc, accuracy is your stop condition, if its achieved stop workflow"
 max_iterations: 15
+reference_metrics:
+  accuracy: 0.89
+  recall:
+  precision:
+  auc_roc:
 dataset_description: |
   This dataset contains physicochemical properties of red "Vinho Verde" wine samples from the north of Portugal.
   It comprises 1599 instances representing different wine variants.

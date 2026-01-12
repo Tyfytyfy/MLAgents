@@ -4,7 +4,7 @@ import json
 
 try:
     from openpyxl import load_workbook
-    from openpyxl.styles import PatternFill, Font
+    from openpyxl.styles import PatternFill, Font, Alignment
     from openpyxl.utils.dataframe import dataframe_to_rows
 
     OPENPYXL_AVAILABLE = True
@@ -30,11 +30,13 @@ class BenchmarkResultsWriter:
             "total_tokens"
         ]
 
+        self.reference_metric_keys = ["accuracy", "recall", "precision", "auc_roc"]
+
     def add_result(self, metrics):
         self.results.append(metrics)
 
         for key in metrics.keys():
-            if key not in self.fixed_columns:
+            if key not in self.fixed_columns and not key.startswith("_"):
                 self.all_metric_columns.add(key)
 
     def add_iteration_data(self, dataset_name, iterations_list):
@@ -45,23 +47,43 @@ class BenchmarkResultsWriter:
             print("No results to save")
             return
 
-        all_columns = self.fixed_columns + sorted(self.all_metric_columns)
+        metric_columns = sorted(self.all_metric_columns)
 
         rows = []
         for result in self.results:
             row = {}
-            for col in all_columns:
-                if col in result:
-                    value = result[col]
-                    if value is None or value == "":
-                        row[col] = "N/A"
-                    else:
-                        row[col] = value
-                else:
-                    row[col] = "N/A"
+
+            for col in self.fixed_columns:
+                row[col] = result.get(col, "N/A")
+
+            reference_metrics = result.get("_reference_metrics", {})
+
+            for metric in metric_columns:
+                row[metric] = result.get(metric, "N/A")
+
+                ref_key = f"ref_{metric}"
+                ref_value = reference_metrics.get(metric, None)
+                row[ref_key] = ref_value if ref_value is not None else "N/A"
+
+            row["beat_accuracy"] = self._check_beat_benchmark(result.get("accuracy", "N/A"),
+                                                              reference_metrics.get("accuracy"))
+            row["beat_auc_roc"] = self._check_beat_benchmark(result.get("auc_roc", "N/A"),
+                                                             reference_metrics.get("auc_roc"))
+
+            if "error" in result:
+                row["error"] = result["error"]
+
             rows.append(row)
 
-        df = pd.DataFrame(rows, columns=all_columns)
+        summary_columns = self.fixed_columns.copy()
+        for metric in metric_columns:
+            summary_columns.append(metric)
+            summary_columns.append(f"ref_{metric}")
+        summary_columns.extend(["beat_accuracy", "beat_auc_roc"])
+        if any("error" in r for r in self.results):
+            summary_columns.append("error")
+
+        df = pd.DataFrame(rows, columns=summary_columns)
 
         with pd.ExcelWriter(self.excel_path, engine='openpyxl') as writer:
             df.to_excel(writer, index=False, sheet_name="Summary")
@@ -72,9 +94,86 @@ class BenchmarkResultsWriter:
                     iterations_df.to_excel(writer, index=False, sheet_name=dataset_name[:31])
 
         if OPENPYXL_AVAILABLE:
-            self._apply_formatting()
+            self._apply_formatting(metric_columns)
 
         print(f"Results saved to: {self.excel_path}")
+
+    def _check_beat_benchmark(self, achieved, reference):
+        if achieved == "N/A" or reference is None or reference == "N/A":
+            return "N/A"
+
+        try:
+            if float(achieved) > float(reference):
+                return "Yes"
+            else:
+                return "No"
+        except:
+            return "N/A"
+
+    def _calculate_delta_row(self, df, metric_columns):
+        delta_row = {col: "" for col in df.columns}
+        delta_row["dataset"] = "Δ (avg)"
+
+        for metric in metric_columns:
+            ref_col = f"ref_{metric}"
+
+            if metric in df.columns and ref_col in df.columns:
+                deltas = []
+                for idx, row in df.iterrows():
+                    if idx >= len(self.results):
+                        break
+
+                    achieved = row[metric]
+                    reference = row[ref_col]
+
+                    if achieved != "N/A" and reference != "N/A":
+                        try:
+                            delta = float(achieved) - float(reference)
+                            deltas.append(delta)
+                        except:
+                            pass
+
+                if deltas:
+                    avg_delta = sum(deltas) / len(deltas)
+                    delta_row[metric] = f"{avg_delta:+.3f}"
+                else:
+                    delta_row[metric] = "N/A"
+
+        return pd.DataFrame([delta_row])
+
+    def _calculate_beat_benchmark_row(self, df, metric_columns):
+        beat_row = {col: "" for col in df.columns}
+        beat_row["dataset"] = "Beat Benchmark"
+
+        for metric in metric_columns:
+            ref_col = f"ref_{metric}"
+
+            if metric in df.columns and ref_col in df.columns:
+                total = 0
+                beat_count = 0
+
+                for idx, row in df.iterrows():
+                    if idx >= len(self.results):
+                        break
+
+                    achieved = row[metric]
+                    reference = row[ref_col]
+
+                    if achieved != "N/A" and reference != "N/A":
+                        try:
+                            if float(achieved) > float(reference):
+                                beat_count += 1
+                            total += 1
+                        except:
+                            pass
+
+                if total > 0:
+                    beat_row[
+                        metric] = f"Yes ({beat_count}/{total})" if beat_count > total / 2 else f"No ({beat_count}/{total})"
+                else:
+                    beat_row[metric] = "N/A"
+
+        return pd.DataFrame([beat_row])
 
     def _create_iterations_dataframe(self, iterations_list):
         if not iterations_list:
@@ -103,7 +202,7 @@ class BenchmarkResultsWriter:
 
         return pd.DataFrame(rows, columns=iteration_columns)
 
-    def _apply_formatting(self):
+    def _apply_formatting(self, metric_columns):
         if not OPENPYXL_AVAILABLE:
             return
 
@@ -119,31 +218,10 @@ class BenchmarkResultsWriter:
                 cell.fill = header_fill
                 cell.font = header_font
 
-            gray_fill = PatternFill(start_color="D3D3D3", end_color="D3D3D3", fill_type="solid")
-            green_fill = PatternFill(start_color="C6EFCE", end_color="C6EFCE", fill_type="solid")
-            yellow_fill = PatternFill(start_color="FFEB9C", end_color="FFEB9C", fill_type="solid")
-            red_fill = PatternFill(start_color="FFC7CE", end_color="FFC7CE", fill_type="solid")
-            error_fill = PatternFill(start_color="FF0000", end_color="FF0000", fill_type="solid")
-            error_font = Font(color="FFFFFF", bold=True)
-
-            for row in ws.iter_rows(min_row=2, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
-                for cell in row:
-                    value = cell.value
-
-                    if value == "N/A":
-                        cell.fill = gray_fill
-
-                    elif value == "ERROR" or value == "error":
-                        cell.fill = error_fill
-                        cell.font = error_font
-
-                    elif isinstance(value, (int, float)) and cell.column > 3:
-                        if value >= 0.8:
-                            cell.fill = green_fill
-                        elif value >= 0.6:
-                            cell.fill = yellow_fill
-                        elif value < 0.6:
-                            cell.fill = red_fill
+            if sheet_name == "Summary":
+                self._format_summary_sheet(ws, metric_columns)
+            else:
+                self._format_iteration_sheet(ws)
 
             for column in ws.columns:
                 max_length = 0
@@ -160,3 +238,96 @@ class BenchmarkResultsWriter:
             ws.freeze_panes = "A2"
 
         wb.save(self.excel_path)
+
+    def _format_summary_sheet(self, ws, metric_columns):
+        gray_fill = PatternFill(start_color="D3D3D3", end_color="D3D3D3", fill_type="solid")
+        green_fill = PatternFill(start_color="C6EFCE", end_color="C6EFCE", fill_type="solid")
+        yellow_fill = PatternFill(start_color="FFEB9C", end_color="FFEB9C", fill_type="solid")
+        red_fill = PatternFill(start_color="FFC7CE", end_color="FFC7CE", fill_type="solid")
+        delta_green = PatternFill(start_color="90EE90", end_color="90EE90", fill_type="solid")
+        delta_red = PatternFill(start_color="FFB6C1", end_color="FFB6C1", fill_type="solid")
+        beat_green = PatternFill(start_color="32CD32", end_color="32CD32", fill_type="solid")
+        beat_red = PatternFill(start_color="DC143C", end_color="DC143C", fill_type="solid")
+        beat_font_white = Font(bold=True, color="FFFFFF")
+
+        delta_row_idx = len(self.results) + 2
+        beat_row_idx = len(self.results) + 3
+
+        for row in ws.iter_rows(min_row=2, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
+            row_idx = row[0].row
+
+            if row_idx == delta_row_idx:
+                for cell in row:
+                    value = cell.value
+                    if isinstance(value, str) and value.startswith(('+', '-')):
+                        try:
+                            delta_val = float(value)
+                            cell.fill = delta_green if delta_val > 0 else delta_red
+                        except:
+                            pass
+
+            elif row_idx == beat_row_idx:
+                for cell in row:
+                    value = cell.value
+                    if isinstance(value, str):
+                        if value.startswith("Yes"):
+                            cell.fill = beat_green
+                            cell.font = beat_font_white
+                        elif value.startswith("No"):
+                            cell.fill = beat_red
+                            cell.font = beat_font_white
+
+            else:
+                for cell in row:
+                    value = cell.value
+                    col_letter = cell.column_letter
+                    header_cell = ws[f"{col_letter}1"]
+                    header_value = header_cell.value
+
+                    if header_value in ["beat_accuracy", "beat_auc_roc"]:
+                        if value == "Yes":
+                            cell.fill = beat_green
+                            cell.font = beat_font_white
+                        elif value == "No":
+                            cell.fill = beat_red
+                            cell.font = beat_font_white
+                        elif value == "N/A":
+                            cell.fill = gray_fill
+
+                    elif value == "N/A":
+                        cell.fill = gray_fill
+
+                    elif isinstance(value, (int, float)) and cell.column > 6:
+                        if value >= 0.8:
+                            cell.fill = green_fill
+                        elif value >= 0.6:
+                            cell.fill = yellow_fill
+                        elif value < 0.6:
+                            cell.fill = red_fill
+
+    def _format_iteration_sheet(self, ws):
+        gray_fill = PatternFill(start_color="D3D3D3", end_color="D3D3D3", fill_type="solid")
+        green_fill = PatternFill(start_color="C6EFCE", end_color="C6EFCE", fill_type="solid")
+        yellow_fill = PatternFill(start_color="FFEB9C", end_color="FFEB9C", fill_type="solid")
+        red_fill = PatternFill(start_color="FFC7CE", end_color="FFC7CE", fill_type="solid")
+        error_fill = PatternFill(start_color="FF0000", end_color="FF0000", fill_type="solid")
+        error_font = Font(color="FFFFFF", bold=True)
+
+        for row in ws.iter_rows(min_row=2, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
+            for cell in row:
+                value = cell.value
+
+                if value == "N/A":
+                    cell.fill = gray_fill
+
+                elif value == "ERROR" or value == "error":
+                    cell.fill = error_fill
+                    cell.font = error_font
+
+                elif isinstance(value, (int, float)) and cell.column > 3:
+                    if value >= 0.8:
+                        cell.fill = green_fill
+                    elif value >= 0.6:
+                        cell.fill = yellow_fill
+                    elif value < 0.6:
+                        cell.fill = red_fill
