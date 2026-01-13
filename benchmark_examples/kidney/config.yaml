@@ -1,6 +1,6 @@
 dataset_name: "kidney"
 dataset_path: "kidney.csv"
-objective: "I want to classify kidney diseases with accuracy of 94%, include recall, precision, f1, auc-roc, accuracy is your stop condition, if its achieved stop workflow"
+objective: "I want to classify Chronic Kidney Disease (CKD) stages in patients using Stratified 10-fold Cross-Validation on a 70:30 train-test split, include recall, precision, f1, auc-roc, accuracy of 94% is your stop condition, if its achieved stop workflow"
 max_iterations: 15
 reference_metrics:
   accuracy: 0.93

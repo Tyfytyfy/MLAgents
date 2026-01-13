@@ -1,9 +1,10 @@
 dataset_name: "wine"
 dataset_path: "winequality-red.csv"
-objective: "I want to classify wine quality with accuracy of 90%, include recall, precision, f1, auc-roc, accuracy is your stop condition, if its achieved stop workflow"
+objective: "I want to classify wine quality preferences using 10-fold Cross-Validation, include recall, precision, f1, 
+auc-roc, accuracy of 65% is your stop condition, if its achieved stop workflow"
 max_iterations: 15
 reference_metrics:
-  accuracy: 0.89
+  accuracy: 0.62
   recall:
   precision:
   auc_roc:

@@ -1,6 +1,8 @@
 dataset_name: "breast_cancer"
 dataset_path: "data.csv"
-objective: "I want to classify breast cancers with accuracy of 97%, include recall, precision, f1, auc-roc, accuracy is your stop condition, if its achieved stop workflow"
+objective: "I want to classify breast mass malignancy using a random 67/33 training-test split and 10-fold cross-validation
+ for parameter tuning. Include recall, precision, f1, and auc-roc
+  metrics. Accuracy of 97% is your stop condition; if it is achieved, stop workflow."
 max_iterations: 15
 reference_metrics:
   accuracy: 0.96

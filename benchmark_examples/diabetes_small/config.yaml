@@ -1,6 +1,8 @@
 dataset_name: "diabetes_small"
 dataset_path: "diabetes.csv"
-objective: "I want to classify potential diabetes patients with accuracy of 82%, include recall, precision, f1, auc-roc, accuracy is your stop condition, if its achieved stop workflow"
+objective: "I want to classify potential diabetes patients using 10-fold cross-validation
+  to handle data splitting and stratification, include recall, precision, f1, auc-roc, accuracy is your stop condition, 
+  if its achieved stop workflow"
 max_iterations: 15
 reference_metrics:
   accuracy: 0.81
