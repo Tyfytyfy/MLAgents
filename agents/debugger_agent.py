@@ -1,6 +1,5 @@
 import json
 import time
-import os
 from datetime import timedelta
 
 from dotenv import load_dotenv
@@ -10,7 +9,116 @@ from langchain_openai import ChatOpenAI
 from states.data_state import MLState, CodeGenerationMessage
 
 load_dotenv()
-SOLUTIONS_DIR = "generated_solutions"
+
+
+def extract_message_data(msg):
+    if hasattr(msg, 'additional_kwargs'):
+        return msg.additional_kwargs
+    elif isinstance(msg, dict):
+        return msg
+    return None
+
+
+def get_debug_history(state: MLState, limit=3):
+    history = []
+    messages = state.get("messages", [])
+    current_iteration = state.get("iteration_count", 0)
+
+    for msg in reversed(messages):
+        msg_data = extract_message_data(msg)
+
+        if msg_data and msg_data.get("type") == "code_execution" and msg_data.get("execution_status") == "error":
+            msg_iteration = msg_data.get("iteration", current_iteration)
+            if msg_iteration == current_iteration:
+                history.append({
+                    "error": msg_data.get("error_details", "")[:500],
+                    "logs": msg_data.get("execution_logs", "")[:200]
+                })
+
+        if len(history) >= limit:
+            break
+
+    return history
+
+
+def count_debug_retries(state: MLState):
+    messages = state.get("messages", [])
+    current_iteration = state.get("iteration_count", 0)
+    retry_count = 0
+
+    for msg in reversed(messages):
+        msg_data = extract_message_data(msg)
+        if not msg_data:
+            continue
+
+        if msg_data.get("type") == "code_execution":
+            msg_iteration = msg_data.get("iteration", current_iteration)
+            if msg_iteration == current_iteration and msg_data.get("execution_status") == "error":
+                retry_count += 1
+            elif msg_iteration != current_iteration:
+                break
+
+    return retry_count
+
+
+def get_strategy_instruction(retry_count: int):
+    if retry_count <= 1:
+        return """
+DEBUGGING STRATEGY:
+
+STEP 1: IDENTIFY THE ERROR PATTERN
+Look at the error type:
+- KeyError on column name: Column doesn't exist where you're trying to use it
+- ValueError about array shapes: Data dimensions don't match
+- TypeError about data types: Trying to use wrong data type
+- AttributeError: Trying to call method that doesn't exist
+
+STEP 2: CHECK FOR COMMON ARCHITECTURAL ISSUES
+
+A. COLUMN TRACKING ISSUE (VERY COMMON):
+   Problem: Column lists created before dropping columns
+
+   WRONG:
+   numerical_cols = X.select_dtypes(include=['number']).columns.tolist()
+   X = X.drop(columns=['col1', 'col2'])
+   preprocessor = ColumnTransformer(..., numerical_cols)
+
+   CORRECT:
+   X = X.drop(columns=['col1', 'col2'])
+   numerical_cols = X.select_dtypes(include=['number']).columns.tolist()
+   preprocessor = ColumnTransformer(..., numerical_cols)
+
+B. PREPROCESSING DUPLICATION:
+   WRONG: X = preprocessor.fit_transform(X) then X_train = preprocessor.fit_transform(X_train)
+   CORRECT: Split first, then fit_transform on X_train only
+
+C. SMOTE + SKLEARN PIPELINE:
+   WRONG: sklearn.pipeline.Pipeline with SMOTE
+   CORRECT: imblearn.pipeline.Pipeline
+
+D. CATEGORICAL DATA + SMOTE:
+   WRONG: SMOTE on data with strings
+   CORRECT: Encode first, then SMOTE
+
+E. TARGET NOT ENCODED:
+   WRONG: y with string labels
+   CORRECT: LabelEncoder for y first
+
+STEP 3: MAKE THE FIX
+1. Identify which architectural pattern applies
+2. Rewrite following the CORRECT PATTERN
+3. Ensure target variable is encoded if categorical
+"""
+    else:
+        return """
+SIMPLIFIED STRATEGY:
+
+Previous attempts failed. Focus on:
+1. Column tracking: Drop columns BEFORE creating column lists
+2. If using SMOTE: Use imblearn.pipeline.Pipeline and encode data first
+3. Target encoding: Use LabelEncoder if target is categorical
+4. Consider SIMPLIFYING the approach if errors persist
+"""
 
 
 def debugger_agent_node(state: MLState) -> MLState:
@@ -21,13 +129,7 @@ def debugger_agent_node(state: MLState) -> MLState:
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
     messages = state.get("messages", [])
-    current_iteration = state.get("iteration_count", 0)
-
-    if os.path.exists(SOLUTIONS_DIR):
-        existing_files = [f for f in os.listdir(SOLUTIONS_DIR) if f.startswith(f"code_{current_iteration}_")]
-        retry_count = len(existing_files)
-    else:
-        retry_count = 0
+    retry_count = count_debug_retries(state)
 
     print(f"=== DEBUGGER INTELLIGENCE: Retry #{retry_count} ===")
 
@@ -36,171 +138,49 @@ def debugger_agent_node(state: MLState) -> MLState:
     execution_logs = ""
 
     for message in reversed(messages):
-        msg_type = message.get("type") if isinstance(message, dict) else getattr(message, "additional_kwargs", {}).get(
-            "type", "")
+        msg_data = extract_message_data(message)
+        if not msg_data:
+            continue
+
+        msg_type = msg_data.get("type", "")
 
         if msg_type == "code_execution" and not error_details:
-            if isinstance(message, dict):
-                error_details = message.get("error_details", "")
-                execution_logs = message.get("execution_logs", "")
-            else:
-                error_details = message.additional_kwargs.get("error_details", "")
-                execution_logs = message.additional_kwargs.get("execution_logs", "")
+            error_details = msg_data.get("error_details", "")
+            execution_logs = msg_data.get("execution_logs", "")
 
         elif msg_type == "code_generation" and not last_code:
-            if isinstance(message, dict):
-                last_code = message.get("generated_code", "")
-            else:
-                last_code = message.additional_kwargs.get("generated_code", "")
+            last_code = msg_data.get("generated_code", "")
 
         if last_code and error_details:
             break
+
+    debug_history = get_debug_history(state, limit=3)
+
+    history_text = ""
+    if debug_history:
+        history_text = "\n=== PREVIOUS FAILED DEBUG ATTEMPTS ===\n"
+        for i, attempt in enumerate(debug_history, 1):
+            history_text += f"\nAttempt {i}:\n"
+            history_text += f"Error: {attempt['error']}\n"
+            if attempt['logs']:
+                history_text += f"Logs: {attempt['logs']}\n"
+
+        history_text += "\nCRITICAL: All above attempts FAILED. You MUST try a COMPLETELY DIFFERENT approach.\n"
+        history_text += "DO NOT repeat the same type of fix. Analyze WHY previous attempts failed.\n"
+        history_text += "If you see the SAME error pattern repeating, it's an ARCHITECTURAL issue, not a specific column issue.\n"
+        history_text += "===========================================\n\n"
 
     base_instruction = """
 You are an expert Python Machine Learning Debugger with deep understanding of data flow and sklearn pipelines.
 The previous code execution failed. Your task is to identify and fix the ROOT CAUSE of the error, not just patch symptoms.
 """
 
-    strategy_instruction = f"""
-DEBUGGING STRATEGY (Retry #{retry_count}):
-
-STEP 1: IDENTIFY THE ERROR PATTERN
-Look at the error type and understand what it means:
-- KeyError on column name: Column doesn't exist where you're trying to use it
-- ValueError about array shapes: Data dimensions don't match
-- TypeError about data types: Trying to use wrong data type (e.g., strings where floats expected)
-- AttributeError: Trying to call method that doesn't exist on that object
-
-STEP 2: TRACE THE DATA FLOW
-Before making ANY changes, mentally trace through the code:
-
-Example trace for KeyError:
-```
-Line 10: numerical_cols = X.select_dtypes(include=['number']).columns.tolist()
-         → numerical_cols = ['age', 'bmi', 'glucose']
-
-Line 15: X = X.drop(columns=['glucose'])
-         → X now has columns: ['age', 'bmi']
-         → But numerical_cols still has: ['age', 'bmi', 'glucose']  ← MISMATCH!
-
-Line 20: preprocessor = ColumnTransformer(transformers=[('num', ..., numerical_cols)])
-         → Tries to find 'glucose' in X
-         → KeyError: 'glucose'
-```
-
-STEP 3: CHECK FOR COMMON ARCHITECTURAL ISSUES
-
-A. COLUMN TRACKING ISSUE (VERY COMMON):
-   Problem: Column lists created before dropping columns
-
-   WRONG PATTERN:
-```python
-   numerical_cols = X.select_dtypes(include=['number']).columns.tolist()
-   categorical_cols = X.select_dtypes(include=['object']).columns.tolist()
-   X = X.drop(columns=['col1', 'col2'])  # Dropped AFTER getting lists!
-   preprocessor = ColumnTransformer(..., numerical_cols, categorical_cols)  # Uses old lists!
-```
-
-   CORRECT PATTERN:
-```python
-   X = X.drop(columns=['col1', 'col2'])  # Drop FIRST
-   numerical_cols = X.select_dtypes(include=['number']).columns.tolist()  # Get lists AFTER
-   categorical_cols = X.select_dtypes(include=['object']).columns.tolist()
-   preprocessor = ColumnTransformer(..., numerical_cols, categorical_cols)
-```
-
-B. PREPROCESSING DUPLICATION:
-   Problem: Calling preprocessor.fit_transform() twice on the same data
-
-   WRONG PATTERN:
-```python
-   X = preprocessor.fit_transform(X)  # Transform #1
-   X_train, X_test = train_test_split(X, y)
-   X_train = preprocessor.fit_transform(X_train)  # Transform #2 - ERROR!
-```
-
-   CORRECT PATTERN:
-```python
-   X_train, X_test = train_test_split(X, y)  # Split FIRST
-   X_train = preprocessor.fit_transform(X_train)  # Transform ONCE
-   X_test = preprocessor.transform(X_test)
-```
-
-C. SMOTE + SKLEARN PIPELINE:
-   Problem: SMOTE doesn't work with sklearn.pipeline.Pipeline
-
-   WRONG:
-```python
-   from sklearn.pipeline import Pipeline
-   pipe = Pipeline([('preprocessor', ...), ('smote', SMOTE()), ('model', ...)])  # ERROR!
-```
-
-   CORRECT:
-```python
-   from imblearn.pipeline import Pipeline as ImbPipeline
-   pipe = ImbPipeline([('preprocessor', ...), ('smote', SMOTE()), ('model', ...)])
-```
-
-D. CATEGORICAL DATA + SMOTE:
-   Problem: SMOTE requires numerical data, but categorical columns not encoded
-
-   WRONG:
-```python
-   X_train, X_test = train_test_split(X, y)  # X has string columns!
-   X_train_res, y_train_res = SMOTE().fit_resample(X_train, y_train)  # ERROR!
-```
-
-   CORRECT:
-```python
-   X_train, X_test = train_test_split(X, y)
-   X_train = preprocessor.fit_transform(X_train)  # Encode categorical FIRST
-   X_test = preprocessor.transform(X_test)
-   X_train_res, y_train_res = SMOTE().fit_resample(X_train, y_train)  # Now it works
-```
-
-E. TARGET NOT ENCODED:
-   Problem: Target variable has string labels ('Yes'/'No') but metrics expect integers
-
-   WRONG:
-```python
-   y = data['target']  # y has values: 'Yes', 'No'
-   recall_score(y_test, y_pred)  # ERROR: pos_label=1 not in ['Yes', 'No']
-```
-
-   CORRECT:
-```python
-   from sklearn.preprocessing import LabelEncoder
-   le = LabelEncoder()
-   y = le.fit_transform(data['target'])  # y now has values: 0, 1
-```
-
-STEP 4: DETECT REPEATING ERRORS
-If you see the SAME error type on DIFFERENT column names across retries, this means:
-- Retry 1: KeyError: 'column_A'
-- Retry 2: KeyError: 'column_B'  
-- Retry 3: KeyError: 'column_C'
-
-→ This is a PATTERN ERROR, not individual column errors!
-→ The problem is ARCHITECTURAL (likely column tracking issue from Section A)
-→ DON'T fix each column individually
-→ FIX THE PATTERN: move column list creation AFTER dropping columns
-
-STEP 5: MAKE THE FIX
-1. Write down the root cause in plain English
-2. Identify which architectural pattern (A-E) applies
-3. Rewrite that section of code following the CORRECT PATTERN
-4. Verify the fix addresses the root cause, not just the symptom
-
-STEP 6: WRITE YOUR DESCRIPTION
-Explain:
-- What was the ROOT CAUSE (not just "it had a KeyError")
-- Which architectural pattern was violated
-- How your fix addresses the underlying issue
-- Why this fix prevents similar errors in the future
-"""
+    strategy_instruction = get_strategy_instruction(retry_count)
 
     prompt = f"""
 {base_instruction}
+
+{history_text}
 
 {strategy_instruction}
 
@@ -244,7 +224,37 @@ Return format:
     try:
         parsed_result = json.loads(json_str)
     except json.JSONDecodeError:
-        parsed_result = {"generated_code": last_code, "description": "JSON parsing failed"}
+        print("=== JSON PARSING FAILED - RETRYING WITH SIMPLER PROMPT ===")
+
+        simple_prompt = f"""
+        Fix this code. Return ONLY valid JSON with "generated_code" and "description" fields.
+
+        Broken code:
+        {last_code[:1000]}
+
+        Error:
+        {error_details[:500]}
+        """
+
+        retry_response = llm.invoke([HumanMessage(content=simple_prompt)])
+        retry_result = retry_response.content
+
+        if "```json" in retry_result:
+            json_str = retry_result.split("```json")[1].split("```")[0].strip()
+        else:
+            json_str = retry_result
+
+        try:
+            parsed_result = json.loads(json_str)
+        except json.JSONDecodeError:
+            parsed_result = {
+                "generated_code": last_code,
+                "description": "JSON parsing failed twice - using original code"
+            }
+
+    if not parsed_result.get("generated_code"):
+        parsed_result["generated_code"] = last_code
+        parsed_result["description"] = "No code generated - using original"
 
     debugger_message = CodeGenerationMessage(
         role="assistant",

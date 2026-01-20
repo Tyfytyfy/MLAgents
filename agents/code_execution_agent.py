@@ -360,8 +360,6 @@ def extract_metrics_from_output(output: str) -> dict:
     metrics = {}
     lines = output.split('\n')
 
-    target_metrics = ['accuracy', 'recall', 'precision', 'f1', 'auc', 'roc', 'score', 'mse', 'mae']
-
     for line in lines:
         line = line.strip()
 
@@ -370,11 +368,30 @@ def extract_metrics_from_output(output: str) -> dict:
             key = parts[0].strip().lower()
             value_str = parts[1].strip()
 
-            if any(m in key for m in target_metrics):
+            normalized_key = None
+
+            if 'accuracy' in key:
+                normalized_key = 'accuracy'
+            elif 'roc' in key or 'auc' in key:
+                normalized_key = 'roc_auc'
+            elif 'f1' in key:
+                normalized_key = 'f1_score'
+            elif 'precision' in key:
+                normalized_key = 'precision'
+            elif 'recall' in key:
+                normalized_key = 'recall'
+            elif 'mse' in key:
+                normalized_key = 'mse'
+            elif 'mae' in key:
+                normalized_key = 'mae'
+            elif 'r2' in key or 'r-squared' in key:
+                normalized_key = 'r2_score'
+
+            if normalized_key:
                 try:
                     clean_value = ''.join(c for c in value_str if c.isdigit() or c == '.')
                     if clean_value:
-                        metrics[key] = float(clean_value)
+                        metrics[normalized_key] = float(clean_value)
                 except:
                     pass
 

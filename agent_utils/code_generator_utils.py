@@ -58,7 +58,7 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
          4. Identify columns FROM THE REDUCED X:
             `numerical_cols = X.select_dtypes(include=['number']).columns.tolist()`
             `categorical_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()`
-         
+
      6. CRITICAL PIPELINE RULE:
          - DO NOT call `fit_transform` on X before `train_test_split`.
          - DO NOT create `X_transformed_df`.
@@ -148,82 +148,81 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    """
 
 
-def create_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
-                                         feature_engineering: dict,
-                                         change_focus: str, previous_approach, hyperparams: dict = None):
-    if change_focus == "hyperparameter_tuning":
-        if hyperparams is None:
-            hyperparams = extract_hyperparameters_from_code(previous_approach)
-        param_options = get_parameter_options(data_analysis)
-        return f"""
-        User objective: {user_objective}
-        Target Variable: {target_analysis.get('target_variable', '')}
-        Data profile: {data_analysis.get('profile', '')}
-        Available columns: {data_analysis.get('columns', [])}
-        FEATURE ENGINEERING REQUIREMENTS:
-        - Feature Plan: {feature_engineering.get('plan', '')}
-        - Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
-        - Scaling Method: {feature_engineering.get('scaling_method', 'StandardScaler')}
-        - Encoding Method: {feature_engineering.get('encoding_method', '')}
-        - Features to Drop: {feature_engineering.get('features_to_drop', [])}
+def create_algorithm_selection_prompt(current_code: str, performance_history: list, data_characteristics: dict,
+                                      target_analysis: dict):
+    current_algorithm = extract_algorithm_from_code(current_code)
 
-        Current hyperparameters: {hyperparams}
+    history_summary = []
+    for entry in performance_history[-5:]:
+        algo = entry.get("algorithm", "unknown")
+        metrics = entry.get("metrics", {})
+        history_summary.append(f"- {algo}: {metrics}")
 
-        AVAILABLE PARAMETER OPTIONS (choose from these only):
-        - n_estimators: {param_options['n_estimators']} (current: {hyperparams.get('n_estimators', 100)})
-        - max_depth: {param_options['max_depth']} (current: {hyperparams.get('max_depth', 'None')})
+    history_text = "\n".join(history_summary) if history_summary else "No previous attempts"
 
-        CHANGE SPECIFIC PARAMETERS:
-        - Choose n_estimators from available options that's different from current
-        - Choose max_depth from available options that's different from current
+    return f"""
+    You are an ML algorithm selection expert. Choose the BEST next algorithm to try.
 
-        Generate COMPLETE WORKING code that:
-        1. Loads 'data.csv' using pd.read_csv  
-        2. Implements the EXACT preprocessing from previous solution
-        3. Only changes hyperparameters: n_estimators=200, max_depth=10
-        4. MUST include FEATURE_IMPORTANCE section to save feature importance to JSON
-        5. Must be runnable without modifications
+    CURRENT ALGORITHM: {current_algorithm}
 
-        Return ONLY valid JSON:
-       {{
-            "generated_code": "Complete script with same preprocessing, DIFFERENT hyperparameters, and FEATURE_IMPORTANCE section",
-           "pipeline_code": "Identical preprocessing pipeline from previous solution", 
-           "model_code": "Model with NEW hyperparameters",
-       }}
-        """
-    elif change_focus == "model_algorithm":
-        return f"""
-            User objective: {user_objective}
-            Target Variable: {target_analysis.get('target_variable', '')}
-            Data profile: {data_analysis.get('profile', '')}
-            Available columns: {data_analysis.get('columns', [])}
-            FEATURE ENGINEERING REQUIREMENTS:
-            - Feature Plan: {feature_engineering.get('plan', '')}
-            - Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
-            - Scaling Method: {feature_engineering.get('scaling_method', 'StandardScaler')}
-            - Encoding Method: {feature_engineering.get('encoding_method', '')}
-            - Features to Drop: {feature_engineering.get('features_to_drop', [])}
+    PERFORMANCE HISTORY (last 5 attempts):
+    {history_text}
 
-               Current algorithm: {previous_approach}
+    DATA CHARACTERISTICS:
+    - Problem type: {data_characteristics.get('problem_type', 'classification')}
+    - Number of samples: {data_characteristics.get('n_samples', 'unknown')}
+    - Number of features: {data_characteristics.get('n_features', 'unknown')}
+    - Class balance: {data_characteristics.get('class_balance', 'unknown')}
+    - Target variable: {target_analysis.get('target_variable', 'unknown')}
 
-               CHANGE ONLY: Machine learning algorithm
-               - From current: {previous_approach}
-               - To different algorithm: RandomForest -> XGBoost, LogisticRegression -> SVM, etc.
-               - Use default hyperparameters for new algorithm
-               - MUST include FEATURE_IMPORTANCE section to save feature importance to JSON
+    AVAILABLE ALGORITHMS FOR {data_characteristics.get('problem_type', 'classification').upper()}:
 
-               Generate code with IDENTICAL preprocessing but DIFFERENT algorithm.
+    Classification:
+    - RandomForestClassifier: Good for non-linear relationships, feature importance, robust to outliers
+    - GradientBoostingClassifier: Good for structured data, high accuracy, handles complex patterns
+    - XGBClassifier: Faster than GradientBoosting, handles missing values, regularization built-in
+    - LightGBMClassifier: Very fast, efficient for large datasets, good with categorical features
+    - CatBoostClassifier: Excellent with categorical features, less tuning needed, robust
+    - LogisticRegression: Good for linear problems, fast, interpretable, works well with regularization
+    - SVC: Good for small to medium datasets, non-linear boundaries with RBF kernel
+    - KNeighborsClassifier: Simple, no training phase, good for small datasets with clear clusters
 
-               Return ONLY valid JSON:
-               {{
-                    "generated_code": "Complete script with same preprocessing, DIFFERENT algorithm, and FEATURE_IMPORTANCE section",
-                   "pipeline_code": "Identical preprocessing pipeline from previous solution", 
-                   "model_code": "NEW algorithm with default parameters",
-               }}
-               """
-    else:
-        return create_no_change_focus_generator_prompt(user_objective, data_analysis, target_analysis,
-                                                       feature_engineering)
+    Regression:
+    - RandomForestRegressor: Non-linear, robust to outliers, provides feature importance
+    - GradientBoostingRegressor: High accuracy, handles complex patterns
+    - XGBRegressor: Fast, regularization, handles missing values
+    - LightGBMRegressor: Very fast, efficient memory usage
+    - LinearRegression: Fast, interpretable, good baseline
+    - Ridge: Linear with L2 regularization, prevents overfitting
+    - Lasso: Linear with L1 regularization, feature selection
+    - SVR: Non-linear regression with kernel trick
+
+    INSTRUCTIONS:
+    1. Analyze which algorithms were already tried and their performance
+    2. Consider data characteristics (size, balance, features)
+    3. Choose the MOST PROMISING algorithm that:
+       - We haven't tried yet OR
+       - Performed poorly before but with different hyperparameters could work OR
+       - Is fundamentally different from what we've tried
+    4. Provide clear reasoning for your choice
+    5. Suggest good default hyperparameters appropriate for this dataset size and characteristics
+
+    IMPORTANT RULES:
+    - Do NOT repeat the current algorithm unless all others have been tried
+    - Consider computational constraints (large datasets need fast algorithms)
+    - Balance exploration (trying new algorithms) vs exploitation (refining good ones)
+    - For imbalanced data, prefer algorithms that handle class weights well
+
+    Return ONLY valid JSON:
+    {{
+        "algorithm": "XGBClassifier",
+        "reasoning": "Detailed explanation of why this algorithm is best suited for this specific dataset and problem, considering the performance history",
+        "import_statement": "from xgboost import XGBClassifier",
+        "model_code": "model = XGBClassifier(n_estimators=200, learning_rate=0.1, max_depth=6, random_state=42)"
+    }}
+    """
+
+
 def create_code_generation_message(config: dict, context_text: str) -> CodeGenerationMessage:
     return CodeGenerationMessage(
         role="assistant",
@@ -235,7 +234,9 @@ def create_code_generation_message(config: dict, context_text: str) -> CodeGener
         hyperparameters=extract_hyperparameters_from_code(config['generated_code']),
     )
 
-def create_code_generation_return_state(state: MLState, code_message: CodeGenerationMessage, response, duration) -> MLState:
+
+def create_code_generation_return_state(state: MLState, code_message: CodeGenerationMessage, response,
+                                        duration) -> MLState:
     total_tokens = 0
     if response is not None:
         total_tokens = response.usage_metadata.get('total_tokens', 0)
@@ -264,36 +265,11 @@ def create_code_generation_return_state(state: MLState, code_message: CodeGenera
     }
 
 
-def get_parameter_options(data_analysis: dict):
-    data_len = data_analysis["data_length"]
-
-    if data_len <= 500:
-        size = 'small'
-    elif data_len <= 10000:
-        size = 'large'
-    else:
-        size = 'medium'
-
-    options = {
-        'small': {
-            'n_estimators': [50, 100, 150],
-            'max_depth': [5, 10, None]
-        },
-        'medium': {
-            'n_estimators': [100, 200, 300],
-            'max_depth': [10, 15, None]
-        },
-        'large': {
-            'n_estimators': [200, 300, 500],
-            'max_depth': [15, 20, None]
-        }
-    }
-    return options[size]
-
 def extract_section(code, section_name):
     pattern = rf'# === {section_name}_START ===\n(.*?)\n# === {section_name}_END ==='
     match = re.search(pattern, code, re.DOTALL)
     return match.group(1).strip() if match else None
+
 
 def replace_section(code, section_name, new_content):
     pattern = rf'# === {section_name}_START ===\n(.*?)\n# === {section_name}_END ==='
@@ -301,154 +277,15 @@ def replace_section(code, section_name, new_content):
     return re.sub(pattern, replacement, code, flags=re.DOTALL)
 
 
-# def change_hyperparameter_tuning(code):
-#     model_name = extract_algorithm_from_code(code)
-#     current_hyperparameters = extract_hyperparameters_from_code(code)
-#
-#     param_spaces = {
-#         'RandomForestClassifier': {
-#             'n_estimators': [50, 100, 200, 300],
-#             'max_depth': [None, 10, 20, 30],
-#             'min_samples_split': [2, 5, 10]
-#         },
-#         'GradientBoostingClassifier': {
-#             'n_estimators': [50, 100, 200],
-#             'learning_rate': [0.01, 0.1, 0.2],
-#             'max_depth': [3, 5, 7]
-#         },
-#         'XGBClassifier': {
-#             'n_estimators': [100, 200, 300],
-#             'learning_rate': [0.01, 0.1, 0.2],
-#             'max_depth': [3, 6, 9]
-#         },
-#         'LogisticRegression': {
-#             'C': [0.1, 1, 10, 100],
-#             'solver': ['liblinear', 'lbfgs'],
-#         },
-#         'SVC': {
-#             'C': [0.1, 1, 10, 100],
-#             'kernel': ['rbf', 'linear', 'poly'],
-#             'gamma': ['scale', 'auto']
-#         },
-#         'DecisionTreeClassifier': {
-#             'max_depth': [None, 10, 20, 30],
-#             'min_samples_split': [2, 5, 10],
-#             'criterion': ['gini', 'entropy']
-#         },
-#         'KNeighborsClassifier': {
-#             'n_neighbors': [3, 5, 7, 9, 11],
-#             'weights': ['uniform', 'distance'],
-#             'metric': ['euclidean', 'manhattan']
-#         },
-#         'AdaBoostClassifier': {
-#             'n_estimators': [50, 100, 200],
-#             'learning_rate': [0.01, 0.1, 1.0]
-#         }
-#     }
-#
-#     if model_name not in param_spaces:
-#         return code
-#
-#     model_params = param_spaces[model_name]
-#     new_params = {}
-#
-#     for param, options in model_params.items():
-#         current_val = current_hyperparameters.get(param, options[0])
-#
-#         try:
-#             current_idx = -1
-#             for i, opt in enumerate(options):
-#                 if str(opt) == str(current_val):
-#                     current_idx = i
-#                     break
-#
-#             if current_idx != -1:
-#                 next_idx = (current_idx + 1) % len(options)
-#                 new_params[param] = options[next_idx]
-#             else:
-#                 new_params[param] = options[0]
-#         except ValueError:
-#             new_params[param] = options[0]
-#
-#     param_strings = [f'{k}={repr(v)}' for k, v in new_params.items()]
-#
-#     if model_name == 'LogisticRegression':
-#         param_strings.append('max_iter=1000')
-#     if model_name == 'SVC':
-#         param_strings.append('probability=True')
-#     if model_name == 'XGBClassifier':
-#         param_strings.append('use_label_encoder=False')
-#         param_strings.append('eval_metric="logloss"')
-#
-#     if model_name != 'KNeighborsClassifier' and 'random_state' not in new_params:
-#         param_strings.append('random_state=42')
-#
-#     new_model_code = f"model = {model_name}({', '.join(param_strings)})"
-#     return new_model_code
-
-
-def change_algorithm(code):
-    model_name = extract_algorithm_from_code(code)
-
-    model_names = [
-        'RandomForestClassifier',
-        'GradientBoostingClassifier',
-        'XGBClassifier',
-        'LogisticRegression',
-        'SVC',
-        'DecisionTreeClassifier',
-        'KNeighborsClassifier',
-        'AdaBoostClassifier'
-    ]
-
-    if model_name in model_names:
-        current_idx = model_names.index(model_name)
-        next_idx = (current_idx + 1) % len(model_names)
-    else:
-        next_idx = 0
-
-    next_model = model_names[next_idx]
-    print(f'Current model: {model_name}, next model: {next_model}')
-
-    default_params = {
-        'RandomForestClassifier': 'n_estimators=100, random_state=42',
-        'GradientBoostingClassifier': 'n_estimators=100, learning_rate=0.1, random_state=42',
-        'XGBClassifier': 'n_estimators=100, learning_rate=0.1, use_label_encoder=False, eval_metric="logloss", random_state=42',
-        'LogisticRegression': 'max_iter=1000, random_state=42',
-        'SVC': 'kernel="rbf", probability=True, random_state=42',
-        'DecisionTreeClassifier': 'criterion="gini", random_state=42',
-        'KNeighborsClassifier': 'n_neighbors=5',
-        'AdaBoostClassifier': 'n_estimators=50, random_state=42'
-    }
-
-    params = default_params.get(next_model, 'random_state=42')
-    new_model_line = f"model = {next_model}({params})"
-    return new_model_line
-
-
-def change_imports(new_model_name):
-    import_mapping = {
-        'RandomForestClassifier': 'from sklearn.ensemble import RandomForestClassifier',
-        'GradientBoostingClassifier': 'from sklearn.ensemble import GradientBoostingClassifier',
-        'LogisticRegression': 'from sklearn.linear_model import LogisticRegression',
-        'SVC': 'from sklearn.svm import SVC',
-        'XGBClassifier': 'from xgboost import XGBClassifier',
-        'DecisionTreeClassifier': 'from sklearn.tree import DecisionTreeClassifier',
-        'KNeighborsClassifier': 'from sklearn.neighbors import KNeighborsClassifier',
-        'AdaBoostClassifier': 'from sklearn.ensemble import AdaBoostClassifier'
-    }
-
-    return import_mapping.get(new_model_name, 'from sklearn.ensemble import RandomForestClassifier')
-
 def create_feature_engineering_update_prompt(current_code: str, change_focus: str, feature_engineering: dict):
     return f"""
     You are an expert Python ML Engineer. We have an existing, working Python script. 
     Your task is to MODIFY ONLY the Data Preprocessing/Feature Engineering part to implement: {change_focus}.
 
     CURRENT WORKING CODE:
-    ```python
+```python
     {current_code}
-    ```
+```
 
     NEW REQUIREMENTS FOR FEATURE ENGINEERING:
     - Focus: {change_focus}
@@ -472,14 +309,15 @@ def create_feature_engineering_update_prompt(current_code: str, change_focus: st
     }}
     """
 
+
 def create_optuna_optimization_prompt(current_code: str, model_type: str):
     return f"""
     You are an ML Expert. Convert the current static model definition into an Optuna Hyperparameter Optimization script.
 
     CURRENT CODE CONTEXT:
-    ```python
+```python
     {current_code}
-    ```
+```
 
     CURRENT MODEL: {model_type}
 

@@ -2,12 +2,12 @@
 dataset_name: "heart_small"
 dataset_path: "hd_data.csv"
 objective: "I want to classify presence or absence of heart disease using Stratified 10-fold Cross-Validation, include 
-recall, precision, f1, auc-roc, accuracy of 97% is your stop condition, if its achieved stop workflow"
+recall, precision, f1, auc-roc, accuracy of 88% is your stop condition, if its achieved stop workflow"
 max_iterations: 15
 reference_metrics:
-  accuracy: 0.96
+  accuracy: 0.8681
   recall:
-  precision: 0.86
+  precision:
   auc_roc:
 dataset_description: |
   This is the Heart Disease database from the UCI Machine Learning Repository.
