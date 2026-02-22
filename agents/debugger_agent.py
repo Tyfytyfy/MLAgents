@@ -130,8 +130,9 @@ def debugger_agent_node(state: MLState) -> MLState:
 
     messages = state.get("messages", [])
     retry_count = count_debug_retries(state)
+    current_debug_count = state.get("debug_count", 0) + 1
 
-    print(f"=== DEBUGGER INTELLIGENCE: Retry #{retry_count} ===")
+    print(f"=== DEBUGGER INTELLIGENCE: Retry #{retry_count} | Total debug attempts this iteration: {current_debug_count} ===")
 
     last_code = ""
     error_details = ""
@@ -275,6 +276,8 @@ Return format:
         "user_objective": state["user_objective"],
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
+        "max_debug_attempts": state.get("max_debug_attempts", 3),
+        "debug_count": current_debug_count,
         "improvement_history": state.get("improvement_history", []),
         "messages": existing_messages + [debugger_message],
         "data_analysis": state.get("data_analysis", {}),

@@ -18,30 +18,96 @@ from agents.feature_agent import feature_agent_node
 from agents.code_generator_agent import code_generator_agent_node
 
 
+def _get_msg_data(message) -> dict | None:
+    if hasattr(message, 'additional_kwargs'):
+        return message.additional_kwargs
+    if isinstance(message, dict):
+        return message
+    return None
+
+
 def route_after_execution(state: MLState) -> str:
     messages = state.get("messages", [])
 
     print("=== DEBUG: EXECUTION ROUTING ===")
 
     for message in reversed(messages):
-        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
-            status = message.additional_kwargs.get("execution_status", "")
-            if status == "error":
-                print("-> Execution FAILED. Routing to debugger_agent")
-                return "debugger_agent"
+        data = _get_msg_data(message)
+        if not data or data.get("type") != "code_execution":
+            continue
+
+        status = data.get("execution_status", "")
+
+        if status != "error":
             print("-> Execution PASSED. Routing to validation_agent")
             return "validation_agent"
 
-        elif isinstance(message, dict) and message.get("type") == "code_execution":
-            status = message.get("execution_status", "")
-            if status == "error":
-                print("-> Execution FAILED. Routing to debugger_agent")
-                return "debugger_agent"
-            print("-> Execution PASSED. Routing to validation_agent")
-            return "validation_agent"
+        debug_count = state.get("debug_count", 0)
+        max_debug = state.get("max_debug_attempts", 3)
+
+        print(f"-> Execution FAILED. debug_count={debug_count}/{max_debug}")
+
+        if debug_count >= max_debug:
+            print(f"-> Debug cap reached. Routing to improvement_agent")
+            return "improvement_agent"
+
+        print("-> Routing to debugger_agent")
+        return "debugger_agent"
 
     print("-> No execution status found. Defaulting to validation_agent")
     return "validation_agent"
+
+
+def route_after_validation(state: MLState) -> str:
+    messages = state.get("messages", [])
+
+    print("=== DEBUG: VALIDATION ROUTING ===")
+    print(f"Total messages: {len(messages)}")
+
+    for message in reversed(messages):
+        data = _get_msg_data(message)
+        if not data or data.get("type") != "validation":
+            continue
+
+        status = data.get("validation_status", "")
+        print(f"Found validation status: {status}")
+
+        if status == "passed":
+            print("-> Routing to question_generator_agent")
+            return "question_generator_agent"
+        elif status in ["failed", "needs_improvement"]:
+            print("-> Routing to improvement_agent")
+            return "improvement_agent"
+        else:
+            print(f"-> Unknown status '{status}', ending")
+            return END
+
+    print("-> No validation message found, ending")
+    return END
+
+
+def route_after_improvement(state: MLState) -> str:
+    messages = state.get("messages", [])
+    current_iteration = state.get("iteration_count", 0)
+
+    print("=== DEBUG: IMPROVEMENT ROUTING ===")
+    print(f"Current iteration: {current_iteration}")
+
+    if current_iteration >= state.get("max_iterations", 3):
+        print("Maximum iterations reached, ending")
+        return END
+
+    for message in reversed(messages):
+        data = _get_msg_data(message)
+        if not data or data.get("type") != "improvement":
+            continue
+
+        restart_point = data.get("restart_point", "END")
+        print(f"Found restart point: {restart_point}")
+        return restart_point
+
+    print("No improvement message found, ending")
+    return END
 
 
 def create_ml_workflow(with_explanation: bool = False):
@@ -67,7 +133,8 @@ def create_ml_workflow(with_explanation: bool = False):
         route_after_execution,
         {
             'debugger_agent': 'debugger_agent',
-            'validation_agent': 'validation_agent'
+            'validation_agent': 'validation_agent',
+            'improvement_agent': 'improvement_agent',
         }
     )
 
@@ -112,70 +179,6 @@ def create_ml_workflow(with_explanation: bool = False):
     return workflow.compile()
 
 
-def route_after_validation(state: MLState) -> str:
-    messages = state.get("messages", [])
-
-    print("=== DEBUG: VALIDATION ROUTING ===")
-    print(f"Total messages: {len(messages)}")
-
-    for message in reversed(messages):
-        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
-            status = message.additional_kwargs.get("validation_status", "")
-            print(f"Found validation status (additional_kwargs): {status}")
-            if status == "passed":
-                print("→ Routing to question_generator_agent")
-                return "question_generator_agent"
-            elif status in ["failed", "needs_improvement"]:
-                print("→ Routing to improvement_agent")
-                return "improvement_agent"
-            else:
-                print(f"→ Unknown status '{status}', ending")
-                return END
-
-        elif isinstance(message, dict) and message.get("type") == "validation":
-            status = message.get("validation_status", "")
-            print(f"Found validation status (dict): {status}")
-            if status == "passed":
-                print("→ Routing to question_generator_agent")
-                return "question_generator_agent"
-            elif status in ["failed", "needs_improvement"]:
-                print("→ Routing to improvement_agent")
-                return "improvement_agent"
-            else:
-                print(f"→ Unknown status '{status}', ending")
-                return END
-
-    print("→ No validation message found, ending")
-    print("=== END DEBUG ===")
-    return END
-
-
-def route_after_improvement(state: MLState) -> str:
-    messages = state.get("messages", [])
-    current_iteration = state.get("iteration_count", 0)
-
-    print("=== DEBUG: IMPROVEMENT ROUTING ===")
-    print(f"Current iteration: {current_iteration}")
-
-    if current_iteration >= state.get("max_iterations", 3):
-        print("Maximum iterations reached, ending")
-        return END
-
-    for message in reversed(messages):
-        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "improvement":
-            restart_point = message.additional_kwargs.get("restart_point", "END")
-            print(f"Found restart point (additional_kwargs): {restart_point}")
-            return restart_point
-        elif isinstance(message, dict) and message.get("type") == "improvement":
-            restart_point = message.get("restart_point", "END")
-            print(f"Found restart point (dict): {restart_point}")
-            return restart_point
-
-    print("No improvement message found, ending")
-    print("=== END DEBUG ===")
-    return END
-
-
 def get_analysis_results(final_state: MLState) -> dict:
     return {
         "data_analysis": final_state.get("data_analysis", {}),
@@ -193,46 +196,29 @@ def get_generated_code(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
     for message in reversed(messages):
-        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_generation":
+        data = _get_msg_data(message)
+        if data and data.get("type") == "code_generation":
             return {
-                "generated_code": message.additional_kwargs.get("generated_code", ""),
-                "pipeline_code": message.additional_kwargs.get("pipeline_code", ""),
-                "model_code": message.additional_kwargs.get("model_code", "")
-            }
-        elif isinstance(message, dict) and message.get("type") == "code_generation":
-            return {
-                "generated_code": message.get("generated_code", ""),
-                "pipeline_code": message.get("pipeline_code", ""),
-                "model_code": message.get("model_code", "")
+                "generated_code": data.get("generated_code", ""),
+                "pipeline_code": data.get("pipeline_code", ""),
+                "model_code": data.get("model_code", "")
             }
 
-    return {
-        "generated_code": "",
-        "pipeline_code": "",
-        "model_code": ""
-    }
+    return {"generated_code": "", "pipeline_code": "", "model_code": ""}
 
 
 def get_execution_results(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "code_execution":
-                return {
-                    "execution_status": message.additional_kwargs.get("execution_status", ""),
-                    "model_metrics": message.additional_kwargs.get("model_metrics", {}),
-                    "execution_logs": message.additional_kwargs.get("execution_logs", ""),
-                    "error_details": message.additional_kwargs.get("error_details", ""),
-                    "saved_model_path": message.additional_kwargs.get("saved_model_path", "")
-                }
-        elif isinstance(message, dict) and message.get("type") == "code_execution":
+        data = _get_msg_data(message)
+        if data and data.get("type") == "code_execution":
             return {
-                "execution_status": message.get("execution_status", ""),
-                "model_metrics": message.get("model_metrics", {}),
-                "execution_logs": message.get("execution_logs", ""),
-                "error_details": message.get("error_details", ""),
-                "saved_model_path": message.get("saved_model_path", "")
+                "execution_status": data.get("execution_status", ""),
+                "model_metrics": data.get("model_metrics", {}),
+                "execution_logs": data.get("execution_logs", ""),
+                "error_details": data.get("error_details", ""),
+                "saved_model_path": data.get("saved_model_path", "")
             }
 
     return {
@@ -248,22 +234,14 @@ def get_validation_results(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
-                return {
-                    "validation_status": message.additional_kwargs.get("validation_status", ""),
-                    "model_assessment": message.additional_kwargs.get("model_assessment", ""),
-                    "improvement_suggestions": message.additional_kwargs.get("improvement_suggestions", []),
-                    "performance_analysis": message.additional_kwargs.get("performance_analysis", {}),
-                    "requirements_met": message.additional_kwargs.get("requirements_met", {})
-                }
-        elif isinstance(message, dict) and message.get("type") == "validation":
+        data = _get_msg_data(message)
+        if data and data.get("type") == "validation":
             return {
-                "validation_status": message.get("validation_status", ""),
-                "model_assessment": message.get("model_assessment", ""),
-                "improvement_suggestions": message.get("improvement_suggestions", []),
-                "performance_analysis": message.get("performance_analysis", {}),
-                "requirements_met": message.get("requirements_met", {})
+                "validation_status": data.get("validation_status", ""),
+                "model_assessment": data.get("model_assessment", ""),
+                "improvement_suggestions": data.get("improvement_suggestions", []),
+                "performance_analysis": data.get("performance_analysis", {}),
+                "requirements_met": data.get("requirements_met", {})
             }
 
     return {
@@ -279,25 +257,15 @@ def get_explanation_results(final_state: MLState) -> dict:
     messages = final_state.get("messages", [])
 
     for message in reversed(messages):
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "explanation":
-                return {
-                    "feature_importance": message.additional_kwargs.get("feature_importance", {}),
-                    "model_explanation": message.additional_kwargs.get("model_explanation", ""),
-                    "domain_validation": message.additional_kwargs.get("domain_validation", "")
-                }
-        elif isinstance(message, dict) and message.get("type") == "explanation":
+        data = _get_msg_data(message)
+        if data and data.get("type") == "explanation":
             return {
-                "feature_importance": message.get("feature_importance", {}),
-                "model_explanation": message.get("model_explanation", ""),
-                "domain_validation": message.get("domain_validation", "")
+                "feature_importance": data.get("feature_importance", {}),
+                "model_explanation": data.get("model_explanation", ""),
+                "domain_validation": data.get("domain_validation", "")
             }
 
-    return {
-        "feature_importance": {},
-        "model_explanation": "",
-        "domain_validation": ""
-    }
+    return {"feature_importance": {}, "model_explanation": "", "domain_validation": ""}
 
 
 def get_improvement_results(final_state: MLState) -> dict:
@@ -305,22 +273,14 @@ def get_improvement_results(final_state: MLState) -> dict:
     improvement_attempts = []
 
     for message in messages:
-        if hasattr(message, 'content'):
-            if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "improvement":
-                improvement_attempts.append({
-                    "improvement_plan": message.additional_kwargs.get("improvement_plan", ""),
-                    "root_cause_analysis": message.additional_kwargs.get("root_cause_analysis", ""),
-                    "recommended_actions": message.additional_kwargs.get("recommended_actions", []),
-                    "restart_point": message.additional_kwargs.get("restart_point", ""),
-                    "change_focus": message.additional_kwargs.get("change_focus", "")
-                })
-        elif isinstance(message, dict) and message.get("type") == "improvement":
+        data = _get_msg_data(message)
+        if data and data.get("type") == "improvement":
             improvement_attempts.append({
-                "improvement_plan": message.get("improvement_plan", ""),
-                "root_cause_analysis": message.get("root_cause_analysis", ""),
-                "recommended_actions": message.get("recommended_actions", []),
-                "restart_point": message.get("restart_point", ""),
-                "change_focus": message.get("change_focus", "")
+                "improvement_plan": data.get("improvement_plan", ""),
+                "root_cause_analysis": data.get("root_cause_analysis", ""),
+                "recommended_actions": data.get("recommended_actions", []),
+                "restart_point": data.get("restart_point", ""),
+                "change_focus": data.get("change_focus", "")
             })
 
     return {

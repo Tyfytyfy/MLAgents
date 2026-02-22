@@ -120,6 +120,8 @@ class MLState(TypedDict):
     messages: Annotated[list, add_messages]
     iteration_count: int
     max_iterations: int
+    max_debug_attempts: int
+    debug_count: int
     improvement_history: List[str]
     data_analysis: dict
     target_analysis: dict

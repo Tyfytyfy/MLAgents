@@ -92,6 +92,7 @@ def build_initial_state(cfg: dict) -> dict:
         "validation_questions": {},
         "research_results": [],
         "search_validation_results": {},
+        "max_debug_attempts": cfg.get("max_debug_attempts", 3),
     }
 
 
