@@ -96,6 +96,45 @@ def code_executor_agent_node(state: MLState) -> MLState:
     print("=== CODE DUPLICATE CHECK ===")
     print(f"Current iteration: {current_iteration}, Revision: {revision}")
 
+    import hashlib
+    code_hash = hashlib.md5(generated_code.encode()).hexdigest()
+    seen_hashes = state.get("seen_code_hashes", [])
+
+    max_duplicates = state.get("max_duplicate_attempts", 3)
+    duplicate_count = state.get("duplicate_count", 0)
+
+    if code_hash in seen_hashes:
+        duplicate_count += 1
+        print(f"!!! DUPLICATE CODE DETECTED (hash={code_hash[:8]}, attempt {duplicate_count}/{max_duplicates}) !!!")
+        prev_metrics = {}
+        for msg in reversed(messages):
+            msg_data = extract_message_data(msg)
+            if msg_data and msg_data.get("type") == "code_execution" and msg_data.get("execution_status") == "success":
+                prev_metrics = msg_data.get("model_metrics", {})
+                break
+
+        # If too many duplicates in a row — escalate to improvement_agent to change strategy
+        dup_status = "duplicate_escalate" if duplicate_count >= max_duplicates else "duplicate"
+
+        dup_message = CodeExecutionMessage(
+            role="assistant",
+            content=f"DUPLICATE CODE (attempt {duplicate_count}/{max_duplicates}) — execution skipped",
+            type="code_execution",
+            execution_status=dup_status,
+            model_metrics=prev_metrics,
+            execution_logs=f"DUPLICATE #{duplicate_count}: skipped, code identical to a previous iteration",
+            error_details=f"Duplicate code detected {duplicate_count}x — improvement strategy may be exhausted.",
+            saved_model_path="",
+            feature_importance={}
+        )
+        end_time = time.time()
+        existing_messages = state.get("messages", [])
+        return create_return_state(state, existing_messages + [dup_message],
+                                   response=None, duration=end_time - start,
+                                   seen_code_hashes=seen_hashes,
+                                   duplicate_count=duplicate_count)
+
+    seen_hashes = seen_hashes + [code_hash]
     execution_result = execute_python_code_with_auto_install(generated_code, state["data_file_path"])
 
     if execution_result["status"] == "error":
@@ -296,10 +335,14 @@ data = pd.read_csv('{data_file_python}')
         }
 
 
-def create_return_state(state: MLState, messages: list, response, duration) -> MLState:
+def create_return_state(state: MLState, messages: list, response, duration, seen_code_hashes=None, duplicate_count=None) -> MLState:
     total_tokens = 0
     if response is not None:
         total_tokens = response.usage_metadata.get('total_tokens', 0)
+    if seen_code_hashes is None:
+        seen_code_hashes = state.get("seen_code_hashes", [])
+    if duplicate_count is None:
+        duplicate_count = state.get("duplicate_count", 0)
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
@@ -321,7 +364,13 @@ def create_return_state(state: MLState, messages: list, response, duration) -> M
         "feature_importance": state.get("feature_importance", {}),
         "validation_questions": state.get("validation_questions", {}),
         "research_results": state.get("research_results", []),
-        "search_validation_results": state.get("search_validation_results", {})
+        "search_validation_results": state.get("search_validation_results", {}),
+        "seen_code_hashes": seen_code_hashes,
+        "duplicate_count": duplicate_count,
+        "max_duplicate_attempts": state.get("max_duplicate_attempts", 3),
+        "debug_count": state.get("debug_count", 0),
+        "max_debug_attempts": state.get("max_debug_attempts", 3),
+        "dataset_name": state.get("dataset_name", ""),
     }
 
 
@@ -357,44 +406,59 @@ def extract_feature_importance(temp_dir: str, output: str) -> dict:
 
 
 def extract_metrics_from_output(output: str) -> dict:
+    import re
     metrics = {}
     lines = output.split('\n')
 
     for line in lines:
         line = line.strip()
+        if not line or ':' not in line:
+            continue
 
-        if ':' in line:
-            parts = line.split(':', 1)
-            key = parts[0].strip().lower()
-            value_str = parts[1].strip()
+        parts = line.split(':', 1)
+        key = parts[0].strip().lower()
+        value_str = parts[1].strip()
 
-            normalized_key = None
+        # Skip lines that are clearly not metric outputs
+        # (e.g. sklearn classification report rows like "0  0.94  0.88...")
+        if len(key) > 60:
+            continue
 
-            if 'accuracy' in key:
-                normalized_key = 'accuracy'
-            elif 'roc' in key or 'auc' in key:
-                normalized_key = 'roc_auc'
-            elif 'f1' in key:
-                normalized_key = 'f1_score'
-            elif 'precision' in key:
-                normalized_key = 'precision'
-            elif 'recall' in key:
-                normalized_key = 'recall'
-            elif 'mse' in key:
-                normalized_key = 'mse'
-            elif 'mae' in key:
-                normalized_key = 'mae'
-            elif 'r2' in key or 'r-squared' in key:
-                normalized_key = 'r2_score'
+        normalized_key = None
 
-            if normalized_key:
-                try:
-                    clean_value = ''.join(c for c in value_str if c.isdigit() or c == '.')
-                    if clean_value:
-                        metrics[normalized_key] = float(clean_value)
-                except:
-                    pass
+        if 'accuracy' in key and 'weighted' not in key:
+            normalized_key = 'accuracy'
+        elif 'roc' in key or 'auc' in key:
+            normalized_key = 'roc_auc'
+        elif 'f1' in key:
+            normalized_key = 'f1_score'
+        elif 'precision' in key:
+            normalized_key = 'precision'
+        elif 'recall' in key:
+            normalized_key = 'recall'
+        elif 'mse' in key:
+            normalized_key = 'mse'
+        elif 'mae' in key:
+            normalized_key = 'mae'
+        elif 'r2' in key or 'r-squared' in key:
+            normalized_key = 'r2_score'
 
+        if normalized_key:
+            try:
+                # Extract first float from value_str
+                match = re.search(r'\d+\.\d+|\d+', value_str)
+                if match:
+                    val = float(match.group())
+                    # Normalize percentage values to decimal (e.g. 75.0 -> 0.75)
+                    if val > 1.0:
+                        val = val / 100.0
+                    # Only accept plausible metric values [0, 1]
+                    if 0.0 <= val <= 1.0:
+                        metrics[normalized_key] = val
+            except:
+                pass
+
+    print(f"=== PARSED METRICS: {metrics} ===")
     return metrics
 
 

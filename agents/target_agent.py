@@ -52,6 +52,9 @@ def target_agent_node(state: MLState) -> MLState:
     print(
         f"Secondary: {', '.join(optimization_config['secondary_metrics']) if optimization_config['secondary_metrics'] else 'none'}")
     print(f"Reasoning: {optimization_config['metric_reasoning']}")
+    recommended = parsed_result.get("recommended_algorithms", [])
+    if recommended:
+        print(f"Recommended algorithms: {[a['name'] for a in recommended]}")
 
     target_message = TargetAnalysisMessage(
         role="assistant",
@@ -76,7 +79,8 @@ def target_agent_node(state: MLState) -> MLState:
         "target_analysis": {
             "target_variable": parsed_result["target_variable"],
             "problem_type": parsed_result["problem_type"],
-            "analysis": parsed_result["target_analysis"]
+            "analysis": parsed_result["target_analysis"],
+            "recommended_algorithms": parsed_result.get("recommended_algorithms", [])
         },
         "optimization_config": optimization_config,
         "feature_engineering": state.get("feature_engineering", {}),

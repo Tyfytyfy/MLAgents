@@ -1,4 +1,3 @@
-import argparse
 import os
 import sys
 import json
@@ -21,8 +20,8 @@ from workflow import create_ml_workflow
 
 load_dotenv()
 
-EXAMPLES_DIR = Path("benchmark_examples")
-RESULTS_DIR = Path("benchmark/results")
+EXAMPLES_DIR = Path("benchmark_examples_2")
+RESULTS_DIR = Path("benchmark/results_2")
 SOLUTIONS_DIR = Path("benchmark_solutions")
 
 
@@ -70,6 +69,7 @@ def build_initial_state(cfg: dict) -> dict:
     data_summary = create_data_summary_from_string(df.to_csv(index=False))
 
     return {
+        "dataset_name": cfg["dataset_name"],
         "data_file_path": str(dataset_path),
         "data_summary": data_summary,
         "user_objective": cfg["objective"],
@@ -117,7 +117,7 @@ def run_single(cfg: dict, resume: bool = False) -> dict:
                 "config": _strip_meta(cfg),
                 "final_state": final_state,
                 "dataset_name": cfg["dataset_name"],
-                "reference_metrics": cfg.get("reference_metrics", {}),
+                "reference_metrics": cfg.get("reference_metrics") or {},
             }
         }
 
@@ -151,7 +151,7 @@ def extract_metrics(run_result: dict) -> dict | None:
 
     final_state = run_result["result"]["final_state"]
     config = run_result["result"]["config"]
-    reference_metrics = run_result["result"].get("reference_metrics", {})
+    reference_metrics = run_result["result"].get("reference_metrics") or {}
     messages = final_state.get("messages", [])
 
     model_metrics = {}
@@ -178,14 +178,24 @@ def extract_metrics(run_result: dict) -> dict | None:
     metric_direction = opt_config.get("metric_direction", "maximize")
 
     data_file_path = final_state.get("data_file_path", "")
-    dataset_folder_name = os.path.basename(data_file_path).replace(".csv", "")
+    _basename = os.path.basename(data_file_path).replace(".csv", "")
+    # data_file_path may point to a temp 'data.csv' — fall back to config dataset_name
+    dataset_folder_name = _basename if _basename != "data" else config.get("dataset_name", _basename)
 
-    final_status = execution_status
+    if execution_status == "unknown":
+        final_status = "failed"
+    else:
+        final_status = execution_status
 
     if execution_status == "success" and primary_metric and target_value is not None:
         try:
             achieved = float(model_metrics.get(primary_metric, 0))
             target = float(target_value)
+            # Normalize to [0,1] — metrics may come as percentages (e.g. 85 instead of 0.85)
+            if achieved > 1.0:
+                achieved = achieved / 100.0
+            if target > 1.0:
+                target = target / 100.0
             if metric_direction == "maximize" and achieved < target:
                 final_status = "target_not_met"
             elif metric_direction == "minimize" and achieved > target:
@@ -200,7 +210,7 @@ def extract_metrics(run_result: dict) -> dict | None:
         "dataset": config["dataset_name"],
         "objective": config["objective"],
         "successful_executions": successful_iterations,
-        "total_iterations": final_state.get("iteration_count", 0),
+        "iterations": final_state.get("iteration_count", 0),
         "execution_time": str(final_state.get("execution_time", "N/A")),
         "total_tokens": final_state.get("total_tokens", 0),
         "status": final_status,
@@ -237,20 +247,14 @@ def load_iteration_metrics(dataset_folder_name: str) -> list:
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--only", nargs="+", default=None)
-    parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--examples-dir", default="benchmark_examples")
-    args = parser.parse_args()
-
-    global EXAMPLES_DIR
-    EXAMPLES_DIR = Path(args.examples_dir)
+    only = None       # e.g. ["circles_100", "breast_cancer"]
+    resume = False
 
     print("=" * 60)
     print("ML WORKFLOW BENCHMARK RUNNER")
     print("=" * 60)
 
-    configs = find_configs(EXAMPLES_DIR, only=args.only)
+    configs = find_configs(EXAMPLES_DIR, only=only)
 
     if not configs:
         print(f"\nNo configs found in {EXAMPLES_DIR}/")
@@ -266,15 +270,13 @@ def main():
     run_results = []
 
     for cfg in tqdm(configs, desc="Benchmarking"):
-        run_result = run_single(cfg, resume=args.resume)
+        run_result = run_single(cfg, resume=resume)
         run_results.append(run_result)
 
         metrics = extract_metrics(run_result)
 
         if metrics:
             dataset_folder_name = metrics.pop("_dataset_folder_name")
-            metrics.pop("_reference_metrics", None)
-
             writer.add_result(metrics)
 
             iterations = load_iteration_metrics(dataset_folder_name)
@@ -282,6 +284,7 @@ def main():
                 writer.add_iteration_data(metrics["dataset"], iterations)
 
             dataset_dir = SOLUTIONS_DIR / dataset_folder_name
+            dataset_dir.mkdir(parents=True, exist_ok=True)
             GitTracker.commit_test_run(str(dataset_dir), metrics["dataset"], metrics)
 
         else:

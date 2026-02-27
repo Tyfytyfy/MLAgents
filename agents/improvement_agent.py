@@ -6,7 +6,7 @@ from states.data_state import MLState, ImprovementMessage, SolutionSnapshot
 from utils.extract_text import extract_algorithm_from_code, get_execution_results_from_messages
 from utils.thompson_bandit import ThompsonStrategyBandit
 
-strategy_bandit = ThompsonStrategyBandit()
+# Bandit lives in state — no global singleton
 
 
 def improvement_agent_node(state: MLState) -> MLState:
@@ -32,9 +32,17 @@ def improvement_agent_node(state: MLState) -> MLState:
     primary_metric = opt_config.get("primary_metric", "accuracy")
     metric_direction = opt_config.get("metric_direction", "maximize")
 
-    current_value = execution_results.get("model_metrics", {}).get(primary_metric, 0)
+    model_metrics = execution_results.get("model_metrics", {})
+    primary_metric_normalized = primary_metric.replace(" ", "_")
+    current_value = model_metrics.get(primary_metric, 0) or model_metrics.get(primary_metric_normalized, 0)
 
     print(f"=== IMPROVEMENT: Optimizing {primary_metric} ({metric_direction}) ===")
+
+    # Load or create bandit from state (fresh per dataset)
+    strategy_bandit = ThompsonStrategyBandit()
+    bandit_state = state.get("bandit_state")
+    if bandit_state:
+        strategy_bandit.from_dict(bandit_state)
 
     if current_iteration >= max_iterations:
         improvement_message = ImprovementMessage(
@@ -50,7 +58,7 @@ def improvement_agent_node(state: MLState) -> MLState:
 
         existing_messages = state.get("messages", [])
         end = time.time()
-        return create_return_state(state, existing_messages + [improvement_message], solution_history, current_best, response=None, duration=end-start)
+        return create_return_state(state, existing_messages + [improvement_message], solution_history, current_best, response=None, duration=end-start, bandit=strategy_bandit)
 
     next_strategy = strategy_bandit.select_strategy()
 
@@ -68,17 +76,21 @@ def improvement_agent_node(state: MLState) -> MLState:
 
         #obliczenie delta
 
-        delta_absolute = current_value  - previous_value # zmiana względem ostatniej iteracji
-        delta_vs_best = current_value  - best_value # zmiana względem najlepszego wyniku
+        # Base reward on improvement vs BEST, not vs previous
+        # This prevents false positives when recovering from a bad iteration
+        delta_absolute = current_value - best_value  # zmiana względem najlepszego wyniku
+        delta_vs_best = delta_absolute
+        delta_vs_previous = current_value - previous_value  # tylko do logowania
 
         if metric_direction == "minimize":
             delta_absolute = -delta_absolute
             delta_vs_best = -delta_vs_best
             print(f"  (Minimizing metric - deltas inverted)")
-        if previous_value != 0:
-            relative_change = (delta_absolute / previous_value) * 100 # względa zmiana procetnowa
+        if best_value != 0:
+            relative_change = (delta_absolute / best_value) * 100
         else:
             relative_change = delta_absolute * 100
+        print(f"  Delta vs previous: {delta_vs_previous:.4f}")
 
         k = 0.3  # stromość krzywej, im większa wartość tym wrażliwsza na zmainy
         base_reward = (2 / (1 + math.exp(-k * relative_change))) - 1 # sigmoid
@@ -119,6 +131,7 @@ def improvement_agent_node(state: MLState) -> MLState:
         print(f"  >>> FINAL REWARD: {reward:.3f} <<<")
 
         strategy_bandit.update(executed_strategy, reward)
+        print(f'Updated bandit: {executed_strategy} with reward {reward:.3f}')
         print(f"Updated bandit: {executed_strategy} with reward {reward:.3f}")
         print(f'Alphas: {strategy_bandit.alpha}')
         print(f'Betas: {strategy_bandit.beta}')
@@ -137,7 +150,7 @@ def improvement_agent_node(state: MLState) -> MLState:
     existing_messages = state.get("messages", [])
     end = time.time()
     return create_return_state(state, existing_messages + [improvement_message], solution_history, current_best,
-                               response=None, duration=end-start, change_focus=next_strategy)
+                               response=None, duration=end-start, change_focus=next_strategy, bandit=strategy_bandit)
 
 
 def create_solution_snapshot(state: MLState, iteration: int, accuracy: float,
@@ -211,7 +224,7 @@ def build_solution_history_context(solution_history: list, current_best: Solutio
 
 
 def create_return_state(state: MLState, messages: list, solution_history: list, best_solution: SolutionSnapshot,
-                        response, duration, improvement_history: list = None, change_focus: str = None) -> MLState:
+                        response, duration, improvement_history: list = None, change_focus: str = None, bandit=None) -> MLState:
     if improvement_history is None:
         improvement_history = state.get("improvement_history", [])
 
@@ -244,7 +257,8 @@ def create_return_state(state: MLState, messages: list, solution_history: list, 
         "feature_importance": state.get("feature_importance", {}),
         "validation_questions": state.get("validation_questions", {}),
         "research_results": state.get("research_results", []),
-        "search_validation_results": state.get("search_validation_results", {})
+        "search_validation_results": state.get("search_validation_results", {}),
+        "bandit_state": bandit.to_dict() if bandit else state.get("bandit_state"),
     }
 
 
@@ -308,4 +322,3 @@ def get_best_accuracy_from_history(solution_history):
         if accuracy > best_accuracy:
             best_accuracy = accuracy
     return best_accuracy
-

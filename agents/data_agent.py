@@ -58,6 +58,9 @@ def data_agent_node(state: MLState) -> MLState:
         "user_objective": state["user_objective"],
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
+        "max_debug_attempts": state.get("max_debug_attempts", 3),
+        "debug_count": state.get("debug_count", 0),
+        "dataset_name": state.get("dataset_name", ""),
         "improvement_history": state.get("improvement_history", []),
         "messages": existing_messages + [data_message],
         "data_analysis": {

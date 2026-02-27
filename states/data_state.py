@@ -116,6 +116,7 @@ class ResearchResult(TypedDict):
 
 class MLState(TypedDict):
     data_file_path: str
+    dataset_name: Optional[str]
     data_summary: dict
     messages: Annotated[list, add_messages]
     iteration_count: int

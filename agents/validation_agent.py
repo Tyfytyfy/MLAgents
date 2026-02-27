@@ -48,14 +48,22 @@ def validation_agent_node(state: MLState) -> MLState:
     metric_direction = opt_config.get("metric_direction", "maximize")
     secondary_metrics = opt_config.get("secondary_metrics", [])
 
-    current_value = execution_results.get("model_metrics", {}).get(primary_metric, 0)
+    # Normalize metric key: "roc auc" -> "roc_auc", handle space/underscore variants
+    model_metrics = execution_results.get("model_metrics", {})
+    primary_metric_normalized = primary_metric.replace(" ", "_")
+    current_value = model_metrics.get(primary_metric, 0) or model_metrics.get(primary_metric_normalized, 0)
 
     print(f"=== VALIDATION METRICS ===")
     print(f"PRIMARY: {primary_metric} = {current_value:.4f}")
+    # Normalize metric name: "f1" -> "f1_score", "roc auc" -> "roc_auc"
+    def normalize_metric_key(m):
+        mapping = {"f1": "f1_score", "roc auc": "roc_auc", "auc": "roc_auc"}
+        return mapping.get(m, m.replace(" ", "_"))
+
     if secondary_metrics:
         print(f"SECONDARY:")
         for metric in secondary_metrics:
-            val = execution_results.get("model_metrics", {}).get(metric, 0)
+            val = model_metrics.get(metric, 0) or model_metrics.get(normalize_metric_key(metric), 0)
             print(f"  {metric} = {val:.4f}")
     print("==========================")
 

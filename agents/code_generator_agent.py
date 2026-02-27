@@ -12,7 +12,8 @@ from agent_utils.code_generator_utils import (
     replace_section,
     create_feature_engineering_update_prompt,
     create_optuna_optimization_prompt,
-    create_algorithm_selection_prompt
+    create_algorithm_selection_prompt,
+    create_duplicate_warning
 )
 from states.data_state import MLState
 from utils.extract_json import extract_json_from_output
@@ -34,6 +35,20 @@ def code_generator_agent_node(state: MLState) -> MLState:
     change_focus = state.get("change_focus", None)
     best_solution = state.get("current_best_solution", None)
 
+    # Check if we're here because of a duplicate — get the duplicate code to warn LLM
+    duplicate_warning = ""
+    messages = state.get("messages", [])
+    for msg in reversed(messages):
+        msg_data = msg.additional_kwargs if hasattr(msg, "additional_kwargs") else (msg if isinstance(msg, dict) else {})
+        if msg_data.get("type") == "code_execution" and msg_data.get("execution_status") == "duplicate":
+            # Find the duplicate code
+            for msg2 in reversed(messages):
+                msg2_data = msg2.additional_kwargs if hasattr(msg2, "additional_kwargs") else (msg2 if isinstance(msg2, dict) else {})
+                if msg2_data.get("type") == "code_generation":
+                    duplicate_warning = create_duplicate_warning(change_focus, msg2_data.get("generated_code", ""))
+                    break
+            break
+
     data_focus_areas = ['encoding_method', 'scaling_method', 'feature_selection', 'class_balancing']
 
     if change_focus is None:
@@ -43,6 +58,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
             target_analysis,
             feature_engineering
         )
+        if duplicate_warning:
+            prompt = duplicate_warning + "\n\n" + prompt
         response = llm.invoke([HumanMessage(content=prompt)])
         result = response.content
         config = extract_json_from_output(result)
@@ -56,6 +73,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
             model_line = extract_section(base_code, "HYPERPARAMETERS")
             model_type = extract_algorithm_from_code(model_line)
             prompt = create_optuna_optimization_prompt(base_code, model_type)
+            if duplicate_warning:
+                prompt = duplicate_warning + "\n\n" + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             updates = extract_json_from_output(response.content)
             new_imports = updates.get("new_imports", "")
@@ -108,7 +127,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
 
             data_characteristics = {
                 "problem_type": target_analysis.get("problem_type", "classification"),
-                "n_samples": len(data_analysis.get("columns", [])),
+                "n_samples": data_analysis.get("data_length", "unknown"),
                 "n_features": len(data_analysis.get("columns", [])),
                 "class_balance": data_analysis.get("class_balance", "unknown")
             }
@@ -149,6 +168,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 change_focus=change_focus,
                 feature_engineering=feature_engineering
             )
+            if duplicate_warning:
+                prompt = duplicate_warning + "\n\n" + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             result = response.content
             updates = extract_json_from_output(result)

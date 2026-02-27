@@ -13,6 +13,9 @@ def create_error_validation_return_state(state: MLState, error_message: Validati
         "user_objective": state["user_objective"],
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
+        "max_debug_attempts": state.get("max_debug_attempts", 3),
+        "debug_count": state.get("debug_count", 0),
+        "dataset_name": state.get("dataset_name", ""),
         "improvement_history": state.get("improvement_history", []),
         "messages": state.get("messages", []) + [error_message],
         "data_analysis": state.get("data_analysis", {}),
@@ -31,6 +34,7 @@ def create_error_validation_return_state(state: MLState, error_message: Validati
         "search_validation_results": state.get("search_validation_results", {})
     }
 
+
 def create_validation_return_state(state: MLState, message: ValidationMessage, history, solution, response, duration) -> MLState:
     total_tokens = 0
     if response is not None:
@@ -41,6 +45,9 @@ def create_validation_return_state(state: MLState, message: ValidationMessage, h
         "user_objective": state["user_objective"],
         "iteration_count": state.get("iteration_count", 0),
         "max_iterations": state.get("max_iterations", 3),
+        "max_debug_attempts": state.get("max_debug_attempts", 3),
+        "debug_count": state.get("debug_count", 0),
+        "dataset_name": state.get("dataset_name", ""),
         "improvement_history": state.get("improvement_history", []),
         "messages": state.get("messages", []) + [message],
         "data_analysis": state.get("data_analysis", {}),
@@ -59,20 +66,22 @@ def create_validation_return_state(state: MLState, message: ValidationMessage, h
         "search_validation_results": state.get("search_validation_results", {})
     }
 
-def build_performance_comparison_context(current_best: SolutionSnapshot, current_accuracy: float, solution_history: list,
-                                         change_focus: str) -> str:
+
+def build_performance_comparison_context(current_best: SolutionSnapshot, current_value: float,
+                                         solution_history: list, change_focus: str,
+                                         primary_metric: str = "metric") -> str:
     if not current_best:
-        return f"FIRST SOLUTION: Current accuracy {current_accuracy:.3f} - no previous solutions to compare with."
+        return f"FIRST SOLUTION: Current {primary_metric} {current_value:.3f} - no previous solutions to compare with."
 
-    best_accuracy = current_best.get("accuracy", 0)
-    improvement = current_accuracy - best_accuracy
+    best_value = current_best.get("accuracy", 0)
+    improvement = current_value - best_value
 
-    context_parts = []
-    context_parts.append(f"PERFORMANCE COMPARISON:")
-    context_parts.append(
-        f"- Best Solution: {best_accuracy:.3f} accuracy (Iteration {current_best.get('iteration', 'N/A')})")
-    context_parts.append(f"- Current Result: {current_accuracy:.3f} accuracy")
-    context_parts.append(f"- Difference: {improvement:+.3f}")
+    context_parts = [
+        f"PERFORMANCE COMPARISON:",
+        f"- Best Solution: {best_value:.3f} {primary_metric} (Iteration {current_best.get('iteration', 'N/A')})",
+        f"- Current Result: {current_value:.3f} {primary_metric}",
+        f"- Difference: {improvement:+.3f}",
+    ]
 
     if change_focus:
         context_parts.append(f"- Change Focus: {change_focus}")
@@ -88,9 +97,9 @@ def build_performance_comparison_context(current_best: SolutionSnapshot, current
     else:
         context_parts.append("- ASSESSMENT: Significant degradation - this approach is not working")
 
-    if len(solution_history) > 0:
+    if solution_history:
         context_parts.append(f"\nRECENT PERFORMANCE TREND:")
         for solution in solution_history[-3:]:
-            context_parts.append(f"- Iteration {solution['iteration']}: {solution['accuracy']:.3f}")
+            context_parts.append(f"- Iteration {solution['iteration']}: {solution['accuracy']:.3f} {primary_metric}")
 
     return "\n".join(context_parts)

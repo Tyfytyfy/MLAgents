@@ -5,8 +5,38 @@ from states.data_state import CodeGenerationMessage, MLState
 from utils.extract_text import extract_hyperparameters_from_code, extract_algorithm_from_code
 
 
+def create_duplicate_warning(change_focus: str, previous_code: str) -> str:
+    return f"""
+IMPORTANT: The previous code you generated was IDENTICAL to an earlier iteration.
+The improvement strategy was: {change_focus or "initial generation"}
+
+You MUST implement the SAME strategy ({change_focus or "initial generation"}) but with a DIFFERENT implementation.
+Do NOT produce the same code again.
+
+Previous duplicate code (DO NOT repeat this):
+```python
+{previous_code[:800]}
+```
+
+Think: what alternative way can you implement "{change_focus}" that is meaningfully different?
+- Different hyperparameter values
+- Different specific technique within the same category
+- Different configuration of the same approach
+"""
+
+
 def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
                                             feature_engineering: dict):
+    recommended = target_analysis.get("recommended_algorithms", [])
+    if recommended:
+        algo_lines = ["Use one of these recommended algorithms (pick the BEST fit for this problem):"]
+        for i, algo in enumerate(recommended, 1):
+            algo_lines.append(f"  {i}. {algo['name']}: {algo['reason']}")
+            algo_lines.append(f"     Import: {algo['import']}")
+            algo_lines.append(f"     Code: {algo['model_code']}")
+        algorithm_section = "\n".join(algo_lines)
+    else:
+        algorithm_section = "No specific algorithm recommendations — choose based on problem type and data characteristics."
     target_variable = target_analysis.get("target_variable", "target")
     missing_info = data_analysis.get("missing", "")
     has_missing_data = len(str(missing_info)) > 10 and "no missing" not in str(missing_info).lower()
@@ -46,6 +76,9 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    - Encoding Method: {feature_engineering.get('encoding_method', '')}
    - Features to Drop: {feature_engineering.get('features_to_drop', [])}
 
+   ALGORITHM RECOMMENDATIONS FROM DATA ANALYSIS:
+   {algorithm_section}
+
    MANDATORY INSTRUCTIONS:
    1. Implement the Plan: You must implement the feature engineering plan exactly as specified.
    2. Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
@@ -59,7 +92,29 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
             `numerical_cols = X.select_dtypes(include=['number']).columns.tolist()`
             `categorical_cols = X.select_dtypes(include=['object', 'category']).columns.tolist()`
 
-     6. CRITICAL PIPELINE RULE:
+     6. MANDATORY DROP RULE:
+         - EVERY drop() call MUST use errors='ignore':
+         - X = X.drop(columns=[...], errors='ignore')
+         - data = data.drop(columns=[...], errors='ignore')
+         - NEVER write drop() without errors='ignore'. Some columns may not exist in every dataset version.
+
+     7. CRITICAL CATEGORICAL HANDLING RULE:
+         - ALWAYS check if categorical_cols is non-empty before using it:
+         WRONG:
+             X[categorical_cols] = SimpleImputer().fit_transform(X[categorical_cols])
+         CORRECT:
+             if categorical_cols:
+                 X[categorical_cols] = SimpleImputer().fit_transform(X[categorical_cols])
+         - This applies to EVERY operation on categorical_cols: imputing, encoding, transforming.
+         - Many datasets have NO categorical columns — your code must handle this gracefully.
+         - Also check dropna() — NEVER use errors='ignore' with dropna(), it does not support it:
+         WRONG:
+             data = data.dropna(subset=['col'], errors='ignore')
+         CORRECT:
+             if 'col' in data.columns:
+                 data = data.dropna(subset=['col'])
+
+     7. CRITICAL PIPELINE RULE:
          - DO NOT call `fit_transform` on X before `train_test_split`.
          - DO NOT create `X_transformed_df`.
          - ALWAYS perform `train_test_split` on the RAW DataFrame `X` (the one with original column names).
@@ -311,6 +366,8 @@ def create_feature_engineering_update_prompt(current_code: str, change_focus: st
 
 
 def create_optuna_optimization_prompt(current_code: str, model_type: str):
+    current_hyperparams = extract_section(current_code, "HYPERPARAMETERS") or ""
+
     return f"""
     You are an ML Expert. Convert the current static model definition into an Optuna Hyperparameter Optimization script.
 
@@ -320,18 +377,28 @@ def create_optuna_optimization_prompt(current_code: str, model_type: str):
 ```
 
     CURRENT MODEL: {model_type}
+    CURRENT HYPERPARAMETERS SECTION:
+    {current_hyperparams}
 
     TASK:
     1. Generate Python code that uses 'optuna' to optimize hyperparameters for {model_type}.
     2. Define an 'objective' function that trains with cross-validation.
-    3. Define an intelligent search space for {model_type}.
-    4. Run the study for 20 trials.
-    5. CRITICAL: After optimization, retrain the 'model' variable using the best parameters on the full X_train.
+    3. SMART SEARCH SPACE — analyze the current hyperparameters and reason about what to search:
+       - If a parameter was deliberately set to a specific value (e.g. kernel, solver, loss),
+         ask yourself: was this an informed choice for this data, or just a default?
+       - If the current code already reflects a conscious architectural decision (e.g. a specific
+         kernel type chosen for the data structure), KEEP IT FIXED and only tune numerical params.
+       - If the current code uses defaults without clear reasoning, feel free to explore alternatives.
+       - Prefer loguniform over uniform for scale-sensitive params (C, learning_rate, alpha).
+       - Focus search budget on parameters with highest impact for this model type.
+    4. Run the study for 30 trials.
+    5. Suppress optuna logs: optuna.logging.set_verbosity(optuna.logging.WARNING)
+    6. CRITICAL: After optimization, retrain the 'model' variable using the best parameters on full X_train.
 
     REQUIRED OUTPUT FORMAT:
     Return valid JSON with two fields:
     {{
         "new_imports": "import optuna ...",
-        "optuna_implementation": "The complete code block replacing the HYPERPARAMETERS and MODEL_TRAINING sections. It must end with 'model = ...' defined."
+        "optuna_implementation": "The complete code block. Must end with 'model = ...' trained on full X_train."
     }}
     """

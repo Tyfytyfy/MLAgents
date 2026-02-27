@@ -61,7 +61,7 @@ class BenchmarkResultsWriter:
             for col in self.fixed_columns:
                 row[col] = result.get(col, "N/A")
 
-            reference_metrics = result.get("_reference_metrics", {})
+            reference_metrics = result.get("_reference_metrics") or {}
 
             normalized_ref = {}
             for key, value in reference_metrics.items():
@@ -140,10 +140,14 @@ class BenchmarkResultsWriter:
             return "N/A"
 
         try:
-            if float(achieved) > float(reference):
-                return "Yes"
-            else:
-                return "No"
+            a = float(achieved)
+            r = float(reference)
+            # Normalize to [0,1] — some metrics come as percentages (e.g. 80 instead of 0.80)
+            if a > 1.0:
+                a = a / 100.0
+            if r > 1.0:
+                r = r / 100.0
+            return "Yes" if a > r else "No"
         except:
             return "N/A"
 
@@ -165,8 +169,11 @@ class BenchmarkResultsWriter:
 
                     if achieved != "N/A" and reference != "N/A":
                         try:
-                            delta = float(achieved) - float(reference)
-                            deltas.append(delta)
+                            a = float(achieved)
+                            r = float(reference)
+                            if a > 1.0: a = a / 100.0
+                            if r > 1.0: r = r / 100.0
+                            deltas.append(a - r)
                         except:
                             pass
 
@@ -198,7 +205,11 @@ class BenchmarkResultsWriter:
 
                     if achieved != "N/A" and reference != "N/A":
                         try:
-                            if float(achieved) > float(reference):
+                            a = float(achieved)
+                            r = float(reference)
+                            if a > 1.0: a = a / 100.0
+                            if r > 1.0: r = r / 100.0
+                            if a > r:
                                 beat_count += 1
                             total += 1
                         except:

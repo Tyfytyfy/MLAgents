@@ -43,5 +43,9 @@ class GitTracker:
 
         commit_msg = f"[{timestamp}] {dataset_name} - {iterations} iterations - {status} - {metrics_str}"
 
-        subprocess.run(["git", "commit", "-m", commit_msg], cwd=dataset_dir, check=True)
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=dataset_dir, capture_output=True, text=True)
+        if status.stdout.strip():
+            subprocess.run(["git", "commit", "-m", commit_msg], cwd=dataset_dir, check=True)
+        else:
+            print(f"Nothing to commit for {dataset_name}")
         print(f"Git commit created for {dataset_name}")
