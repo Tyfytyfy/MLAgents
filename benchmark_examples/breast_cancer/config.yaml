@@ -1,28 +1,44 @@
-dataset_name: "breast_cancer"
-dataset_path: "data.csv"
-objective: "I want to classify breast mass malignancy using a random 67/33 training-test split and 10-fold cross-validation
- for parameter tuning. Include recall, precision, f1, and auc-roc
-  metrics. Accuracy of 97% is your stop condition; if it is achieved, stop workflow."
+dataset_name: breast_cancer
+dataset_path: data.csv
+objective: I want to classify breast mass malignancy using stratified 10-fold cross-validation
+  on a 67/33 training-test split. Include recall, precision, f1, and auc-roc metrics.
+  Accuracy of 99% is your stop condition; if it is achieved, stop workflow.
+target_column: diagnosis
 max_iterations: 15
 reference_metrics:
-  accuracy: 0.96
+  accuracy: 0.99
   recall: 0.99
-  precision:
-  auc_roc: 0.97
-dataset_description: |
-    This is a breast cancer diagnostic dataset from clinical pathology.
-    Contains patient records with tumor cell measurements obtained from digitized images of fine needle aspirate (FNA) of breast masses.
+  precision: 0.99
+  auc_roc: 0.99
+dataset_description: 'This is a breast cancer diagnostic dataset from clinical pathology.
 
-    Features describe characteristics of cell nuclei present in the images:
-    - Radius: mean distance from center to perimeter points
-    - Texture: standard deviation of gray-scale values
-    - Perimeter: perimeter of the nucleus
-    - Area: area of the nucleus
-    - Smoothness: local variation in radius lengths
-    - Compactness: perimeter^2 / area - 1.0
-    - Concavity: severity of concave portions of the contour
-    - Concave points: number of concave portions of the contour
-    - Symmetry: symmetry of the nucleus
-    - Fractal dimension: coastline approximation - 1
+  Contains patient records with tumor cell measurements obtained from digitized images
+  of fine needle aspirate (FNA) of breast masses.
 
-    Each feature has mean, standard error (SE), and worst (largest) values computed.
+
+  Features describe characteristics of cell nuclei present in the images:
+
+  - Radius: mean distance from center to perimeter points
+
+  - Texture: standard deviation of gray-scale values
+
+  - Perimeter: perimeter of the nucleus
+
+  - Area: area of the nucleus
+
+  - Smoothness: local variation in radius lengths
+
+  - Compactness: perimeter^2 / area - 1.0
+
+  - Concavity: severity of concave portions of the contour
+
+  - Concave points: number of concave portions of the contour
+
+  - Symmetry: symmetry of the nucleus
+
+  - Fractal dimension: coastline approximation - 1
+
+
+  Each feature has mean, standard error (SE), and worst (largest) values computed.
+
+  '

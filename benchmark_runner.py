@@ -20,8 +20,8 @@ from workflow import create_ml_workflow
 
 load_dotenv()
 
-EXAMPLES_DIR = Path("benchmark_examples_2")
-RESULTS_DIR = Path("benchmark/results_2")
+EXAMPLES_DIR = Path("benchmark_examples")
+RESULTS_DIR = Path("benchmark/results")
 SOLUTIONS_DIR = Path("benchmark_solutions")
 
 
@@ -93,6 +93,7 @@ def build_initial_state(cfg: dict) -> dict:
         "research_results": [],
         "search_validation_results": {},
         "max_debug_attempts": cfg.get("max_debug_attempts", 3),
+        "solutions_base_dir": str(SOLUTIONS_DIR),
     }
 
 
@@ -246,8 +247,67 @@ def load_iteration_metrics(dataset_folder_name: str) -> list:
     return iterations
 
 
+def load_best_metrics_from_solutions(solution_dir: Path, cfg: dict) -> dict | None:
+    """Load the best metrics from saved JSON files in a solution directory."""
+    if not solution_dir.exists():
+        return None
+
+    files = sorted(
+        solution_dir.glob("metrics_iteration_*.json"),
+        key=lambda x: int(x.stem.split("_")[-1])
+    )
+    if not files:
+        return None
+
+    best_metrics = {}
+    best_accuracy = -1
+    total_iterations = len(files)
+    successful_iterations = 0
+
+    for f in files:
+        try:
+            with open(f) as fh:
+                data = json.load(fh)
+            if data.get("status") == "success":
+                successful_iterations += 1
+                m = data.get("metrics", {})
+                acc = m.get("accuracy", 0)
+                if acc > best_accuracy:
+                    best_accuracy = acc
+                    best_metrics = {k: v for k, v in m.items() if k != "folds"}
+        except Exception:
+            pass
+
+    if not best_metrics:
+        return None
+
+    reference_metrics = cfg.get("reference_metrics") or {}
+
+    metrics = {
+        "dataset": cfg["dataset_name"],
+        "objective": cfg.get("objective", "N/A"),
+        "successful_executions": successful_iterations,
+        "iterations": total_iterations,
+        "execution_time": "N/A",
+        "total_tokens": 0,
+        "status": "success",
+        "primary_metric": None,
+        "target_value": None,
+        "_dataset_folder_name": solution_dir.name,
+        "_reference_metrics": reference_metrics,
+    }
+    metrics.update(best_metrics)
+    return metrics
+
+
 def main():
-    only = None       # e.g. ["circles_100", "breast_cancer"]
+    only = [
+        "optdigits_ldr", "page-blocks_ldr", "pendigits_ldr", "phoneme_ldr",
+        "satimage_ldr", "segment_ldr", "spambase_ldr", "tic-tac-toe_ldr",
+        "vehicle_ldr", "wdbc_ldr", "wine", "wine-quality_ldr",
+        "breast_cancer", "diabetes_small",
+    ]
+    excel_from_all = True  # Generate excel from ALL solutions, not just this run
     resume = False
 
     print("=" * 60)
@@ -268,6 +328,7 @@ def main():
     writer = BenchmarkResultsWriter(excel_path)
 
     run_results = []
+    ran_dataset_folders = set()
 
     for cfg in tqdm(configs, desc="Benchmarking"):
         run_result = run_single(cfg, resume=resume)
@@ -277,6 +338,7 @@ def main():
 
         if metrics:
             dataset_folder_name = metrics.pop("_dataset_folder_name")
+            ran_dataset_folders.add(dataset_folder_name)
             writer.add_result(metrics)
 
             iterations = load_iteration_metrics(dataset_folder_name)
@@ -288,12 +350,47 @@ def main():
             GitTracker.commit_test_run(str(dataset_dir), metrics["dataset"], metrics)
 
         else:
+            ran_dataset_folders.add(run_result.get("test_name", "unknown"))
             writer.add_result({
                 "dataset": run_result.get("test_name", "unknown"),
                 "objective": "N/A",
                 "status": "ERROR",
                 "error": run_result.get("error", "Unknown error"),
             })
+
+    # Load results from ALL solution dirs not run this session
+    if excel_from_all and SOLUTIONS_DIR.exists():
+        print(f"\n--- Loading existing results from {SOLUTIONS_DIR} ---")
+        all_configs = find_configs(EXAMPLES_DIR, only=None)
+        config_by_name = {c["_name"]: c for c in all_configs}
+
+        for sol_dir in sorted(SOLUTIONS_DIR.iterdir()):
+            if not sol_dir.is_dir() or sol_dir.name in ran_dataset_folders:
+                continue
+
+            cfg = config_by_name.get(sol_dir.name)
+            if not cfg:
+                for c in all_configs:
+                    ds_path = c.get("_dataset_path", Path())
+                    if ds_path.stem == sol_dir.name:
+                        cfg = c
+                        break
+
+            if not cfg:
+                print(f"  Skipping {sol_dir.name} — no matching config")
+                continue
+
+            metrics = load_best_metrics_from_solutions(sol_dir, cfg)
+            if metrics:
+                dataset_folder_name = metrics.pop("_dataset_folder_name")
+                print(f"  Loaded: {metrics['dataset']} from {sol_dir.name}")
+                writer.add_result(metrics)
+
+                iterations = load_iteration_metrics(dataset_folder_name)
+                if iterations:
+                    writer.add_iteration_data(metrics["dataset"], iterations)
+            else:
+                print(f"  Skipping {sol_dir.name} — no successful metrics")
 
     writer.save()
 

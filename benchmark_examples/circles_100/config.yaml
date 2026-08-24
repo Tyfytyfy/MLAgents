@@ -1,9 +1,32 @@
 dataset_name: circles_100
 dataset_path: circles_100.csv
-objective: I want to build a classification model that achieves at least 90% accuracy
-  on this circular dataset with 100 samples. The data consists of two concentric circles
-  with Gaussian noise, making it challenging for linear classifiers.
+objective: I want to classify circles_100 using stratified 10-fold cross-validation
+  on a 67/33 training-test split. Include recall, precision, f1, and auc-roc metrics.
+  Accuracy of 90% is your stop condition; if it is achieved, stop workflow.
+target_column: label
 max_iterations: 15
 reference_metrics:
-  accuracy: 0.89
-dataset_description: ''
+  accuracy: 0.7667
+  recall: 0.7563
+  precision: 0.7563
+  auc_roc: 0.8088
+dataset_description: 'The dataset "circles_100" represents a synthetic dataset commonly
+  used for testing classification algorithms, particularly in the context of machine
+  learning and pattern recognition. Its purpose is to provide a clear example of a
+  non-linearly separable classification problem.
+
+
+  The dataset contains three columns:
+
+  - ''x'': A continuous numerical feature representing the x-coordinate of a point
+  in a two-dimensional space.
+
+  - ''y'': A continuous numerical feature representing the y-coordinate of a point
+  in a two-dimensional space.
+
+  - ''label'': A categorical target variable indicating the class label of each point,
+  where ''0'' and ''1'' represent two distinct classes.
+
+
+  There are a total of 2 features (x and y) used for input, and the target variable
+  ''label'' represents the class to which each point belongs.'

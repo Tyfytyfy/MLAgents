@@ -1,9 +1,0 @@
-dataset_name: moons_700
-dataset_path: moons_700.csv
-objective: I want to build a classification model that achieves at least 90% accuracy
-  on this moons dataset with 700 samples. The data consists of two interleaving half-circles
-  with Gaussian noise, creating a non-linear decision boundary.
-max_iterations: 15
-reference_metrics:
-  accuracy: 0.89
-dataset_description: ''

@@ -30,7 +30,7 @@ class BenchmarkResultsWriter:
             "total_tokens"
         ]
 
-        self.reference_metric_keys = ["accuracy", "recall", "precision", "auc_roc"]
+        self.reference_metric_keys = ["accuracy", "recall", "precision", "f1_score", "auc_roc"]
 
     def add_result(self, metrics):
         self.results.append(metrics)
@@ -230,23 +230,39 @@ class BenchmarkResultsWriter:
         all_metric_keys = set()
         for iteration in iterations_list:
             metrics = iteration.get("metrics", {})
-            all_metric_keys.update(metrics.keys())
+            for k in metrics.keys():
+                if k != "folds":
+                    all_metric_keys.update([k])
 
-        iteration_columns = ["iteration", "status", "timestamp"] + sorted(all_metric_keys)
+        sorted_metric_keys = sorted(all_metric_keys)
+        iteration_columns = ["iteration", "status", "timestamp"] + sorted_metric_keys
 
         rows = []
         for iteration in iterations_list:
+            iter_num = iteration.get("iteration", "N/A")
+            metrics = iteration.get("metrics", {})
+
+            # Mean row
             row = {
-                "iteration": iteration.get("iteration", "N/A"),
+                "iteration": iter_num,
                 "status": iteration.get("status", "N/A"),
                 "timestamp": iteration.get("timestamp", "N/A")
             }
-
-            metrics = iteration.get("metrics", {})
-            for metric_key in all_metric_keys:
+            for metric_key in sorted_metric_keys:
                 row[metric_key] = metrics.get(metric_key, "N/A")
-
             rows.append(row)
+
+            # Per-fold rows
+            folds = metrics.get("folds", [])
+            for fold_idx, fold_metrics in enumerate(folds, start=1):
+                fold_row = {
+                    "iteration": f"{iter_num}_fold_{fold_idx}",
+                    "status": "-",
+                    "timestamp": ""
+                }
+                for metric_key in sorted_metric_keys:
+                    fold_row[metric_key] = fold_metrics.get(metric_key, "N/A")
+                rows.append(fold_row)
 
         return pd.DataFrame(rows, columns=iteration_columns)
 

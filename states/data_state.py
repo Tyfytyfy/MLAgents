@@ -116,13 +116,11 @@ class ResearchResult(TypedDict):
 
 class MLState(TypedDict):
     data_file_path: str
-    dataset_name: Optional[str]
     data_summary: dict
     messages: Annotated[list, add_messages]
     iteration_count: int
     max_iterations: int
     max_debug_attempts: int
-    debug_count: int
     improvement_history: List[str]
     data_analysis: dict
     target_analysis: dict
@@ -139,3 +137,4 @@ class MLState(TypedDict):
     validation_questions: Optional[dict]
     research_results: Optional[List[ResearchResult]]
     search_validation_results: Optional[dict]
+    solutions_base_dir: Optional[str]

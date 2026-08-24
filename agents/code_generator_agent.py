@@ -35,13 +35,11 @@ def code_generator_agent_node(state: MLState) -> MLState:
     change_focus = state.get("change_focus", None)
     best_solution = state.get("current_best_solution", None)
 
-    # Check if we're here because of a duplicate — get the duplicate code to warn LLM
     duplicate_warning = ""
     messages = state.get("messages", [])
     for msg in reversed(messages):
         msg_data = msg.additional_kwargs if hasattr(msg, "additional_kwargs") else (msg if isinstance(msg, dict) else {})
         if msg_data.get("type") == "code_execution" and msg_data.get("execution_status") == "duplicate":
-            # Find the duplicate code
             for msg2 in reversed(messages):
                 msg2_data = msg2.additional_kwargs if hasattr(msg2, "additional_kwargs") else (msg2 if isinstance(msg2, dict) else {})
                 if msg2_data.get("type") == "code_generation":
@@ -84,12 +82,14 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 old_imports = extract_section(generated_code, "IMPORTS")
                 generated_code = replace_section(generated_code, "IMPORTS", old_imports + "\n" + new_imports)
             generated_code = replace_section(generated_code, "HYPERPARAMETERS", optuna_code)
+            generated_code = replace_section(generated_code, "MODEL_TRAINING",
+                "# model and clf already defined and fitted in HYPERPARAMETERS (Optuna)")
             config = {
                 "generated_code": generated_code,
                 "pipeline_code": extract_section(generated_code, "FEATURE_ENGINEERING"),
                 "model_code": "Optuna Optimized " + model_type
             }
-            message = create_code_generation_message(config, f"Implemented Optuna optimization for {model_type}")
+            message = create_code_generation_message(config, f"Optuna optimization for {model_type}")
         else:
             prompt = create_no_change_focus_generator_prompt(
                 state.get("user_objective", ""),
@@ -101,7 +101,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
             config = extract_json_from_output(response.content)
             message = create_code_generation_message(config, "Generated code (Fallback)")
         end = time.time()
-        return create_code_generation_return_state(state, message, None, (end - start))
+        return create_code_generation_return_state(state, message, response, (end - start))
 
     elif change_focus == "ALGORITHM_SELECTION":
         if not best_solution or 'generated_code' not in best_solution:

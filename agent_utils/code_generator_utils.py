@@ -84,7 +84,18 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    2. Use Specified Methods: Use {feature_engineering.get('scaling_method', 'StandardScaler')} for scaling, implement all preprocessing steps {feature_engineering.get('preprocessing_steps', [])}, and drop the specified features {feature_engineering.get('features_to_drop', [])}.
    3. Generate a Complete Script: The code must be a single, runnable Python script that loads 'data.csv' and prints the final model accuracy.
    4. Extract Feature Importance: After training, extract feature importance and save to 'feature_importance.json'.
-    5. CRITICAL CODING INSTRUCTION FOR DATA FLOW (FOLLOW EXACTLY):
+   4a. REPRODUCIBILITY REQUIREMENT: At the top of every script (right after imports), you MUST set random seeds:
+       ```
+       import random
+       import numpy as np
+       RANDOM_SEED = 42
+       random.seed(RANDOM_SEED)
+       np.random.seed(RANDOM_SEED)
+       ```
+       Every model, train_test_split, and cross-validation call MUST use random_state=42.
+    5. CROSS-VALIDATION REQUIREMENT: Use stratified 10-fold cross-validation (StratifiedKFold with n_splits=10, shuffle=True, random_state=42) for model evaluation. Use cross_val_score or cross_val_predict from sklearn. Report metrics from cross-validation, not just a single train-test split.
+
+     6. CRITICAL CODING INSTRUCTION FOR DATA FLOW (FOLLOW EXACTLY):
          1. Define y: `y = data['{target_variable}']`
          2. Define X: `X = data.drop(columns=['{target_variable}'])`
          3. **DROP METADATA FIRST**: `X = X.drop(columns=['StudyID', 'Age.3.categories', ...], errors='ignore')`
@@ -155,7 +166,26 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    # === MODEL_TRAINING_END ===
 
    # === PREDICTION_START ===
-   prediction and evaluation code
+   prediction and evaluation code using stratified 10-fold cross-validation.
+
+   MANDATORY PRINT FORMAT — the system parses stdout to extract metrics.
+   You MUST print PER-FOLD metrics AND mean metrics in EXACTLY this format:
+
+   For EACH fold (1 through 10):
+   print(f"Fold {{fold_num}} Accuracy: {{value}}")
+   print(f"Fold {{fold_num}} Precision: {{value}}")
+   print(f"Fold {{fold_num}} Recall: {{value}}")
+   print(f"Fold {{fold_num}} F1 Score: {{value}}")
+   print(f"Fold {{fold_num}} ROC AUC: {{value}}")
+
+   After all folds, print the MEAN values:
+   print(f"Accuracy: {{mean_accuracy}}")
+   print(f"Precision: {{mean_precision}}")
+   print(f"Recall: {{mean_recall}}")
+   print(f"F1 Score: {{mean_f1}}")
+   print(f"ROC AUC: {{mean_roc_auc}}")
+
+   If you do not print them in this EXACT format, metrics will NOT be recorded.
    # === PREDICTION_END ===
 
    # === FEATURE_IMPORTANCE_START ===
@@ -178,10 +208,15 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
 
    EXAMPLES:
    # === IMPORTS_START ===
+   import random
    import pandas as pd
+   import numpy as np
    import json
    from sklearn.ensemble import RandomForestClassifier
    from sklearn.preprocessing import StandardScaler
+   RANDOM_SEED = 42
+   random.seed(RANDOM_SEED)
+   np.random.seed(RANDOM_SEED)
    # === IMPORTS_END ===
 
     # === ALGORITHM_SELECTION_START ===
@@ -191,6 +226,48 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
     # === HYPERPARAMETERS_START ===
     model = RandomForestClassifier(n_estimators=100, max_depth=None, random_state=42)
     # === HYPERPARAMETERS_END ===
+
+   # === PREDICTION_START ===
+   from sklearn.model_selection import StratifiedKFold
+   from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
+   import numpy as np
+
+   skf = StratifiedKFold(n_splits=10, shuffle=True, random_state=42)
+   fold_metrics = []
+
+   for fold_num, (train_idx, test_idx) in enumerate(skf.split(X, y), 1):
+       X_train_fold, X_test_fold = X.iloc[train_idx], X.iloc[test_idx]
+       y_train_fold, y_test_fold = y.iloc[train_idx], y.iloc[test_idx]
+
+       clf.fit(X_train_fold, y_train_fold)
+       y_pred_fold = clf.predict(X_test_fold)
+       y_proba_fold = clf.predict_proba(X_test_fold)
+
+       acc = accuracy_score(y_test_fold, y_pred_fold)
+       prec = precision_score(y_test_fold, y_pred_fold, average='weighted', zero_division=0)
+       rec = recall_score(y_test_fold, y_pred_fold, average='weighted', zero_division=0)
+       f1_val = f1_score(y_test_fold, y_pred_fold, average='weighted', zero_division=0)
+       try:
+           if y_proba_fold.shape[1] == 2:
+               auc = roc_auc_score(y_test_fold, y_proba_fold[:, 1])
+           else:
+               auc = roc_auc_score(y_test_fold, y_proba_fold, multi_class='ovr', average='weighted')
+       except Exception:
+           auc = 0.0
+
+       fold_metrics.append({{'accuracy': acc, 'precision': prec, 'recall': rec, 'f1': f1_val, 'roc_auc': auc}})
+       print(f"Fold {{fold_num}} Accuracy: {{acc}}")
+       print(f"Fold {{fold_num}} Precision: {{prec}}")
+       print(f"Fold {{fold_num}} Recall: {{rec}}")
+       print(f"Fold {{fold_num}} F1 Score: {{f1_val}}")
+       print(f"Fold {{fold_num}} ROC AUC: {{auc}}")
+
+   print(f"Accuracy: {{np.mean([m['accuracy'] for m in fold_metrics])}}")
+   print(f"Precision: {{np.mean([m['precision'] for m in fold_metrics])}}")
+   print(f"Recall: {{np.mean([m['recall'] for m in fold_metrics])}}")
+   print(f"F1 Score: {{np.mean([m['f1'] for m in fold_metrics])}}")
+   print(f"ROC AUC: {{np.mean([m['roc_auc'] for m in fold_metrics])}}")
+   # === PREDICTION_END ===
 
    These markers are MANDATORY and enable precise code modifications without regenerating entire scripts.
 
@@ -267,6 +344,7 @@ def create_algorithm_selection_prompt(current_code: str, performance_history: li
     - Consider computational constraints (large datasets need fast algorithms)
     - Balance exploration (trying new algorithms) vs exploitation (refining good ones)
     - For imbalanced data, prefer algorithms that handle class weights well
+    - ALWAYS include random_state=42 in the model_code for reproducibility
 
     Return ONLY valid JSON:
     {{
@@ -367,38 +445,117 @@ def create_feature_engineering_update_prompt(current_code: str, change_focus: st
 
 def create_optuna_optimization_prompt(current_code: str, model_type: str):
     current_hyperparams = extract_section(current_code, "HYPERPARAMETERS") or ""
+    feature_engineering_section = extract_section(current_code, "FEATURE_ENGINEERING") or ""
+    splitting_section = extract_section(current_code, "DATA_SPLITTING") or ""
+
+    # Extract variable names actually used in the code so LLM knows the contract
+    import re
+    pipeline_var = "clf"
+    preprocessor_var = "preprocessor" if "preprocessor" in current_code else None
+    scaler_var = "scaler" if "scaler" in current_code else None
+
+    # Build pipeline construction string based on what variables exist
+    if preprocessor_var and scaler_var:
+        pipeline_str = f"Pipeline(steps=[('preprocessor', {preprocessor_var}), ('scaler', {scaler_var}), ('classifier', model)])"
+    elif preprocessor_var:
+        pipeline_str = f"Pipeline(steps=[('preprocessor', {preprocessor_var}), ('classifier', model)])"
+    else:
+        pipeline_str = "Pipeline(steps=[('classifier', model)])"
 
     return f"""
-    You are an ML Expert. Convert the current static model definition into an Optuna Hyperparameter Optimization script.
+You are an ML Expert. Your ONLY task is to replace the HYPERPARAMETERS section with Optuna optimization.
 
-    CURRENT CODE CONTEXT:
+THE EXISTING CODE (DO NOT CHANGE ANYTHING OUTSIDE HYPERPARAMETERS SECTION):
 ```python
-    {current_code}
+{current_code}
 ```
 
-    CURRENT MODEL: {model_type}
-    CURRENT HYPERPARAMETERS SECTION:
-    {current_hyperparams}
+VARIABLES ALREADY DEFINED BEFORE HYPERPARAMETERS SECTION:
+- X_train, X_test, y_train, y_test  (from DATA_SPLITTING)
+- preprocessor (ColumnTransformer)  {"— exists" if preprocessor_var else "— does NOT exist"}
+- scaler                             {"— exists" if scaler_var else "— does NOT exist"}
 
-    TASK:
-    1. Generate Python code that uses 'optuna' to optimize hyperparameters for {model_type}.
-    2. Define an 'objective' function that trains with cross-validation.
-    3. SMART SEARCH SPACE — analyze the current hyperparameters and reason about what to search:
-       - If a parameter was deliberately set to a specific value (e.g. kernel, solver, loss),
-         ask yourself: was this an informed choice for this data, or just a default?
-       - If the current code already reflects a conscious architectural decision (e.g. a specific
-         kernel type chosen for the data structure), KEEP IT FIXED and only tune numerical params.
-       - If the current code uses defaults without clear reasoning, feel free to explore alternatives.
-       - Prefer loguniform over uniform for scale-sensitive params (C, learning_rate, alpha).
-       - Focus search budget on parameters with highest impact for this model type.
-    4. Run the study for 30 trials.
-    5. Suppress optuna logs: optuna.logging.set_verbosity(optuna.logging.WARNING)
-    6. CRITICAL: After optimization, retrain the 'model' variable using the best parameters on full X_train.
+CURRENT HYPERPARAMETERS SECTION (replace this):
+{current_hyperparams}
 
-    REQUIRED OUTPUT FORMAT:
-    Return valid JSON with two fields:
-    {{
-        "new_imports": "import optuna ...",
-        "optuna_implementation": "The complete code block. Must end with 'model = ...' trained on full X_train."
-    }}
-    """
+CURRENT MODEL: {model_type}
+
+YOUR TASK — write the new HYPERPARAMETERS section:
+1. Define optuna objective function that uses cross_val_score on X_train only
+2. Inside objective, build pipeline as: {pipeline_str}
+3. Run study for 30 trials, suppress logs: optuna.logging.set_verbosity(optuna.logging.WARNING)
+4. After study: set `model = {model_type}(**best_params)` — just define model, do NOT call fit()
+5. Set `{pipeline_var} = {pipeline_str}` — just define clf, do NOT call fit()
+
+CRITICAL CONTRACT — the section AFTER yours (MODEL_TRAINING) will call:
+    {pipeline_var}.fit(X_train, y_train)
+So your section must NOT call fit() — only define `model` and `{pipeline_var}`.
+
+SEARCH SPACE for {model_type}:
+- SVC: C=loguniform(1e-2, 1e3), gamma=loguniform(1e-4, 1e1), keep kernel='rbf'
+- RandomForestClassifier/Regressor: n_estimators=int(50,500), max_depth=int(3,20), min_samples_split=int(2,10)
+- GradientBoostingClassifier/Regressor: n_estimators=int(50,300), learning_rate=loguniform(1e-3,0.3), max_depth=int(2,8)
+- XGBClassifier/Regressor: n_estimators=int(50,300), learning_rate=loguniform(1e-3,0.3), max_depth=int(2,8)
+- LogisticRegression: C=loguniform(1e-4,1e4)
+- KNeighborsClassifier: n_neighbors=int(1,30)
+
+Return valid JSON:
+{{
+    "new_imports": "import optuna\\nfrom sklearn.model_selection import cross_val_score\\nimport optuna.logging",
+    "optuna_implementation": "def objective(trial):\\n    ...\\n\\nmodel = {model_type}(**best_params)\\n{pipeline_var} = {pipeline_str}"
+}}
+"""
+
+
+def create_optuna_full_script_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
+                                      feature_engineering: dict, model_type: str):
+    """Generate a complete fresh script with Optuna built-in from scratch."""
+    target_variable = target_analysis.get("target_variable", "target")
+
+    return f"""
+You are an expert Python ML Engineer. Generate a COMPLETE Python script with Optuna hyperparameter optimization built-in from scratch.
+
+User objective: {user_objective}
+Target Variable: {target_variable}
+Data profile: {data_analysis.get('profile', '')}
+Available columns: {data_analysis.get('columns', [])}
+Dataset size: {data_analysis.get('data_length', 'unknown')} samples
+
+FEATURE ENGINEERING (use exactly):
+- Plan: {feature_engineering.get('plan', '')}
+- Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
+- Scaling Method: {feature_engineering.get('scaling_method', 'StandardScaler')}
+- Encoding Method: {feature_engineering.get('encoding_method', '')}
+- Features to Drop: {feature_engineering.get('features_to_drop', [])}
+
+BEST MODEL SO FAR: {model_type}
+
+INSTRUCTIONS:
+1. Implement the feature engineering exactly as specified above.
+2. Use {model_type} as the model — do NOT change the algorithm.
+3. Wrap hyperparameter search in an Optuna objective function with 30 trials.
+3a. REPRODUCIBILITY: At the top of the script (after imports), set seeds:
+    import random; import numpy as np; RANDOM_SEED = 42; random.seed(RANDOM_SEED); np.random.seed(RANDOM_SEED)
+    Every model, train_test_split, and cross_val_score call MUST use random_state=42.
+4. Use smart search space for {model_type}:
+   - SVC: C (loguniform 1e-3 to 1e3), gamma (loguniform 1e-4 to 1e1), keep kernel='rbf'
+   - RandomForest: n_estimators (int 50-500), max_depth (int 3-20 or None), min_samples_split (int 2-10)
+   - GradientBoosting: n_estimators (int 50-300), learning_rate (loguniform 1e-3 to 0.3), max_depth (int 2-8)
+   - XGBoost: n_estimators (int 50-300), learning_rate (loguniform 1e-3 to 0.3), max_depth (int 2-8), subsample (0.5-1.0)
+   - KNN: n_neighbors (int 1-30), weights (categorical: uniform/distance)
+   - LogisticRegression: C (loguniform 1e-4 to 1e4), solver (categorical)
+5. suppress optuna logs: optuna.logging.set_verbosity(optuna.logging.WARNING)
+6. After optimization, retrain the final model on full X_train with best params.
+7. Save feature importance to feature_importance.json.
+8. Print metrics as: "Accuracy: {{value}}" etc.
+9. Follow ALL data flow rules (drop columns before selecting col lists, guard categorical_cols, etc.)
+
+MANDATORY CODE STRUCTURE with all marker sections.
+
+Return ONLY valid JSON:
+{{
+    "generated_code": "complete Python script with Optuna",
+    "pipeline_code": "feature engineering section",
+    "model_code": "Optuna optimized {model_type}"
+}}
+"""

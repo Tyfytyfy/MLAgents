@@ -126,7 +126,6 @@ def count_same_error_retries(state: MLState, current_fingerprint: str) -> int:
 
 def get_strategy_instruction(retry_count: int, error_fingerprint: str = "GENERIC", same_error_count: int = 0) -> str:
     if same_error_count >= 3:
-        # Same error 3+ times - very specific instruction to break the loop
         specific = {
             "NAN_SELECTKBEST": """
 THE PROBLEM: SelectKBest receives NaN values. This happens because ColumnTransformer

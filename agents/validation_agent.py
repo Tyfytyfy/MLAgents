@@ -48,14 +48,12 @@ def validation_agent_node(state: MLState) -> MLState:
     metric_direction = opt_config.get("metric_direction", "maximize")
     secondary_metrics = opt_config.get("secondary_metrics", [])
 
-    # Normalize metric key: "roc auc" -> "roc_auc", handle space/underscore variants
     model_metrics = execution_results.get("model_metrics", {})
     primary_metric_normalized = primary_metric.replace(" ", "_")
     current_value = model_metrics.get(primary_metric, 0) or model_metrics.get(primary_metric_normalized, 0)
 
     print(f"=== VALIDATION METRICS ===")
     print(f"PRIMARY: {primary_metric} = {current_value:.4f}")
-    # Normalize metric name: "f1" -> "f1_score", "roc auc" -> "roc_auc"
     def normalize_metric_key(m):
         mapping = {"f1": "f1_score", "roc auc": "roc_auc", "auc": "roc_auc"}
         return mapping.get(m, m.replace(" ", "_"))
@@ -136,6 +134,27 @@ def validation_agent_node(state: MLState) -> MLState:
     print("=== END VALIDATION RESPONSE ===")
 
     parsed_result = extract_json_from_output(result)
+
+    target_value = opt_config.get("target_value")
+    if target_value is not None and parsed_result.get("validation_status") == "passed":
+        try:
+            target_float = float(target_value)
+            if metric_direction == "maximize" and current_value < target_float:
+                print(f"=== OVERRIDE: LLM said 'passed' but {primary_metric}={current_value:.4f} < target={target_float:.4f} ===")
+                parsed_result["validation_status"] = "needs_improvement"
+                parsed_result["model_assessment"] = (
+                    f"Target not met: {primary_metric}={current_value:.4f} < target={target_float:.4f}. "
+                    + parsed_result.get("model_assessment", "")
+                )
+            elif metric_direction == "minimize" and current_value > target_float:
+                print(f"=== OVERRIDE: LLM said 'passed' but {primary_metric}={current_value:.4f} > target={target_float:.4f} ===")
+                parsed_result["validation_status"] = "needs_improvement"
+                parsed_result["model_assessment"] = (
+                    f"Target not met: {primary_metric}={current_value:.4f} > target={target_float:.4f}. "
+                    + parsed_result.get("model_assessment", "")
+                )
+        except (ValueError, TypeError):
+            pass
 
     if current_value > 0 and execution_results.get("execution_status") == "success":
         generated_code = ""

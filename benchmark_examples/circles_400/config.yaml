@@ -1,9 +1,0 @@
-dataset_name: circles_400
-dataset_path: circles_400.csv
-objective: I want to build a classification model that achieves at least 90% accuracy
-  on this circular dataset with 400 samples. The data consists of two concentric circles
-  with Gaussian noise, making it challenging for linear classifiers.
-max_iterations: 15
-reference_metrics:
-  accuracy: 0.89
-dataset_description: ''

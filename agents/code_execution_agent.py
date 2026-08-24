@@ -12,6 +12,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
+
+from agents.debugger_agent import extract_message_data
 from states.data_state import MLState, CodeExecutionMessage
 
 previous_code_hashes = set()
@@ -405,10 +407,48 @@ def extract_feature_importance(temp_dir: str, output: str) -> dict:
     return feature_importance
 
 
+def _normalize_metric_key(key: str) -> str | None:
+    if 'accuracy' in key and 'weighted' not in key:
+        return 'accuracy'
+    elif 'roc' in key or 'auc' in key:
+        return 'roc_auc'
+    elif 'f1' in key:
+        return 'f1_score'
+    elif 'precision' in key:
+        return 'precision'
+    elif 'recall' in key:
+        return 'recall'
+    elif 'mse' in key:
+        return 'mse'
+    elif 'mae' in key:
+        return 'mae'
+    elif 'r2' in key or 'r-squared' in key:
+        return 'r2_score'
+    return None
+
+
+def _parse_metric_value(value_str: str) -> float | None:
+    import re
+    try:
+        match = re.search(r'\d+\.\d+|\d+', value_str)
+        if match:
+            val = float(match.group())
+            if val > 1.0:
+                val = val / 100.0
+            if 0.0 <= val <= 1.0:
+                return val
+    except:
+        pass
+    return None
+
+
 def extract_metrics_from_output(output: str) -> dict:
     import re
     metrics = {}
+    folds = {}  # fold_num -> {metric: value}
     lines = output.split('\n')
+
+    fold_pattern = re.compile(r'^fold\s+(\d+)\s+(.+)$', re.IGNORECASE)
 
     for line in lines:
         line = line.strip()
@@ -416,49 +456,46 @@ def extract_metrics_from_output(output: str) -> dict:
             continue
 
         parts = line.split(':', 1)
-        key = parts[0].strip().lower()
+        key = parts[0].strip()
         value_str = parts[1].strip()
 
-        # Skip lines that are clearly not metric outputs
-        # (e.g. sklearn classification report rows like "0  0.94  0.88...")
         if len(key) > 60:
             continue
 
-        normalized_key = None
+        key_lower = key.lower()
 
-        if 'accuracy' in key and 'weighted' not in key:
-            normalized_key = 'accuracy'
-        elif 'roc' in key or 'auc' in key:
-            normalized_key = 'roc_auc'
-        elif 'f1' in key:
-            normalized_key = 'f1_score'
-        elif 'precision' in key:
-            normalized_key = 'precision'
-        elif 'recall' in key:
-            normalized_key = 'recall'
-        elif 'mse' in key:
-            normalized_key = 'mse'
-        elif 'mae' in key:
-            normalized_key = 'mae'
-        elif 'r2' in key or 'r-squared' in key:
-            normalized_key = 'r2_score'
+        # Check for per-fold metric: "Fold X MetricName: value"
+        fold_match = fold_pattern.match(key_lower)
+        if fold_match:
+            fold_num = int(fold_match.group(1))
+            metric_part = fold_match.group(2).strip()
+            normalized_key = _normalize_metric_key(metric_part)
+            if normalized_key:
+                val = _parse_metric_value(value_str)
+                if val is not None:
+                    if fold_num not in folds:
+                        folds[fold_num] = {}
+                    folds[fold_num][normalized_key] = val
+            continue
 
+        # Mean metric line
+        normalized_key = _normalize_metric_key(key_lower)
         if normalized_key:
-            try:
-                # Extract first float from value_str
-                match = re.search(r'\d+\.\d+|\d+', value_str)
-                if match:
-                    val = float(match.group())
-                    # Normalize percentage values to decimal (e.g. 75.0 -> 0.75)
-                    if val > 1.0:
-                        val = val / 100.0
-                    # Only accept plausible metric values [0, 1]
-                    if 0.0 <= val <= 1.0:
-                        metrics[normalized_key] = val
-            except:
-                pass
+            val = _parse_metric_value(value_str)
+            if val is not None:
+                metrics[normalized_key] = val
+
+    # Convert folds dict to sorted list
+    if folds:
+        max_fold = max(folds.keys())
+        folds_list = []
+        for i in range(1, max_fold + 1):
+            folds_list.append(folds.get(i, {}))
+        metrics["folds"] = folds_list
 
     print(f"=== PARSED METRICS: {metrics} ===")
+    if folds:
+        print(f"=== PARSED {len(folds)} FOLDS ===")
     return metrics
 
 
@@ -467,7 +504,8 @@ def get_solutions_dir(state: MLState) -> str:
     if "/" in dataset_name or "\\" in dataset_name:
         dataset_name = os.path.basename(dataset_name).replace(".csv", "")
 
-    solutions_dir = os.path.join("benchmark_solutions", dataset_name)
+    base_dir = state.get("solutions_base_dir", "benchmark_solutions")
+    solutions_dir = os.path.join(base_dir, dataset_name)
     os.makedirs(solutions_dir, exist_ok=True)
     return solutions_dir
 

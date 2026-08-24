@@ -1,27 +1,52 @@
-dataset_name: "wine"
-dataset_path: "winequality-red.csv"
-objective: "I want to classify wine quality preferences using 10-fold Cross-Validation, include recall, precision, f1, 
-auc-roc, accuracy of 65% is your stop condition, if its achieved stop workflow"
+dataset_name: wine
+dataset_path: winequality-red.csv
+objective: I want to classify wine using stratified 10-fold cross-validation on a
+  67/33 training-test split. Include recall, precision, f1, and auc-roc metrics. Accuracy
+  of 73% is your stop condition; if it is achieved, stop workflow.
+target_column: quality
 max_iterations: 15
 reference_metrics:
-  accuracy: 0.62
-  recall:
-  precision:
-  auc_roc:
-dataset_description: |
-  This dataset contains physicochemical properties of red "Vinho Verde" wine samples from the north of Portugal.
+  accuracy: 0.725
+  recall: 0.725
+  precision: 0.6951
+  auc_roc: 0.9078
+dataset_description: 'This dataset contains physicochemical properties of red "Vinho
+  Verde" wine samples from the north of Portugal.
+
   It comprises 1599 instances representing different wine variants.
-  
+
+
   Features include:
-  - Fixed acidity: most acids involved with wine or fixed or nonvolatile (mostly tartaric acid).
-  - Volatile acidity: the amount of acetic acid in wine, which at too high of levels can lead to an unpleasant, vinegar taste.
-  - Citric acid: found in small quantities, acts as a preservative and adds 'freshness' and flavor to wines.
-  - Residual sugar: the amount of sugar remaining after fermentation stops; rare to find wines with less than 1 gram/liter.
+
+  - Fixed acidity: most acids involved with wine or fixed or nonvolatile (mostly tartaric
+  acid).
+
+  - Volatile acidity: the amount of acetic acid in wine, which at too high of levels
+  can lead to an unpleasant, vinegar taste.
+
+  - Citric acid: found in small quantities, acts as a preservative and adds ''freshness''
+  and flavor to wines.
+
+  - Residual sugar: the amount of sugar remaining after fermentation stops; rare to
+  find wines with less than 1 gram/liter.
+
   - Chlorides: the amount of salt in the wine.
-  - Free sulfur dioxide: the free form of SO2 exists in equilibrium between molecular SO2 (as a dissolved gas) and bisulfite ion.
+
+  - Free sulfur dioxide: the free form of SO2 exists in equilibrium between molecular
+  SO2 (as a dissolved gas) and bisulfite ion.
+
   - Total sulfur dioxide: amount of free and bound forms of S02.
-  - Density: the density of water is close to that of water depending on the percent alcohol and sugar content.
-  - pH: describes how acidic or basic a wine is on a scale from 0 (very acidic) to 14 (very basic).
+
+  - Density: the density of water is close to that of water depending on the percent
+  alcohol and sugar content.
+
+  - pH: describes how acidic or basic a wine is on a scale from 0 (very acidic) to
+  14 (very basic).
+
   - Sulphates: a wine additive which can contribute to sulfur dioxide gas (S02) levels.
+
   - Alcohol: the percent alcohol content of the wine.
+
   - Quality: a sensory score between 0 and 10 given by wine experts.
+
+  '
