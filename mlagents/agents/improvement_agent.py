@@ -1,0 +1,421 @@
+import json
+import math
+import os
+from mlagents.utils.metric_utils import get_best_value_from_history, get_previous_value_from_history
+import time
+from datetime import datetime, timedelta
+
+import numpy as np
+
+from mlagents.control import build_context, get_controller
+from mlagents.control.reward import DEFAULT_REWARD, get_reward_fn
+from mlagents.control.base import STRATEGIES
+from mlagents.control.strategy_contract import dostepne_strategie
+from mlagents.utils.extract_text import get_generated_code_from_messages
+from mlagents.state import MLState, ImprovementMessage, SolutionSnapshot
+from mlagents.utils.extract_text import extract_algorithm_from_code, get_execution_results_from_messages
+
+# Kontroler żyje w stanie (controller_state) — bez globalnego singletona.
+# Nazwę kontrolera wybiera się przez state["controller_name"] (domyślnie thompson,
+# czyli zachowanie identyczne z pracą mgr).
+DEFAULT_CONTROLLER = "thompson"
+
+
+def compute_run_state(state: MLState, messages: list, solution_history: list,
+                      best_value: float, last_delta: float) -> dict:
+    """Cechy stanu przebiegu — zmienna część kontekstu dla kontrolerów kontekstowych."""
+    max_iterations = max(state.get("max_iterations", 3), 1)
+    current_iteration = state.get("iteration_count", 0)
+
+    executions = failures = 0
+    for m in messages:
+        data = m.additional_kwargs if hasattr(m, "additional_kwargs") else (m if isinstance(m, dict) else {})
+        if data.get("type") == "code_execution":
+            executions += 1
+            if data.get("execution_status") == "error":
+                failures += 1
+
+    # plateau = ile ostatnich rozwiązań z rzędu nie pobiło rekordu
+    plateau = 0
+    best_so_far = None
+    for snap in solution_history:
+        v = snap.get("accuracy", 0)
+        if best_so_far is None or v > best_so_far:
+            best_so_far = v
+            plateau = 0
+        else:
+            plateau += 1
+
+    return {
+        "progress": min(current_iteration / max_iterations, 1.0),
+        "best_value": float(np.clip(best_value, 0.0, 1.0)),
+        "last_delta": float(np.clip(last_delta, -1.0, 1.0)),
+        "plateau": min(plateau / max_iterations, 1.0),
+        "fail_rate": (failures / executions) if executions else 0.0,
+    }
+
+
+def log_strategy_decision(state: MLState, record: dict) -> None:
+    """Dopisuje decyzję kontrolera do strategy_log.jsonl obok metryk iteracji.
+
+    Bez tego nie da się odtworzyć, którą strategię wybrano w której iteracji —
+    czego wymaga analiza jakościowa polityki kontrolera.
+    """
+    base_dir = state.get("solutions_base_dir")
+    if not base_dir:
+        return
+    name = state.get("dataset_name") or os.path.basename(
+        state.get("data_file_path", "unknown")).replace(".csv", "")
+    out_dir = os.path.join(base_dir, name)
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+        with open(os.path.join(out_dir, "strategy_log.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print(f"Nie udało się zapisać strategy_log: {e}")
+
+
+def improvement_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
+    time.sleep(3)
+    start = time.time()
+    #llm = ChatOpenAI(model="gpt-4o", temperature=0)
+
+    #validation_results = get_validation_results_from_messages(state.get("messages", []))
+    execution_results = get_execution_results_from_messages(state.get("messages", []))
+
+    current_iteration = state.get("iteration_count", 0)
+    max_iterations = state.get("max_iterations", 3)
+    #improvement_history = state.get("improvement_history", [])
+    solution_history = state.get("solution_history", [])
+    current_best = state.get("current_best_solution")
+    messages = state.get("messages", [])
+    focus_count = count_focus_attempts(messages)
+    print(f"Focus count: {focus_count}")
+
+    opt_config = state.get("optimization_config", {})
+    primary_metric = opt_config.get("primary_metric", "accuracy")
+    metric_direction = opt_config.get("metric_direction", "maximize")
+
+    model_metrics = execution_results.get("model_metrics", {})
+    primary_metric_normalized = primary_metric.replace(" ", "_")
+    _raw = model_metrics.get(primary_metric) or model_metrics.get(primary_metric_normalized)
+    # Brak metryki oznacza, że kod się nie wykonał — a to wina generatora, nie strategii.
+    # Wcześniej podstawiano tu 0, przez co strategia dostawała nagrodę -1 za awarię kodu
+    # (16,3% wszystkich nagród w zmierzonym przebiegu). Taką iterację pomijamy w uczeniu.
+    metrics_missing = _raw is None
+    current_value = float(_raw) if _raw is not None else 0.0
+
+    print(f"=== IMPROVEMENT: Optimizing {primary_metric} ({metric_direction}) ===")
+
+    controller_name = state.get("controller_name", DEFAULT_CONTROLLER)
+    controller_seed = state.get("controller_seed")
+    saved_state = state.get("controller_state") or state.get("bandit_state")
+    # Kontroler powstaje od nowa w każdej iteracji, więc ziarno MUSI zależeć od numeru
+    # iteracji. Inaczej generator losowy startuje z tej samej wartości i przy niezmienionym
+    # posteriorze wybór jest identyczny za każdym razem — kontroler przestaje eksplorować.
+    _seed = None if controller_seed is None else int(controller_seed) * 10_000 + current_iteration
+    strategy_bandit = get_controller(controller_name, seed=_seed, state=saved_state)
+    print(f"=== KONTROLER: {controller_name} (seed={controller_seed}, kontekstowy={strategy_bandit.contextual}) ===")
+
+    # Kontekst: metacechy zbioru (stałe w przebiegu) + stan przebiegu (zmienny co iterację).
+    best_for_ctx = get_best_value_from_history(solution_history, metric_direction)
+    # last_delta musi mierzyć zmianę wzgl. POPRZEDNIEGO rekordu — inaczej, jak w nagrodzie,
+    # byłoby zawsze <= 0 i cecha nie niosłaby żadnej informacji.
+    _prior = solution_history[:-1] if len(solution_history) > 1 else []
+    _best_prior = get_best_value_from_history(_prior, metric_direction) if _prior else current_value
+    run_state_now = compute_run_state(state, messages, solution_history, best_for_ctx,
+                                      current_value - _best_prior)
+    context_now = build_context(state.get("dataset_meta"), run_state_now)
+
+    if current_iteration >= max_iterations:
+        improvement_message = ImprovementMessage(
+            role="assistant",
+            content=f"Maximum iterations ({max_iterations}) reached. Stopping improvement attempts.",
+            type="improvement",
+            improvement_plan="Maximum iteration limit reached",
+            root_cause_analysis="Could not achieve satisfactory results within iteration limit",
+            recommended_actions=["Manual review required"],
+            restart_point="END",
+            change_focus="none"
+        )
+
+        existing_messages = state.get("messages", [])
+        end = time.time()
+        return create_return_state(state, existing_messages + [improvement_message], solution_history, current_best, response=None, duration=end-start, bandit=strategy_bandit)
+
+    # Warunki wstępne: strategia, która na tym zbiorze nie ma prawa nic zmienić,
+    # nie trafia do puli wyboru. Na 269 zapisanych decyzjach 29% naruszało warunek,
+    # a ich skuteczność była 1,8x niższa od pozostałych.
+    _dm = state.get("dataset_meta") or {}
+    try:
+        # zwraca słownik z kluczami generated_code / pipeline_code / model_code
+        _kod = (get_generated_code_from_messages(messages) or {}).get("generated_code", "") or ""
+    except Exception:
+        _kod = ""
+    dozwolone, blokady = dostepne_strategie(STRATEGIES, _dm, _kod, _dm.get("n_text_columns"))
+    if blokady:
+        for _s, _p in blokady.items():
+            print(f"  ZABLOKOWANA {_s}: {_p}")
+    print(f"  dozwolone strategie: {dozwolone}")
+
+    next_strategy = strategy_bandit.select(context_now, allowed=dozwolone)
+
+    if current_iteration > 0:
+        # POPRAWKA: validation_agent dopisuje bieżącą iterację do solution_history ZANIM
+        # tu trafimy, więc get_best_value_from_history(solution_history) zawierało current
+        # i delta wychodziła zawsze <= 0. Skutek: bonusy za rekord i za duży skok były
+        # martwym kodem, a każda poprawa dostawała karę za stagnację (-0.25). Rekord
+        # liczymy z historii BEZ bieżącej iteracji.
+        prior_history = solution_history[:-1] if len(solution_history) > 1 else []
+        best_value = get_best_value_from_history(prior_history, metric_direction) if prior_history else current_value
+        previous_value = get_previous_value_from_history(solution_history)
+
+        executed_strategy = state.get("change_focus")
+        times_used = focus_count.get(executed_strategy, 0)
+
+        reward_name = state.get("reward_fn", DEFAULT_REWARD)
+        if metrics_missing:
+            print(f"POMIJAM uczenie: brak metryk (kod się nie wykonał) — "
+                  f"strategia {executed_strategy} nie jest za to karana")
+        reward, detale = get_reward_fn(reward_name)(
+            current=current_value, best_before=best_value, previous=previous_value,
+            metric_direction=metric_direction, times_used=times_used)
+        relative_change = detale.get("relative_change_pct", 100.0 * detale.get("raw", 0.0))
+
+        print(f"NAGRODA ({reward_name}) dla {executed_strategy}: {reward:+.3f}")
+        print(f"  wynik={current_value:.4f}  rekord_przed={best_value:.4f}  "
+              f"poprzedni={previous_value:.4f}  kierunek={metric_direction}")
+        print(f"  szczegoly: {detale}")
+
+
+        prev_context = state.get("last_context")
+        prev_context = np.array(prev_context, dtype=float) if prev_context else context_now
+        if not metrics_missing:
+            strategy_bandit.update(executed_strategy, reward, prev_context)
+            print(f"Zaktualizowano kontroler: {executed_strategy} nagrodą {reward:.3f}")
+
+        log_strategy_decision(state, {
+            "iteration": current_iteration,
+            "controller": controller_name,
+            "seed": controller_seed,
+            "reward_fn": reward_name,
+            "executed_strategy": executed_strategy,
+            "reward": round(float(reward), 4),
+            "metrics_missing": bool(metrics_missing),
+            "primary_metric": primary_metric,
+            "current_value": round(float(current_value), 6),
+            "best_value": round(float(best_value), 6),
+            "relative_change_pct": round(float(relative_change), 4),
+            "run_state": run_state_now,
+            "context": [round(float(v), 6) for v in prev_context],
+        })
+
+    improvement_message = ImprovementMessage(
+        role="assistant",
+        content=f"Bandit selected strategy: {next_strategy}",
+        type="improvement",
+        improvement_plan=f"Selected {next_strategy} using Thompson Sampling",
+        root_cause_analysis=f"Bandit algorithm chose {next_strategy} based on historical performance",
+        recommended_actions=[f"Execute {next_strategy} strategy"],
+        restart_point=get_restart_point_for_strategy(next_strategy),
+        change_focus=next_strategy
+    )
+
+    log_strategy_decision(state, {
+        "iteration": current_iteration,
+        "controller": controller_name,
+        "seed": controller_seed,
+        "selected_strategy": next_strategy,
+        "dozwolone": dozwolone,
+        "zablokowane": blokady,
+        "run_state": run_state_now,
+        "context": [round(float(v), 6) for v in context_now],
+    })
+
+    existing_messages = state.get("messages", [])
+    end = time.time()
+    return create_return_state(state, existing_messages + [improvement_message], solution_history, current_best,
+                               response=None, duration=end-start, change_focus=next_strategy,
+                               bandit=strategy_bandit, last_context=context_now)
+
+
+def create_solution_snapshot(state: MLState, iteration: int, accuracy: float,
+                             execution_results: dict) -> SolutionSnapshot:
+    generated_code = ""
+    messages = state.get("messages", [])
+
+    for message in reversed(messages):
+        msg_data = None
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_generation":
+            generated_code = msg_data.get("generated_code", "")
+            break
+
+    return SolutionSnapshot(
+        iteration=iteration,
+        accuracy=accuracy,
+        model_metrics=execution_results.get("model_metrics", {}),
+        data_analysis=state.get("data_analysis", {}),
+        target_analysis=state.get("target_analysis", {}),
+        feature_engineering=state.get("feature_engineering", {}),
+        generated_code=generated_code,
+        status="success" if accuracy > 0 else "failed",
+        timestamp=datetime.now().isoformat()
+    )
+
+
+def build_solution_history_context(solution_history: list, current_best: SolutionSnapshot, current_accuracy: float) -> str:
+    if not solution_history:
+        return "No previous solutions to compare with. This is the first iteration."
+
+    context_parts = []
+    context_parts.append("SOLUTION PERFORMANCE HISTORY:")
+
+    for solution in solution_history:
+        status_marker = "BEST" if current_best and solution['iteration'] == current_best['iteration'] else "    "
+        context_parts.append(
+            f"{status_marker} Iteration {solution['iteration']}: {solution['accuracy']:.3f} accuracy - {solution['status']}")
+
+    if current_best:
+        context_parts.append(f"\nBEST SOLUTION SO FAR:")
+        context_parts.append(f"- Accuracy: {current_best['accuracy']:.3f}")
+        context_parts.append(f"- Iteration: {current_best['iteration']}")
+        context_parts.append(f"- Algorithm: {extract_algorithm_from_code(current_best.get('generated_code', ''))}")
+
+        if current_accuracy > 0:
+            improvement = current_accuracy - current_best["accuracy"]
+            if improvement > 0.02:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} (+{improvement:.3f}) - SIGNIFICANT IMPROVEMENT!")
+            elif improvement > 0:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} (+{improvement:.3f}) - marginal improvement")
+            elif improvement < -0.02:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} ({improvement:.3f}) - SIGNIFICANT DEGRADATION")
+            else:
+                context_parts.append(
+                    f"- CURRENT RESULT: {current_accuracy:.3f} ({improvement:.3f}) - similar performance")
+    else:
+        context_parts.append("\nNo successful solutions yet.")
+
+    return "\n".join(context_parts)
+
+
+
+
+
+def create_return_state(state: MLState, messages: list, solution_history: list, best_solution: SolutionSnapshot,
+                        response, duration, improvement_history: list = None, change_focus: str = None,
+                        bandit=None, last_context=None) -> MLState:
+    if improvement_history is None:
+        improvement_history = state.get("improvement_history", [])
+
+    print(f"=== CREATE RETURN STATE DEBUG ===")
+    print(f"Solution history length: {len(solution_history)}")
+    print(f"Best solution: {best_solution.get('accuracy', 'None') if best_solution else 'None'}")
+    print(f"Change focus: {change_focus}")
+    print("=== END RETURN STATE DEBUG ===")
+    total_tokens = 0
+    if response is not None:
+        total_tokens = response.usage_metadata.get('total_tokens', 0)
+    return {
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
+        "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0) + 1,
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": improvement_history,
+        "messages": messages,
+        "data_analysis": state.get("data_analysis", {}),
+        "target_analysis": state.get("target_analysis", {}),
+        "optimization_config": state.get("optimization_config"),
+        "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": solution_history,
+        "current_best_solution": best_solution,
+        "change_focus": change_focus,
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
+        "total_tokens": state.get("total_tokens", 0) + total_tokens,
+        "dataset_description": state.get("dataset_description", ""),
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {}),
+        "bandit_state": bandit.to_dict() if bandit else state.get("bandit_state"),
+        "reward_fn": state.get("reward_fn", DEFAULT_REWARD),
+        # nowa strategia = nowy licznik prób kontraktu
+        "contract_attempts": 0,
+        "controller_name": state.get("controller_name", DEFAULT_CONTROLLER),
+        "controller_seed": state.get("controller_seed"),
+        "controller_state": bandit.to_dict() if bandit else state.get("controller_state"),
+        "dataset_meta": state.get("dataset_meta"),
+        "last_context": (list(last_context) if last_context is not None else state.get("last_context")),
+    }
+
+
+def get_validation_results_from_messages(messages) -> dict:
+    for message in reversed(messages):
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "validation":
+            return {
+                "validation_status": msg_data.get("validation_status", ""),
+                "model_assessment": msg_data.get("model_assessment", ""),
+                "improvement_suggestions": msg_data.get("improvement_suggestions", []),
+                "performance_analysis": msg_data.get("performance_analysis", {}),
+                "requirements_met": msg_data.get("requirements_met", {})
+            }
+    return {}
+
+def count_focus_attempts(messages):
+    focus_counts = {}
+    for message in messages:
+        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("change_focus"):
+            focus = message.additional_kwargs.get("change_focus", "")
+            focus_counts[focus] = focus_counts.get(focus, 0) + 1
+    return focus_counts
+
+
+def get_previous_accuracy_from_history(solution_history):
+    if len(solution_history) < 2:
+        return 0
+    return solution_history[-2].get('accuracy', 0)
+
+def get_previous_strategy_from_messages(messages):
+    for message in reversed(messages[:-4]):
+        if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "improvement":
+            return message.additional_kwargs.get("change_focus", "HYPERPARAMETERS")
+    return "HYPERPARAMETERS"
+
+def get_restart_point_for_strategy(strategy):
+    mapping = {
+        'HYPERPARAMETERS': 'code_generator_agent',
+        'ALGORITHM_SELECTION': 'code_generator_agent',
+        'feature_selection': 'feature_agent',
+        'scaling_method': 'feature_agent',
+        'encoding_method': 'feature_agent',
+        'class_balancing': 'feature_agent'
+    }
+    return mapping.get(strategy, 'code_generator_agent')
+
+def get_best_accuracy_from_history(solution_history):
+    if not solution_history:
+        return 0
+
+    best_accuracy = 0
+    for solution in solution_history:
+        accuracy = solution.get("accuracy", 0)
+        if accuracy > best_accuracy:
+            best_accuracy = accuracy
+    return best_accuracy

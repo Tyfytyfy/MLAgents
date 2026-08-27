@@ -1,0 +1,621 @@
+import json
+import subprocess
+import tempfile
+import os
+import textwrap
+import time
+import traceback
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+from dotenv import load_dotenv
+from langchain_core.messages import HumanMessage
+from langchain_openai import ChatOpenAI
+
+from mlagents.agents.debugger_agent import extract_message_data
+from mlagents.paths import AGENT_SOLUTIONS_DIR, RESULTS_DIR
+from mlagents.control.strategy_contract import (SEKCJA_STRATEGII, informacja_zwrotna,
+                                                 odcisk_konfiguracji, sprawdz_kontrakt,
+                                                 wytnij_sekcje)
+from mlagents.state import MLState, CodeExecutionMessage
+from mlagents.utils.smoke_run import uruchom_probnie
+from mlagents.utils.static_check import sprawdz as sprawdz_statycznie
+
+previous_code_hashes = set()
+SOLUTIONS_DIR = str(RESULTS_DIR / "generated_solutions")
+
+load_dotenv()
+
+
+def code_executor_agent_node(state: MLState) -> MLState:
+    print(state.get('execution_time'))
+    print(state.get('total_tokens'))
+    global previous_code_hashes
+    start = time.time()
+    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    response = None
+
+    current_iteration = state.get("iteration_count", 0)
+    messages = state.get("messages", [])
+
+    SOLUTIONS_DIR = get_solutions_dir(state)
+
+    if current_iteration == 0:
+        for old_file in Path(SOLUTIONS_DIR).glob("metrics_iteration_*.json"):
+            old_file.unlink()
+            print(f"Cleaned old metrics: {old_file.name}")
+        for old_file in Path(SOLUTIONS_DIR).glob("code_*.py"):
+            old_file.unlink()
+            print(f"Cleaned old code: {old_file.name}")
+
+    code_gen_messages_count = 0
+    for m in messages:
+        msg_type = ""
+        if isinstance(m, dict):
+            msg_type = m.get("type", "")
+        elif hasattr(m, "additional_kwargs"):
+            msg_type = m.additional_kwargs.get("type", "")
+
+        if msg_type == "code_generation":
+            code_gen_messages_count += 1
+
+    generated_code = ""
+
+    for message in reversed(messages):
+        msg_data = None
+
+        if hasattr(message, 'additional_kwargs'):
+            msg_data = message.additional_kwargs
+        elif isinstance(message, dict):
+            msg_data = message
+
+        if msg_data and msg_data.get("type") == "code_generation":
+            generated_code = msg_data.get("generated_code", "")
+            break
+
+    if not generated_code:
+        error_message = CodeExecutionMessage(
+            role="assistant",
+            content="Code execution failed: No generated code found",
+            type="code_execution",
+            execution_status="error",
+            model_metrics={},
+            execution_logs="",
+            error_details="No generated code available for execution",
+            saved_model_path="",
+            feature_importance={}
+        )
+        end_time = time.time()
+        existing_messages = state.get("messages", [])
+        return create_return_state(state, existing_messages + [error_message], response=None, duration=end_time - start)
+
+    existing_files = [f for f in os.listdir(SOLUTIONS_DIR) if f.startswith(f"code_{current_iteration}_")]
+    revision = len(existing_files)
+    save_path = os.path.join(SOLUTIONS_DIR, f"code_{current_iteration}_{revision}.py")
+
+    try:
+        with open(save_path, "w", encoding="utf-8") as f:
+            f.write(generated_code)
+        print(f"Saved generated code to: {save_path}")
+    except Exception as e:
+        print(f"Failed to save code file: {e}")
+
+    print("=== CODE DUPLICATE CHECK ===")
+    print(f"Current iteration: {current_iteration}, Revision: {revision}")
+
+    # Odcisk KONFIGURACJI zamiast MD5 pliku: MD5 wykrywał 30% powtórzeń, odcisk 52%,
+    # bo ignoruje komentarze i nazwy zmiennych, a patrzy na użyte klasy sklearn
+    # oraz na znormalizowaną sekcję hiperparametrów.
+    code_hash = odcisk_konfiguracji(generated_code)
+    seen_hashes = state.get("seen_code_hashes", [])
+
+    max_duplicates = state.get("max_duplicate_attempts", 3)
+    duplicate_count = state.get("duplicate_count", 0)
+
+    if code_hash in seen_hashes:
+        duplicate_count += 1
+        print(f"!!! DUPLICATE CODE DETECTED (hash={code_hash[:8]}, attempt {duplicate_count}/{max_duplicates}) !!!")
+        prev_metrics = {}
+        for msg in reversed(messages):
+            msg_data = extract_message_data(msg)
+            if msg_data and msg_data.get("type") == "code_execution" and msg_data.get("execution_status") == "success":
+                prev_metrics = msg_data.get("model_metrics", {})
+                break
+
+        # If too many duplicates in a row — escalate to improvement_agent to change strategy
+        dup_status = "duplicate_escalate" if duplicate_count >= max_duplicates else "duplicate"
+
+        dup_message = CodeExecutionMessage(
+            role="assistant",
+            content=f"DUPLICATE CODE (attempt {duplicate_count}/{max_duplicates}) — execution skipped",
+            type="code_execution",
+            execution_status=dup_status,
+            model_metrics=prev_metrics,
+            execution_logs=f"DUPLICATE #{duplicate_count}: skipped, code identical to a previous iteration",
+            error_details=f"Duplicate code detected {duplicate_count}x — improvement strategy may be exhausted.",
+            saved_model_path="",
+            feature_importance={}
+        )
+        end_time = time.time()
+        existing_messages = state.get("messages", [])
+        return create_return_state(state, existing_messages + [dup_message],
+                                   response=None, duration=end_time - start,
+                                   seen_code_hashes=seen_hashes,
+                                   duplicate_count=duplicate_count)
+
+    # --- KONTRAKT STRATEGII ---------------------------------------------------
+    # Czy żądana strategia faktycznie znalazła odzwierciedlenie w kodzie. Pomiar na
+    # zapisanych przebiegach: class_balancing realizowało się w 22% użyć. Bez tego
+    # etykieta akcji nie odpowiada akcji i kontroler uczy się z przestawionych etykiet.
+    change_focus = state.get("change_focus")
+    _kody = [d.get("generated_code", "") for d in
+             (extract_message_data(m) or {} for m in messages)
+             if d and d.get("type") == "code_generation"]
+    poprzedni_kod = _kody[-2] if len(_kody) >= 2 else ""
+    max_prob_kontraktu = state.get("max_contract_attempts", 2)
+    proby_kontraktu = state.get("contract_attempts", 0)
+
+    if change_focus and state.get("enforce_contract", False):
+        ok, powod = sprawdz_kontrakt(change_focus, poprzedni_kod, generated_code)
+        if not ok and proby_kontraktu < max_prob_kontraktu:
+            proby_kontraktu += 1
+            sek = SEKCJA_STRATEGII.get(change_focus, "FEATURE_ENGINEERING")
+            print(f"!!! KONTRAKT NIEZREALIZOWANY ({proby_kontraktu}/{max_prob_kontraktu}): {powod}")
+            fb = informacja_zwrotna(change_focus, powod, sek,
+                                    wytnij_sekcje(generated_code, sek),
+                                    state.get("seen_code_hashes", []))
+            msg = CodeExecutionMessage(
+                role="assistant",
+                content=f"KONTRAKT NIEZREALIZOWANY ({proby_kontraktu}/{max_prob_kontraktu})",
+                type="code_execution", execution_status="contract_failed",
+                model_metrics={}, execution_logs=powod, error_details=fb,
+                saved_model_path="", feature_importance={})
+            end_time = time.time()
+            return create_return_state(state, state.get("messages", []) + [msg],
+                                       response=None, duration=end_time - start,
+                                       seen_code_hashes=seen_hashes,
+                                       duplicate_count=duplicate_count,
+                                       contract_attempts=proby_kontraktu,
+                                       previous_generated_code=poprzedni_kod)
+        if not ok:
+            print(f"!!! KONTRAKT NIEZREALIZOWANY po {proby_kontraktu} próbach — "
+                  f"wykonuję, ale strategia NIE będzie księgowana")
+
+    seen_hashes = seen_hashes + [code_hash]
+
+    # --- TANIE ODSIEWANIE ZŁEGO KODU -----------------------------------------
+    # 1) analiza statyczna: składnia i nieistniejące nazwy (ułamek sekundy)
+    # 2) próbne uruchomienie na stratyfikowanej próbce (ok. 2 s)
+    # Na zmierzonym przebiegu odsiewa 56% generacji, które i tak padłyby po
+    # kilkunastu minutach treningu. Błąd trafia zwykłą ścieżką do debuggera.
+    if state.get("prescreen", True):
+        ok_stat, opis = sprawdz_statycznie(generated_code)
+        if not ok_stat:
+            print(f"ODSIEW STATYCZNY: {opis.splitlines()[-1][:120]}")
+        else:
+            ok_stat, opis = uruchom_probnie(generated_code, state["data_file_path"],
+                                            (state.get("target_analysis") or {}).get("target_variable"))
+            if not ok_stat:
+                print(f"ODSIEW PRÓBNY: {opis.splitlines()[-1][:120]}")
+        if not ok_stat:
+            msg = CodeExecutionMessage(
+                role="assistant", content="Kod odrzucony przed uruchomieniem",
+                type="code_execution", execution_status="error", model_metrics={},
+                execution_logs=opis, error_details=opis,
+                saved_model_path="", feature_importance={})
+            end_time = time.time()
+            return create_return_state(state, state.get("messages", []) + [msg],
+                                       response=None, duration=end_time - start,
+                                       seen_code_hashes=seen_hashes,
+                                       duplicate_count=duplicate_count)
+
+    execution_result = execute_python_code_with_auto_install(
+        generated_code, state["data_file_path"],
+        budzet_sekund=state.get("execution_timeout") or DOMYSLNY_BUDZET_SEKUND)
+
+    if execution_result["status"] == "error":
+        print("\n" + "!" * 50)
+        print("CRITICAL EXECUTION ERROR")
+        print("!" * 50)
+        print("ERROR DETAILS:")
+        print(execution_result['error'])
+        print("-" * 50)
+        print("FULL EXECUTION LOGS:")
+        print(execution_result['logs'])
+        print("!" * 50 + "\n")
+
+        analysis_prompt = f"""
+        Analyze this code execution error:
+
+        Generated Code:
+        {generated_code[:1000]}...
+
+        Error Details:
+        {execution_result['error']}
+
+        Execution Logs:
+        {execution_result['logs']}
+
+        Provide analysis of what went wrong and suggestions for fixes.
+        """
+
+        response = llm.invoke([HumanMessage(content=analysis_prompt)])
+        error_analysis = response.content
+    else:
+        error_analysis = ""
+
+    execution_message = CodeExecutionMessage(
+        role="assistant",
+        content=f"Code execution {execution_result['status']}: {execution_result.get('summary', '')}",
+        type="code_execution",
+        execution_status=execution_result["status"],
+        model_metrics=execution_result.get("metrics", {}),
+        execution_logs=execution_result["logs"],
+        error_details=execution_result.get("error", "") + "\n" + error_analysis,
+        saved_model_path=execution_result.get("model_path", ""),
+        feature_importance=execution_result.get("feature_importance", {})
+    )
+
+    save_iteration_metrics(state, execution_result, current_iteration)
+
+    if execution_result.get('metrics'):
+        print(f"Metrics: {execution_result['metrics']}")
+    if execution_result.get('feature_importance'):
+        print(f"Feature Importance: {execution_result['feature_importance']}")
+
+    existing_messages = state.get("messages", [])
+    end = time.time()
+    return create_return_state(state, existing_messages + [execution_message], response, duration=end - start)
+
+# Budżet czasowy na jedno wykonanie wygenerowanego kodu.
+# Baseline'y (AutoGluon/FLAML) liczą się z limitem 60 s na fold, czyli ok. 10 min na zbiór.
+# Wcześniejsze 6000 s dawało agentowi 100 minut na KAŻDĄ z 10 iteracji, co czyniło
+# porównanie z AutoML nieuczciwym i wydłużało badanie do kilkunastu godzin.
+# Przekroczenie budżetu trafia zwykłą ścieżką do debuggera, który generuje tańszy wariant.
+DOMYSLNY_BUDZET_SEKUND = 900
+
+
+def execute_python_code_with_auto_install(code: str, file_path: str,
+                                          budzet_sekund: int = DOMYSLNY_BUDZET_SEKUND) -> dict:
+    try:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            print(f"=== EXECUTION DEBUG ===")
+
+            data_file = os.path.join(temp_dir, "data.csv")
+            import shutil
+            shutil.copy2(file_path, data_file)
+
+            data_file_python = data_file.replace("\\", "/")
+
+            import re
+            modified_code = re.sub(
+                r"pd\.read_csv\s*\(\s*['\"][^'\"]*['\"]",
+                f"pd.read_csv('{data_file_python}'",
+                code
+            )
+
+            if "pd.read_csv(" not in modified_code and "read_csv(" not in modified_code:
+                print("WARNING: No pd.read_csv found, adding data loading code")
+                data_loading = f"""
+import pandas as pd
+import numpy as np
+
+data = pd.read_csv('{data_file_python}')
+
+"""
+                modified_code = data_loading + modified_code
+            else:
+                print("Found pd.read_csv in code")
+
+            auto_install_code = textwrap.dedent(f"""
+            import subprocess
+            import sys
+            import traceback
+
+            try:
+                import pandas as pd
+                import numpy as np
+                from sklearn.preprocessing import StandardScaler, MinMaxScaler, LabelEncoder, OneHotEncoder, RobustScaler
+                from sklearn.model_selection import train_test_split, cross_val_score, KFold, StratifiedKFold
+                from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score
+                from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier, AdaBoostClassifier
+                from sklearn.linear_model import LogisticRegression
+                from sklearn.svm import SVC
+                from sklearn.tree import DecisionTreeClassifier
+                from sklearn.neighbors import KNeighborsClassifier
+            except Exception as e:
+                print(f"Safety import warning: {{e}}")
+
+            def install_package(package):
+                try:
+                    subprocess.check_call([sys.executable, "-m", "pip", "install", package])
+                    print(f"Successfully installed {{package}}")
+                except Exception as e:
+                    print(f"Failed to install {{package}}: {{e}}")
+
+            try:
+                import imblearn
+            except ImportError:
+                print("Installing imbalanced-learn...")
+                install_package("imbalanced-learn")
+                import imblearn
+
+            try:
+                import xgboost
+            except ImportError:
+                print("Installing xgboost...")
+                install_package("xgboost")
+                import xgboost
+
+            try:
+                import optuna
+            except ImportError:
+                print("Installing optuna...")
+                install_package("optuna")
+                import optuna
+            """)
+
+            full_code = auto_install_code + "\n" + modified_code
+
+            code_file = os.path.join(temp_dir, "ml_pipeline.py")
+            with open(code_file, "w", encoding="utf-8") as f:
+                f.write(full_code)
+
+            result = subprocess.run(
+                [sys.executable, code_file],
+                cwd=temp_dir,
+                capture_output=True,
+                text=True,
+                timeout=budzet_sekund
+            )
+
+            if result.returncode == 0:
+                output = result.stdout
+                metrics = extract_metrics_from_output(output)
+                feature_importance = extract_feature_importance(temp_dir, output)
+
+                print("=== EXECUTION SUCCESS DEBUG ===")
+
+                return {
+                    "status": "success",
+                    "logs": output,
+                    "metrics": metrics,
+                    "feature_importance": feature_importance,
+                    "summary": "Code executed successfully with auto-install",
+                    "model_path": ""
+                }
+            else:
+                print("!!! SUBPROCESS ERROR START !!!")
+                print(result.stderr)
+                print("!!! SUBPROCESS ERROR END !!!")
+                return {
+                    "status": "error",
+                    "logs": result.stdout,
+                    "error": result.stderr,
+                    "summary": "Code execution failed",
+                    "feature_importance": {},
+                    "model_path": ""
+                }
+
+    except subprocess.TimeoutExpired:
+        print("!!! TIMEOUT EXPIRED !!!")
+        return {
+            "status": "error",
+            "logs": "",
+            "error": "Code execution timed out after 10 minutes",
+            "summary": "Execution timeout",
+            "feature_importance": {},
+            "model_path": ""
+        }
+    except Exception as e:
+        print(f"!!! EXCEPTION CAUGHT: {e} !!!")
+        print(traceback.format_exc())
+        return {
+            "status": "error",
+            "logs": "",
+            "error": f"Execution error: {str(e)}\n{traceback.format_exc()}",
+            "summary": "Execution exception",
+            "feature_importance": {},
+            "model_path": ""
+        }
+
+
+def create_return_state(state: MLState, messages: list, response, duration, seen_code_hashes=None,
+                        duplicate_count=None, contract_attempts=None,
+                        previous_generated_code=None) -> MLState:
+    total_tokens = 0
+    if response is not None:
+        total_tokens = response.usage_metadata.get('total_tokens', 0)
+    if seen_code_hashes is None:
+        seen_code_hashes = state.get("seen_code_hashes", [])
+    if duplicate_count is None:
+        duplicate_count = state.get("duplicate_count", 0)
+    return {
+        "data_file_path": state["data_file_path"],
+        "data_summary": state["data_summary"],
+        "user_objective": state["user_objective"],
+        "iteration_count": state.get("iteration_count", 0),
+        "max_iterations": state.get("max_iterations", 3),
+        "improvement_history": state.get("improvement_history", []),
+        "messages": messages,
+        "data_analysis": state.get("data_analysis", {}),
+        "target_analysis": state.get("target_analysis", {}),
+        "optimization_config": state.get("optimization_config"),
+        "feature_engineering": state.get("feature_engineering", {}),
+        "solution_history": state.get("solution_history", []),
+        "current_best_solution": state.get("current_best_solution"),
+        "change_focus": state.get("change_focus"),
+        "execution_time": state.get("execution_time", timedelta(0)) + timedelta(seconds=duration),
+        "total_tokens": state.get("total_tokens", 0) + total_tokens,
+        "dataset_description": state.get("dataset_description", ""),
+        "feature_importance": state.get("feature_importance", {}),
+        "validation_questions": state.get("validation_questions", {}),
+        "research_results": state.get("research_results", []),
+        "search_validation_results": state.get("search_validation_results", {}),
+        "seen_code_hashes": seen_code_hashes,
+        "duplicate_count": duplicate_count,
+        "max_duplicate_attempts": state.get("max_duplicate_attempts", 3),
+        "contract_attempts": (contract_attempts if contract_attempts is not None
+                              else state.get("contract_attempts", 0)),
+        "max_contract_attempts": state.get("max_contract_attempts", 2),
+        "previous_generated_code": (previous_generated_code if previous_generated_code is not None
+                                    else state.get("previous_generated_code", "")),
+        "debug_count": state.get("debug_count", 0),
+        "max_debug_attempts": state.get("max_debug_attempts", 3),
+        "dataset_name": state.get("dataset_name", ""),
+    }
+
+
+def extract_feature_importance(temp_dir: str, output: str) -> dict:
+    feature_importance = {}
+
+    try:
+        importance_file = os.path.join(temp_dir, "feature_importance.json")
+        if os.path.exists(importance_file):
+            with open(importance_file, 'r') as f:
+                feature_importance = json.load(f)
+            print(f"=== FEATURE IMPORTANCE LOADED FROM FILE ===")
+            print(feature_importance)
+        else:
+            print("=== EXTRACTING FEATURE IMPORTANCE FROM LOGS ===")
+            lines = output.split('\n')
+            for line in lines:
+                line = line.strip()
+                if ':' in line and any(keyword in line.lower() for keyword in ['feature', 'importance', 'coefficient']):
+                    try:
+                        parts = line.split(':')
+                        if len(parts) == 2:
+                            feature_name = parts[0].strip()
+                            importance_value = float(parts[1].strip())
+                            feature_importance[feature_name] = importance_value
+                    except:
+                        continue
+
+    except Exception as e:
+        print(f"Error extracting feature importance: {e}")
+
+    return feature_importance
+
+
+def _normalize_metric_key(key: str) -> str | None:
+    if 'accuracy' in key and 'weighted' not in key:
+        return 'accuracy'
+    elif 'roc' in key or 'auc' in key:
+        return 'roc_auc'
+    elif 'f1' in key:
+        return 'f1_score'
+    elif 'precision' in key:
+        return 'precision'
+    elif 'recall' in key:
+        return 'recall'
+    elif 'mse' in key:
+        return 'mse'
+    elif 'mae' in key:
+        return 'mae'
+    elif 'r2' in key or 'r-squared' in key:
+        return 'r2_score'
+    return None
+
+
+def _parse_metric_value(value_str: str) -> float | None:
+    import re
+    try:
+        match = re.search(r'\d+\.\d+|\d+', value_str)
+        if match:
+            val = float(match.group())
+            if val > 1.0:
+                val = val / 100.0
+            if 0.0 <= val <= 1.0:
+                return val
+    except:
+        pass
+    return None
+
+
+def extract_metrics_from_output(output: str) -> dict:
+    import re
+    metrics = {}
+    folds = {}  # fold_num -> {metric: value}
+    lines = output.split('\n')
+
+    fold_pattern = re.compile(r'^fold\s+(\d+)\s+(.+)$', re.IGNORECASE)
+
+    for line in lines:
+        line = line.strip()
+        if not line or ':' not in line:
+            continue
+
+        parts = line.split(':', 1)
+        key = parts[0].strip()
+        value_str = parts[1].strip()
+
+        if len(key) > 60:
+            continue
+
+        key_lower = key.lower()
+
+        # Check for per-fold metric: "Fold X MetricName: value"
+        fold_match = fold_pattern.match(key_lower)
+        if fold_match:
+            fold_num = int(fold_match.group(1))
+            metric_part = fold_match.group(2).strip()
+            normalized_key = _normalize_metric_key(metric_part)
+            if normalized_key:
+                val = _parse_metric_value(value_str)
+                if val is not None:
+                    if fold_num not in folds:
+                        folds[fold_num] = {}
+                    folds[fold_num][normalized_key] = val
+            continue
+
+        # Mean metric line
+        normalized_key = _normalize_metric_key(key_lower)
+        if normalized_key:
+            val = _parse_metric_value(value_str)
+            if val is not None:
+                metrics[normalized_key] = val
+
+    # Convert folds dict to sorted list
+    if folds:
+        max_fold = max(folds.keys())
+        folds_list = []
+        for i in range(1, max_fold + 1):
+            folds_list.append(folds.get(i, {}))
+        metrics["folds"] = folds_list
+
+    print(f"=== PARSED METRICS: {metrics} ===")
+    if folds:
+        print(f"=== PARSED {len(folds)} FOLDS ===")
+    return metrics
+
+
+def get_solutions_dir(state: MLState) -> str:
+    dataset_name = state.get("data_file_path", "unknown")
+    if "/" in dataset_name or "\\" in dataset_name:
+        dataset_name = os.path.basename(dataset_name).replace(".csv", "")
+
+    base_dir = state.get("solutions_base_dir", str(AGENT_SOLUTIONS_DIR))
+    solutions_dir = os.path.join(base_dir, dataset_name)
+    os.makedirs(solutions_dir, exist_ok=True)
+    return solutions_dir
+
+def save_iteration_metrics(state: MLState, execution_result: dict, iteration: int):
+    solutions_dir = get_solutions_dir(state)
+    metrics_file = os.path.join(solutions_dir, f"metrics_iteration_{iteration}.json")
+
+    metrics_data = {
+        "iteration": iteration,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "status": execution_result.get("status", "unknown"),
+        "metrics": execution_result.get("metrics", {}),
+        "execution_logs": execution_result.get("logs", ""),
+        "error_details": execution_result.get("error", "")
+    }
+
+    try:
+        with open(metrics_file, "w", encoding="utf-8") as f:
+            json.dump(metrics_data, f, indent=2)
+        print(f"Saved iteration metrics to: {metrics_file}")
+    except Exception as e:
+        print(f"Failed to save metrics: {e}")

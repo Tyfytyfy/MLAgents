@@ -1,0 +1,28 @@
+"""Kontrolery pętli poprawy — rejestr i fabryka.
+
+    from mlagents.control import get_controller
+    ctrl = get_controller("lints", seed=0)
+"""
+
+from mlagents.control.base import STRATEGIES, RUN_STATE_FEATURE_NAMES, StrategyController
+from mlagents.control.context import CONTEXT_DIM, CONTEXT_FEATURE_NAMES, build_context
+from mlagents.control.lints import LinTSController
+from mlagents.control.thompson import ThompsonController
+
+CONTROLLERS = {
+    ThompsonController.name: ThompsonController,
+    LinTSController.name: LinTSController,
+}
+
+
+def get_controller(name: str, seed: int | None = None, state: dict | None = None) -> StrategyController:
+    if name not in CONTROLLERS:
+        raise ValueError(f"Nieznany kontroler '{name}'. Dostępne: {sorted(CONTROLLERS)}")
+    ctrl = CONTROLLERS[name](seed=seed)
+    if state:
+        ctrl.from_dict(state)
+    return ctrl
+
+
+__all__ = ["get_controller", "CONTROLLERS", "STRATEGIES", "StrategyController",
+           "build_context", "CONTEXT_DIM", "CONTEXT_FEATURE_NAMES", "RUN_STATE_FEATURE_NAMES"]

@@ -1,0 +1,27 @@
+# --- sekrety ---
+.env
+
+# --- python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# --- dane: config.yaml zostaje w repo, csv nie (duże, odtwarzalne) ---
+data/**/*.csv
+data/raw/
+
+# --- wyniki uruchomień (lokalne, odtwarzalne) ---
+results/
+
+# --- archiwum: kod i małe dane zostają, 3 wielkie csv nie ---
+archive/mgr_examples/heart_big/heart_2022_no_nans.csv
+archive/mgr_examples/heart_big_nans/heart_2022_with_nans.csv
+archive/mgr_examples/diabetes_big/diabetes_dataset.csv
+archive/mgr_examples/**/generated_solutions/
+
+# --- narzędzia ---
+.idea/
+.langgraph_api/
+.ipynb_checkpoints/

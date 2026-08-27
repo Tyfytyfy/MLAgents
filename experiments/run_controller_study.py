@@ -1,0 +1,255 @@
+"""
+Porównanie kontrolerów pętli poprawy: bezkontekstowy Thompson Sampling (stan obecny)
+vs kontekstowy LinTS na metacechach zbioru + stanie przebiegu.
+
+Każdy przebieg = jeden (kontroler, seed, zbiór). Wyniki lądują w osobnym drzewie,
+żeby nie mieszać się z historycznymi wynikami z benchmark_runner.
+
+Regimy stanu kontrolera:
+  thompson         — stan resetowany dla każdego zbioru (dokładnie jak dziś w repo)
+  lints            — stan dzielony między zbiorami w obrębie seeda; to jest sedno
+                     kontekstowego wariantu: model uczy się, które strategie działają
+                     przy jakich metacechach, więc musi zobaczyć więcej niż jeden zbiór
+  thompson_shared  — bezkontekstowy, ale ze stanem dzielonym; ramię kontrolne,
+                     które oddziela wpływ "kontekstu" od wpływu "transferu między zbiorami"
+
+Użycie:
+    python -m experiments.run_controller_study
+    python -m experiments.run_controller_study --arms thompson lints thompson_shared --seeds 0 1 2
+    python -m experiments.run_controller_study --dry-run
+"""
+
+import argparse
+import json
+import sys
+import traceback
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+import yaml
+from dotenv import load_dotenv
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from mlagents.meta.features import extract_meta_features
+from mlagents.paths import RESULTS_DIR, SUITE_CC18, SUITE_CTR23, SUITE_MGR26
+from mlagents.utils.data_utils import create_data_summary_from_string
+from mlagents.workflow import create_ml_workflow
+
+load_dotenv()
+
+STUDY_DIR = RESULTS_DIR / "controller_study"
+
+# Zbiory wybrane na podstawie historycznych wyników: niski sufit baseline'u,
+# wysoka wariancja agenta między przebiegami, trzy różne profile danych.
+SUITES = {"cc18": SUITE_CC18, "ctr23": SUITE_CTR23, "mgr_26": SUITE_MGR26}
+
+# Zbiory z OpenML-CC18 wybrane sondażem analysis/suite_difficulty.py: wszystkie trudne
+# (las losowy 0.52-0.59) i maksymalnie rozsunięte na metacechach, które kontekst rozróżnia.
+DEFAULT_SUITE = "cc18"
+EXECUTION_TIMEOUT = 900   # sekundy na jedno wykonanie wygenerowanego kodu
+DEFAULT_DATASETS = ["cmc", "steel-plates-fault", "mfeat-morphological"]
+
+# arm -> (nazwa kontrolera, czy stan przechodzi między zbiorami)
+ARMS = {
+    "thompson":        ("thompson", False),
+    "lints":           ("lints",    True),
+    "thompson_shared": ("thompson", True),
+}
+
+
+def load_config(suite_dir: Path, name: str) -> dict:
+    cfg_path = suite_dir / name / "config.yaml"
+    if not cfg_path.exists():
+        raise FileNotFoundError(f"Brak config.yaml dla {name}: {cfg_path}")
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    cfg["_name"] = name
+    cfg["_dataset_path"] = suite_dir / name / cfg["dataset_path"]
+    return cfg
+
+
+def build_state(cfg: dict, meta: dict, controller: str, seed: int,
+                controller_state: dict | None, solutions_dir: Path, max_iterations: int) -> dict:
+    df = pd.read_csv(cfg["_dataset_path"])
+    return {
+        "dataset_name": cfg["dataset_name"],
+        "data_file_path": str(cfg["_dataset_path"]),
+        "data_summary": create_data_summary_from_string(df.to_csv(index=False)),
+        "user_objective": cfg["objective"],
+        "dataset_description": cfg.get("dataset_description", ""),
+        "iteration_count": 0,
+        "max_iterations": max_iterations,
+        "max_debug_attempts": cfg.get("max_debug_attempts", 3),
+        "debug_count": 0,
+        "messages": [],
+        "improvement_history": [],
+        "data_analysis": {},
+        "target_analysis": {},
+        "optimization_config": {},
+        "feature_engineering": {},
+        "solution_history": [],
+        "current_best_solution": None,
+        "change_focus": None,
+        "execution_time": timedelta(0),
+        "total_tokens": 0,
+        "feature_importance": {},
+        "validation_questions": {},
+        "research_results": [],
+        "search_validation_results": {},
+        "solutions_base_dir": str(solutions_dir),
+        # budżet czasowy na wykonanie kodu — porównywalny z limitem baseline'ów AutoML
+        "execution_timeout": EXECUTION_TIMEOUT,
+        # --- sterowanie pętlą poprawy ---
+        "controller_name": controller,
+        "controller_seed": seed,
+        "controller_state": controller_state,
+        "dataset_meta": meta,
+        "last_context": None,
+    }
+
+
+def summarize(final_state: dict, cfg: dict, arm: str, seed: int) -> dict:
+    messages = final_state.get("messages", [])
+    best = final_state.get("current_best_solution") or {}
+    metrics = best.get("model_metrics", {})
+
+    successes = failures = 0
+    for m in messages:
+        d = m.additional_kwargs if hasattr(m, "additional_kwargs") else (m if isinstance(m, dict) else {})
+        if d.get("type") == "code_execution":
+            if d.get("execution_status") == "success":
+                successes += 1
+            elif d.get("execution_status") == "error":
+                failures += 1
+
+    history = [s.get("accuracy", 0) for s in final_state.get("solution_history", [])]
+    opt = final_state.get("optimization_config") or {}
+
+    return {
+        "arm": arm,
+        "seed": seed,
+        "dataset": cfg["dataset_name"],
+        "status": "success",
+        "primary_metric": opt.get("primary_metric"),
+        "metric_direction": opt.get("metric_direction"),
+        "best_value": max(history) if history else None,
+        "final_value": history[-1] if history else None,
+        "accuracy": metrics.get("accuracy"),
+        "precision": metrics.get("precision"),
+        "recall": metrics.get("recall"),
+        "f1_score": metrics.get("f1_score"),
+        "roc_auc": metrics.get("roc_auc"),
+        "iterations": final_state.get("iteration_count", 0),
+        "successful_executions": successes,
+        "failed_executions": failures,
+        "value_history": history,
+        "total_tokens": final_state.get("total_tokens", 0),
+        "execution_time": str(final_state.get("execution_time", "")),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--suite", default=DEFAULT_SUITE, choices=sorted(SUITES))
+    ap.add_argument("--datasets", nargs="+", default=DEFAULT_DATASETS)
+    ap.add_argument("--arms", nargs="+", default=["thompson", "lints"], choices=sorted(ARMS))
+    ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
+    ap.add_argument("--max-iterations", type=int, default=15)
+    ap.add_argument("--out", default=None, help="katalog wyników (domyślnie z sygnaturą czasu)")
+    ap.add_argument("--tag", default=None,
+                    help="sufiks pliku runs (runs_<tag>.jsonl) — pozwala puszczać wiele procesów równolegle "
+                         "do jednego katalogu bez nadpisywania się")
+    ap.add_argument("--dry-run", action="store_true", help="policz metacechy i wypisz plan, nic nie uruchamiaj")
+    args = ap.parse_args()
+
+    out_dir = Path(args.out) if args.out else STUDY_DIR / datetime.now().strftime("%Y%m%d_%H%M%S")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    runs_file = out_dir / (f"runs_{args.tag}.jsonl" if args.tag else "runs.jsonl")
+
+    suite_dir = SUITES[args.suite]
+    configs = {name: load_config(suite_dir, name) for name in args.datasets}
+
+    print("=" * 70)
+    print("BADANIE KONTROLERÓW PĘTLI POPRAWY")
+    print("=" * 70)
+    print(f"  zestaw : {args.suite}")
+    print(f"  zbiory : {', '.join(args.datasets)}")
+    print(f"  ramiona: {', '.join(args.arms)}")
+    print(f"  seedy  : {args.seeds}")
+    print(f"  budżet : {args.max_iterations} iteracji/przebieg")
+    print(f"  wyjście: {out_dir}")
+    print(f"  łącznie: {len(args.arms) * len(args.seeds) * len(args.datasets)} przebiegów")
+
+    print("\n--- metacechy zbiorów (kontekst dla kontrolerów kontekstowych) ---")
+    metas = {}
+    for name, cfg in configs.items():
+        df = pd.read_csv(cfg["_dataset_path"])
+        metas[name] = extract_meta_features(df, cfg.get("target_column"))
+        print(f"  {name:20} " + "  ".join(f"{k}={v:.3f}" for k, v in metas[name].items()))
+    (out_dir / "meta_features.json").write_text(json.dumps(metas, indent=2), encoding="utf-8")
+
+    if args.dry_run:
+        print("\n--dry-run: nic nie uruchamiam.")
+        return
+
+    done = set()
+    if runs_file.exists():
+        for line in runs_file.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+                done.add((r["arm"], r["seed"], r["dataset"]))
+            except Exception:
+                pass
+        if done:
+            print(f"\nWznawiam: {len(done)} przebiegów już zapisanych, zostaną pominięte.")
+
+    total = len(args.arms) * len(args.seeds) * len(args.datasets)
+    n = 0
+    for arm in args.arms:
+        controller, shared = ARMS[arm]
+        for seed in args.seeds:
+            # stan dzielony między zbiorami tylko w ramionach oznaczonych jako shared
+            carried_state = None
+            state_path = out_dir / "controller_states" / f"{arm}_seed{seed}.json"
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            if shared and state_path.exists():
+                carried_state = json.loads(state_path.read_text(encoding="utf-8"))
+
+            for name in args.datasets:
+                n += 1
+                cfg = configs[name]
+                if (arm, seed, cfg["dataset_name"]) in done:
+                    print(f"\n[{n}/{total}] POMIJAM {arm} seed={seed} {name} (już jest)")
+                    continue
+
+                solutions_dir = out_dir / "solutions" / f"{arm}_seed{seed}"
+                print(f"\n{'=' * 70}\n[{n}/{total}] {arm} | seed={seed} | {name}\n{'=' * 70}", flush=True)
+
+                try:
+                    state = build_state(cfg, metas[name], controller, seed,
+                                        carried_state if shared else None,
+                                        solutions_dir, args.max_iterations)
+                    final_state = create_ml_workflow().invoke(state, {"recursion_limit": 150})
+                    record = summarize(final_state, cfg, arm, seed)
+
+                    if shared:
+                        carried_state = final_state.get("controller_state")
+                        if carried_state:
+                            state_path.write_text(json.dumps(carried_state), encoding="utf-8")
+
+                except Exception as e:
+                    print(f"BŁĄD: {e}")
+                    traceback.print_exc()
+                    record = {"arm": arm, "seed": seed, "dataset": cfg["dataset_name"],
+                              "status": "error", "error": str(e)}
+
+                with open(runs_file, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+                print(f"--> zapisano: {record.get('status')} best={record.get('best_value')}", flush=True)
+
+    print(f"\n{'=' * 70}\nKONIEC. Wyniki: {runs_file}")
+
+
+if __name__ == "__main__":
+    main()
