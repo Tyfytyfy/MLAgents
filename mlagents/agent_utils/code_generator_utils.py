@@ -130,6 +130,46 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
          - DO NOT create `X_transformed_df`.
          - ALWAYS perform `train_test_split` on the RAW DataFrame `X` (the one with original column names).
          - The ONLY place where fitting happens is `clf.fit(X_train, y_train)`, where `clf` is your Pipeline.
+
+     7b. CRITICAL — NO RESAMPLING OUTSIDE THE VALIDATION FOLD:
+         - NEVER call `.fit_resample(X, y)` on the full dataset. This is DATA LEAKAGE:
+           SMOTE interpolates new points from neighbours, so a synthetic point can land in
+           the test fold while the points it was built from stay in the training fold.
+           Measured impact: accuracy 0.9242 instead of 0.7970 — a 12.7 pp fake gain.
+         - Any resampler (SMOTE, ADASYN, RandomOverSampler, RandomUnderSampler) MUST be a STEP
+           inside an imblearn Pipeline, so it is refitted separately in every fold:
+
+               from imblearn.pipeline import Pipeline as ImbPipeline
+               from imblearn.over_sampling import SMOTE
+               clf = ImbPipeline(steps=[
+                   ('preprocessor', preprocessor),
+                   ('sampler', SMOTE(random_state=42)),   # applied ONLY to the training part of each fold
+                   ('classifier', model),
+               ])
+
+         - Alternative without any resampler: `class_weight='balanced'` in the estimator.
+         - The line `X, y = SMOTE(...).fit_resample(X, y)` placed before the split is FORBIDDEN
+           and the generated code will be rejected before execution.
+
+     7c. THE EVALUATION PROTOCOL IS NOT YOURS TO WRITE:
+         - The framework injects a fixed protocol: stratified 10-fold cross-validation over
+           the full `X`, with `model` cloned and refitted from scratch inside every fold.
+           It also prints all per-fold and mean metrics. You must NOT write any of it.
+         - Therefore `model` MUST be an UNFITTED estimator or Pipeline that carries ALL
+           preprocessing - scaling, resampling, feature selection - as its steps:
+
+               model = ImbPipeline(steps=[
+                   ('scaler', StandardScaler()),
+                   ('sampler', SMOTE(random_state=42)),
+                   ('classifier', SVC(probability=True)),
+               ])
+
+         - Do NOT call train_test_split, do NOT call model.fit(...), do NOT print metrics.
+           Names like X_train / X_test do not exist; referencing them fails the static check.
+         - If you tune hyperparameters, assign the resulting TUNED-BUT-UNFITTED estimator to
+           `model` (e.g. `model = ImbPipeline(...)` built from `study.best_params`), and run
+           the tuning itself only on data you construct yourself inside HYPERPARAMETERS.
+
    MANDATORY CODE STRUCTURE:
    Your generated_code MUST include these marker sections:
 
@@ -146,11 +186,13 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    # === FEATURE_ENGINEERING_END ===
 
    # === DATA_SPLITTING_START ===
-   train-test split
+   # FRAMEWORK-MANAGED - write exactly this one line and nothing else:
+   pass
    # === DATA_SPLITTING_END ===
 
    # === SCALING_START ===
-   scaling/normalization code
+   # Scaling must be a STEP of the pipeline assigned to `model`, never a standalone
+   # fit_transform on X. Put the comment here and the step in ALGORITHM_SELECTION.
    # === SCALING_END ===
 
     # === ALGORITHM_SELECTION_START ===
@@ -162,35 +204,18 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
     # === HYPERPARAMETERS_END ===
 
    # === MODEL_TRAINING_START ===
-   model training code
+   # FRAMEWORK-MANAGED - write exactly this one line and nothing else:
+   pass
    # === MODEL_TRAINING_END ===
 
    # === PREDICTION_START ===
-   prediction and evaluation code using stratified 10-fold cross-validation.
-
-   MANDATORY PRINT FORMAT — the system parses stdout to extract metrics.
-   You MUST print PER-FOLD metrics AND mean metrics in EXACTLY this format:
-
-   For EACH fold (1 through 10):
-   print(f"Fold {{fold_num}} Accuracy: {{value}}")
-   print(f"Fold {{fold_num}} Precision: {{value}}")
-   print(f"Fold {{fold_num}} Recall: {{value}}")
-   print(f"Fold {{fold_num}} F1 Score: {{value}}")
-   print(f"Fold {{fold_num}} ROC AUC: {{value}}")
-
-   After all folds, print the MEAN values:
-   print(f"Accuracy: {{mean_accuracy}}")
-   print(f"Precision: {{mean_precision}}")
-   print(f"Recall: {{mean_recall}}")
-   print(f"F1 Score: {{mean_f1}}")
-   print(f"ROC AUC: {{mean_roc_auc}}")
-
-   If you do not print them in this EXACT format, metrics will NOT be recorded.
+   # FRAMEWORK-MANAGED - write exactly this one line and nothing else:
+   pass
    # === PREDICTION_END ===
 
    # === FEATURE_IMPORTANCE_START ===
    import json
-   feature_names = list(X_train.columns) if hasattr(X_train, 'columns') else [f'feature_{{i}}' for i in range(X_train.shape[1])]
+   feature_names = list(X.columns) if hasattr(X, 'columns') else [f'feature_{{i}}' for i in range(X.shape[1])]
 
    if hasattr(model, 'feature_importances_'):
        importance_dict = {{name: float(imp) for name, imp in zip(feature_names, model.feature_importances_)}}

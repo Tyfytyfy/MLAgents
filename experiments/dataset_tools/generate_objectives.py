@@ -22,8 +22,11 @@ BENCHMARK_DIR = SUITE_MGR26
 def build_objective(dataset_name: str, accuracy: float) -> str:
     pct = int(accuracy * 100)
     return (
-        f"I want to classify {dataset_name} using stratified 10-fold cross-validation "
-        f"on a 67/33 training-test split. "
+        # Jeden protokół, nie dwa. Poprzednie sformułowanie żądało jednocześnie
+        # 10-krotnej walidacji krzyżowej I podziału 67/33 — wykluczających się
+        # protokołów. LLM rozstrzygał tę sprzeczność w każdej iteracji inaczej,
+        # przez co 64% wygenerowanych plików raportowało liczby nieporównywalne.
+        f"I want to classify {dataset_name} using stratified 10-fold cross-validation. "
         f"Include recall, precision, f1, and auc-roc metrics. "
         f"Accuracy of {pct}% is your stop condition; if it is achieved, stop workflow."
     )

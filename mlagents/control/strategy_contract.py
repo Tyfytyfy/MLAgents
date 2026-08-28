@@ -6,7 +6,7 @@ Trzy niezależne mechanizmy, wszystkie bez wywołań LLM:
    nie trafia w ogóle do puli wyboru. Pomiar na 269 zapisanych decyzjach: 29% z nich
    naruszało warunek, a ich skuteczność była 1,8x niższa od pozostałych.
 
-2. KONTRAKT         — po generacji sprawdzamy, czy żądana strategia FAKTYCZNIE
+2. CONTRACT         — po generacji sprawdzamy, czy żądana strategia FAKTYCZNIE
    znalazła odzwierciedlenie w kodzie. Pomiar: class_balancing realizowało się
    w 22% użyć, encoding_method w 28%. Etykieta akcji nie odpowiadała akcji.
 
@@ -20,7 +20,7 @@ import re
 # Rozpoznawanie elementów pipeline'u
 # ---------------------------------------------------------------------------
 
-WZORCE = {
+COST_PATTERNS = {
     "model": r"\b(SVC|RandomForestClassifier|GradientBoostingClassifier|LogisticRegression|"
              r"KNeighborsClassifier|ExtraTreesClassifier|MLPClassifier|DecisionTreeClassifier|"
              r"GaussianNB|XGBClassifier|LGBMClassifier|AdaBoostClassifier|HistGradientBoostingClassifier)\b",
@@ -33,22 +33,22 @@ WZORCE = {
     "tuning": r"\b(optuna|GridSearchCV|RandomizedSearchCV)\b",
 }
 
-MODELE_DRZEWIASTE = r"RandomForest|GradientBoosting|DecisionTree|ExtraTrees|AdaBoost|" \
+TREE_MODELS = r"RandomForest|GradientBoosting|DecisionTree|ExtraTrees|AdaBoost|" \
                     r"HistGradient|XGB|LGBM|CatBoost"
-MODELE_WRAZLIWE_NA_SKALE = r"SVC|KNeighbors|MLPClassifier|LogisticRegression"
+SCALE_SENSITIVE_MODELS = r"SVC|KNeighbors|MLPClassifier|LogisticRegression"
 
 
-def elementy(kod: str) -> dict[str, set[str]]:
-    return {nazwa: set(re.findall(wzor, kod or "")) for nazwa, wzor in WZORCE.items()}
+def components(kod: str) -> dict[str, set[str]]:
+    return {nazwa: set(re.findall(wzor, kod or "")) for nazwa, wzor in COST_PATTERNS.items()}
 
 
-def _normalizuj(tekst: str) -> str:
+def _normalize(tekst: str) -> str:
     """Usuwa komentarze i białe znaki, żeby porównanie ignorowało kosmetykę."""
     bez_kom = re.sub(r"#.*", "", tekst or "")
     return re.sub(r"\s+", "", bez_kom)
 
 
-def odcisk_konfiguracji(kod: str) -> str:
+def config_fingerprint(kod: str) -> str:
     """Semantyczny odcisk pipeline'u — niewrażliwy na komentarze i nazwy zmiennych.
 
     Poza zestawem klas sklearn uwzględnia znormalizowaną sekcję HYPERPARAMETERS,
@@ -56,17 +56,17 @@ def odcisk_konfiguracji(kod: str) -> str:
     byłby błędnie uznawany za duplikat.
     """
     import hashlib
-    e = elementy(kod)
+    e = components(kod)
     czesci = [f"{k}:{','.join(sorted(v))}" for k, v in sorted(e.items())]
-    hp = _normalizuj(wytnij_sekcje(kod, "HYPERPARAMETERS"))
+    hp = _normalize(extract_section_body(kod, "HYPERPARAMETERS"))
     czesci.append("hp:" + hashlib.md5(hp.encode()).hexdigest()[:12])
     return "|".join(czesci)
 
 
-def rodzina_modelu(kod: str) -> str:
-    if re.search(MODELE_WRAZLIWE_NA_SKALE, kod or ""):
+def model_family(kod: str) -> str:
+    if re.search(SCALE_SENSITIVE_MODELS, kod or ""):
         return "wrazliwy_na_skale"
-    if re.search(MODELE_DRZEWIASTE, kod or ""):
+    if re.search(TREE_MODELS, kod or ""):
         return "drzewiasty"
     return "nieznany"
 
@@ -75,11 +75,11 @@ def rodzina_modelu(kod: str) -> str:
 # 1. Warunki wstępne
 # ---------------------------------------------------------------------------
 
-PROG_ZBALANSOWANIA = 0.8      # imbalance_ratio powyżej = klasy praktycznie równe
-PROG_LICZBY_CECH = 0.30       # log_n_features poniżej = za mało cech na selekcję
+BALANCE_THRESHOLD = 0.8      # imbalance_ratio powyżej = klasy praktycznie równe
+N_FEATURES_THRESHOLD = 0.30       # log_n_features poniżej = za mało cech na selekcję
 
 
-def powod_blokady(strategia: str, dataset_meta: dict | None, kod: str | None,
+def blocking_reason(strategia: str, dataset_meta: dict | None, kod: str | None,
                   kolumny_tekstowe: int | None = None) -> str | None:
     """Zwraca powód, dla którego strategia nie ma sensu, albo None jeśli wolno jej użyć."""
     m = dataset_meta or {}
@@ -93,19 +93,19 @@ def powod_blokady(strategia: str, dataset_meta: dict | None, kod: str | None,
         elif m.get("pct_categorical", 1.0) < 0.05:
             return "brak kolumn kategorycznych — nie ma czego kodować"
 
-    if strategia == "class_balancing" and m.get("imbalance_ratio", 0.0) > PROG_ZBALANSOWANIA:
+    if strategia == "class_balancing" and m.get("imbalance_ratio", 0.0) > BALANCE_THRESHOLD:
         return f"klasy praktycznie zrównoważone (imbalance_ratio={m.get('imbalance_ratio'):.2f})"
 
-    if strategia == "scaling_method" and kod and rodzina_modelu(kod) == "drzewiasty":
+    if strategia == "scaling_method" and kod and model_family(kod) == "drzewiasty":
         return "aktualny model jest drzewiasty — nieczuły na skalowanie"
 
-    if strategia == "feature_selection" and m.get("log_n_features", 1.0) < PROG_LICZBY_CECH:
+    if strategia == "feature_selection" and m.get("log_n_features", 1.0) < N_FEATURES_THRESHOLD:
         return "za mało cech, żeby selekcja miała sens"
 
     return None
 
 
-def dostepne_strategie(wszystkie: list[str], dataset_meta: dict | None, kod: str | None,
+def available_strategies(wszystkie: list[str], dataset_meta: dict | None, kod: str | None,
                        kolumny_tekstowe: int | None = None) -> tuple[list[str], dict[str, str]]:
     """Dzieli pulę strategii na dopuszczone i zablokowane (z powodami).
 
@@ -115,7 +115,7 @@ def dostepne_strategie(wszystkie: list[str], dataset_meta: dict | None, kod: str
     blokady = {}
     dozwolone = []
     for s in wszystkie:
-        powod = powod_blokady(s, dataset_meta, kod, kolumny_tekstowe)
+        powod = blocking_reason(s, dataset_meta, kod, kolumny_tekstowe)
         (blokady.__setitem__(s, powod) if powod else dozwolone.append(s))
     return (dozwolone or list(wszystkie)), blokady
 
@@ -127,7 +127,7 @@ def dostepne_strategie(wszystkie: list[str], dataset_meta: dict | None, kod: str
 # strategia -> (element pipeline'u, tryb)
 #   "pojawia_sie" — element musi wystąpić w nowym kodzie
 #   "zmienia_sie" — zestaw elementów musi się różnić od poprzedniego kodu
-KONTRAKT = {
+CONTRACT = {
     "class_balancing":     ("sampler", "pojawia_sie"),
     "feature_selection":   ("selekcja", "pojawia_sie"),
     "encoding_method":     ("koder", "zmienia_sie"),
@@ -136,7 +136,7 @@ KONTRAKT = {
     "HYPERPARAMETERS":     ("tuning", "pojawia_sie"),
 }
 
-PODPOWIEDZI = {
+HINTS = {
     "class_balancing": ["SMOTE zastosowane wewnątrz foldu walidacji krzyżowej",
                         "class_weight='balanced' w estymatorze",
                         "RandomUnderSampler dla klasy dominującej"],
@@ -153,13 +153,13 @@ PODPOWIEDZI = {
 }
 
 
-def sprawdz_kontrakt(strategia: str, kod_przed: str | None, kod_po: str) -> tuple[bool, str]:
+def check_contract(strategia: str, kod_przed: str | None, kod_po: str) -> tuple[bool, str]:
     """Czy żądana strategia znalazła odzwierciedlenie w kodzie."""
-    if strategia not in KONTRAKT:
+    if strategia not in CONTRACT:
         return True, ""
-    element, tryb = KONTRAKT[strategia]
-    po = elementy(kod_po)[element]
-    przed = elementy(kod_przed)[element] if kod_przed else set()
+    element, tryb = CONTRACT[strategia]
+    po = components(kod_po)[element]
+    przed = components(kod_przed)[element] if kod_przed else set()
 
     if tryb == "pojawia_sie":
         if po - przed:
@@ -173,10 +173,10 @@ def sprawdz_kontrakt(strategia: str, kod_przed: str | None, kod_po: str) -> tupl
                    f"a zestaw pozostał ten sam ({sorted(po) or 'brak'})")
 
 
-def informacja_zwrotna(strategia: str, powod: str, sekcja_nazwa: str, sekcja_tresc: str,
+def contract_feedback(strategia: str, powod: str, sekcja_nazwa: str, sekcja_tresc: str,
                        wyprobowane_odciski: list[str]) -> str:
     """Konkretna informacja zwrotna dla generatora — zamiast 'bądź inny'."""
-    opcje = "\n".join(f"  - {o}" for o in PODPOWIEDZI.get(strategia, []))
+    opcje = "\n".join(f"  - {o}" for o in HINTS.get(strategia, []))
     historia = "\n".join(f"  {i}. {o}" for i, o in enumerate(wyprobowane_odciski[-6:], 1)) or "  (brak)"
     return f"""
 STRATEGIA NIEZREALIZOWANA — kod trzeba wygenerować ponownie.
@@ -199,12 +199,12 @@ Wygeneruj kod, który realnie realizuje '{strategia}'. Reszta pipeline'u ma zost
 """
 
 
-def wytnij_sekcje(kod: str, nazwa: str) -> str:
+def extract_section_body(kod: str, nazwa: str) -> str:
     m = re.search(rf"=== {nazwa}_START ===(.*?)=== {nazwa}_END ===", kod or "", re.S)
     return m.group(1).strip() if m else ""
 
 
-SEKCJA_STRATEGII = {
+STRATEGY_SECTION = {
     "class_balancing": "FEATURE_ENGINEERING",
     "feature_selection": "FEATURE_ENGINEERING",
     "encoding_method": "FEATURE_ENGINEERING",

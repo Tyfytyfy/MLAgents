@@ -153,6 +153,7 @@ class MLState(TypedDict):
     #   debug_count       -> licznik prób debugowania zawsze zerowy
     bandit_state: Optional[dict]
     reward_fn: Optional[str]              # "legacy" | "headroom"
+    no_op_notes: list          # zmiany, które nie zmieniły wyniku ani o bit
     seen_code_hashes: Optional[list]
     duplicate_count: Optional[int]
     max_duplicate_attempts: Optional[int]

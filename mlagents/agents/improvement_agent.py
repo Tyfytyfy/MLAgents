@@ -10,7 +10,7 @@ import numpy as np
 from mlagents.control import build_context, get_controller
 from mlagents.control.reward import DEFAULT_REWARD, get_reward_fn
 from mlagents.control.base import STRATEGIES
-from mlagents.control.strategy_contract import dostepne_strategie
+from mlagents.control.strategy_contract import available_strategies
 from mlagents.utils.extract_text import get_generated_code_from_messages
 from mlagents.state import MLState, ImprovementMessage, SolutionSnapshot
 from mlagents.utils.extract_text import extract_algorithm_from_code, get_execution_results_from_messages
@@ -154,7 +154,7 @@ def improvement_agent_node(state: MLState) -> MLState:
         _kod = (get_generated_code_from_messages(messages) or {}).get("generated_code", "") or ""
     except Exception:
         _kod = ""
-    dozwolone, blokady = dostepne_strategie(STRATEGIES, _dm, _kod, _dm.get("n_text_columns"))
+    dozwolone, blokady = available_strategies(STRATEGIES, _dm, _kod, _dm.get("n_text_columns"))
     if blokady:
         for _s, _p in blokady.items():
             print(f"  ZABLOKOWANA {_s}: {_p}")
@@ -174,6 +174,25 @@ def improvement_agent_node(state: MLState) -> MLState:
 
         executed_strategy = state.get("change_focus")
         times_used = focus_count.get(executed_strategy, 0)
+
+        # Zmiana bez efektu. Wynik bitowo identyczny z wcześniejszą iteracją oznacza,
+        # że nowy pipeline jest matematycznie równoważny któremuś z poprzednich —
+        # odcisk konfiguracji tego nie wykryje, bo komponenty faktycznie się różnią.
+        # Zmierzony przypadek: MinMaxScaler wstawiony PRZED StandardScaler w tym samym
+        # pipelinie. Obie transformacje są afiniczne per kolumnę, więc standaryzacja
+        # kasuje wcześniejsze przeskalowanie i wynik nie zmienia się na żadnym miejscu
+        # po przecinku. Bez tej informacji pętla powtarza taką zmianę w kółko.
+        no_op_notes = list(state.get("no_op_notes") or [])
+        if not metrics_missing and len(solution_history) > 1:
+            for idx, snap in enumerate(solution_history[:-1]):
+                earlier = snap.get("accuracy")
+                if earlier is not None and abs(float(earlier) - current_value) < 1e-12:
+                    note = (f"iteracja {current_iteration} (strategia {executed_strategy}) "
+                            f"dała wynik identyczny z iteracją {idx} — {current_value:.6f}. "
+                            f"Zmiana była matematycznie bez efektu")
+                    print(f"ZMIANA BEZ EFEKTU: {note}")
+                    no_op_notes.append(note)
+                    break
 
         reward_name = state.get("reward_fn", DEFAULT_REWARD)
         if metrics_missing:
@@ -195,6 +214,8 @@ def improvement_agent_node(state: MLState) -> MLState:
         if not metrics_missing:
             strategy_bandit.update(executed_strategy, reward, prev_context)
             print(f"Zaktualizowano kontroler: {executed_strategy} nagrodą {reward:.3f}")
+
+        state["no_op_notes"] = no_op_notes
 
         log_strategy_decision(state, {
             "iteration": current_iteration,

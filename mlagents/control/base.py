@@ -50,7 +50,7 @@ class StrategyController(ABC):
         """Zwraca nazwę strategii do uruchomienia w następnej iteracji.
 
         allowed ogranicza wybór do strategii, które na danym zbiorze mają sens
-        (patrz mlagents.control.strategy_contract.dostepne_strategie).
+        (patrz mlagents.control.strategy_contract.available_strategies).
         """
 
     @abstractmethod

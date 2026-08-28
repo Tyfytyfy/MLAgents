@@ -116,8 +116,19 @@ def focus_change_feature_agent_prompt(user_objective: str, data_analysis: dict, 
             Dataset details:
             {data_for_analysis}
 
-            Add class balancing technique (SMOTE, undersampling, class weights).
+            Add a class balancing technique (SMOTE, undersampling, or class weights).
             Keep other preprocessing steps identical.
+
+            CRITICAL — WHERE the balancing is applied decides whether the result is valid:
+            - A resampler MUST be a step inside an imblearn Pipeline, so that it is refitted
+              separately within every cross-validation fold.
+            - NEVER resample the whole dataset before splitting. Doing so leaks information
+              from the training part into the test part and inflates the score by a double-digit
+              margin without improving the model at all.
+            - `class_weight='balanced'` in the estimator is always safe and needs no resampling.
+
+            So the step must be described as e.g. "SMOTE as a step in an imblearn Pipeline",
+            never as "apply SMOTE to the dataset".
 
             Return ONLY valid JSON:
             {{

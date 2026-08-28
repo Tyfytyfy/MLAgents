@@ -14,14 +14,15 @@ Zwraca listę problemów w formacie gotowym do wklejenia debuggerowi.
 """
 
 import ast
+import re
 import io
 
 # Nazwy wstrzykiwane przez środowisko uruchomieniowe albo powszechnie dostępne,
 # których pyflakes nie zobaczy jako zdefiniowanych.
-DOZWOLONE_NIEZDEFINIOWANE = {"__file__", "__name__", "display", "get_ipython"}
+ALLOWED_UNDEFINED = {"__file__", "__name__", "display", "get_ipython"}
 
 
-def bledy_skladni(kod: str) -> str | None:
+def syntax_errors(kod: str) -> str | None:
     try:
         compile(kod, "<wygenerowany>", "exec")
         return None
@@ -31,7 +32,7 @@ def bledy_skladni(kod: str) -> str | None:
         return f"{type(e).__name__}: {e}"
 
 
-def niezdefiniowane_nazwy(kod: str) -> list[str]:
+def undefined_names(kod: str) -> list[str]:
     """Lista problemów typu 'undefined name' / 'local variable referenced before assignment'."""
     try:
         from pyflakes.api import check
@@ -49,20 +50,106 @@ def niezdefiniowane_nazwy(kod: str) -> list[str]:
     for linia in out.getvalue().splitlines():
         low = linia.lower()
         if "undefined name" in low or "referenced before assignment" in low:
-            if any(f"'{n}'" in linia for n in DOZWOLONE_NIEZDEFINIOWANE):
+            if any(f"'{n}'" in linia for n in ALLOWED_UNDEFINED):
                 continue
             istotne.append(linia.replace("<wygenerowany>:", "linia "))
     return istotne
 
 
-def sprawdz(kod: str) -> tuple[bool, str]:
+SAMPLER_PATTERN = r"(SMOTE|SMOTENC|ADASYN|RandomOverSampler|RandomUnderSampler|TomekLinks)\("
+
+
+def resampling_leakage(kod: str) -> str | None:
+    """Czy przepróbkowanie jest wykonane PRZED podziałem na foldy.
+
+    SMOTE tworzy syntetyczne punkty przez interpolację sąsiadów. Zastosowany przed
+    podziałem, wstawia do foldu testowego punkty wygenerowane z danych treningowych —
+    model zna wtedy odpowiedź. Zmierzone na steel-plates-fault: accuracy 0.9242
+    zamiast 0.7970, czyli 12,7 pp zawyżenia. W zapisanych przebiegach dotyczyło to
+    27,9% wygenerowanych plików i ok. jednej trzeciej raportowanych najlepszych wyników.
+    """
+    if not re.search(SAMPLER_PATTERN, kod or ""):
+        return None
+    m_fit = re.search(r"\.fit_resample\s*\(", kod)
+    if not m_fit:
+        return None                      # sampler wewnątrz Pipeline — poprawnie
+    pozycje = [m.start() for m in (re.search(r"train_test_split\s*\(", kod),
+                                   re.search(r"(?:skf|cv|kfold)\.split\s*\(", kod)) if m]
+    if pozycje and m_fit.start() < min(pozycje):
+        return ("wywołano .fit_resample() PRZED podziałem danych — to wprowadza wyciek "
+                "i zawyża wynik (zmierzone: +12,7 pp na steel-plates-fault)")
+    return None
+
+
+CANONICAL_PROTOCOL_MARKER = "FIXED EVALUATION PROTOCOL"
+
+TUNING_PATTERN = r"(study\.optimize|GridSearchCV|RandomizedSearchCV|BayesSearchCV)"
+
+
+def inconsistent_validation_protocol(kod: str) -> str | None:
+    """Czy raportowane metryki liczone są na danych użytych wcześniej do strojenia.
+
+    Dwa warianty tej samej usterki, zmierzone na przebiegu 20260828_212631 (116 plików):
+
+      30% — kod dzieli dane przez train_test_split, stroi hiperparametry na X_train,
+            a końcową walidację krzyżową wykonuje na PEŁNYM X. Foldy testowe zawierają
+            wtedy wiersze, na których wybrano hiperparametry.
+
+      33% — kod stroi na X_train i raportuje walidację krzyżową też po X_train,
+            nie sięgając po nietknięty X_test. Ten sam błąd w łagodniejszej postaci.
+
+    Skutkiem jest nie tylko zawyżenie, ale i brak porównywalności: iteracje jednego
+    przebiegu raportują liczby wyznaczone trzema różnymi protokołami, a pętla poprawy
+    liczy z ich różnic nagrody.
+    """
+    kod = kod or ""
+    if CANONICAL_PROTOCOL_MARKER in kod:
+        return None          # protokół narzucony przez szablon — nie ma czego sprawdzać
+    if not re.search(r"train_test_split\s*\(", kod):
+        return None
+
+    m_cv = re.search(r"(?:skf|cv|kfold|skfold)\.split\s*\(\s*(\w+)", kod)
+    m_stroj = re.search(TUNING_PATTERN, kod)
+
+    if m_cv and m_cv.group(1) in ("X", "X_full", "X_all", "X_scaled"):
+        return ("walidacja krzyżowa wykonana na PEŁNYM zbiorze (`split(X, y)`), mimo że kod "
+                "wcześniej dzieli dane przez train_test_split — foldy testowe zawierają "
+                "wiersze treningowe")
+
+    if m_stroj and not re.search(r"(?:accuracy_score|f1_score)\s*\(\s*y_test\b", kod):
+        return ("hiperparametry wybrano przez strojenie, a końcowe metryki nie są liczone "
+                "na nietkniętym X_test — raportowana wartość jest obciążona optymistycznie")
+
+    return None
+
+
+def check_code(kod: str) -> tuple[bool, str]:
     """(czy_kod_jest_ok, opis_problemow_dla_debuggera)"""
-    skladnia = bledy_skladni(kod)
+    skladnia = syntax_errors(kod)
     if skladnia:
         return False, ("ANALIZA STATYCZNA — kod nie kompiluje się, nie został uruchomiony.\n"
                        f"{skladnia}")
 
-    problemy = niezdefiniowane_nazwy(kod)
+    przeciek = resampling_leakage(kod)
+    if przeciek:
+        return False, ("ANALIZA STATYCZNA — WYCIEK DANYCH, kod nie został uruchomiony.\n"
+                       f"{przeciek}\n"
+                       "Przepróbkowanie musi następować WEWNĄTRZ foldu walidacji. Użyj "
+                       "imblearn.pipeline.Pipeline z krokiem samplera, albo wywołaj "
+                       "fit_resample dopiero na danych treningowych każdego foldu.")
+
+    protokol = inconsistent_validation_protocol(kod)
+    if protokol:
+        return False, ("ANALIZA STATYCZNA — NIEZGODNY PROTOKÓŁ WALIDACJI, kod nie został "
+                       "uruchomiony.\n"
+                       f"{protokol}\n"
+                       "Wymagany protokół: podziel dane raz przez train_test_split, stroj "
+                       "hiperparametry WYŁĄCZNIE na X_train (np. cross_val_score po X_train), "
+                       "a końcowe metryki policz na X_test, który nie brał udziału w strojeniu. "
+                       "Nie wykonuj walidacji krzyżowej po pełnym X po wcześniejszym podziale — "
+                       "liczby z różnych iteracji przestają być porównywalne.")
+
+    problemy = undefined_names(kod)
     if problemy:
         lista = "\n".join(f"  - {p}" for p in problemy)
         return False, ("ANALIZA STATYCZNA — kod odwołuje się do nieistniejących nazw, "

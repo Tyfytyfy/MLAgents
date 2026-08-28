@@ -38,9 +38,21 @@ def historia_konfiguracji(state) -> str:
             if wart and nazwa != "hp":
                 czytelne.append(f"{nazwa}={wart}")
         pozycje.append(f"  {i}. " + (", ".join(czytelne) or "(pusta konfiguracja)"))
-    return ("\nPIPELINE'Y JUŻ ZBUDOWANE W TYM PRZEBIEGU — nie powtarzaj żadnego:\n"
-            + "\n".join(pozycje)
-            + "\nKażda nowa próba MUSI różnić się od powyższych co najmniej jednym elementem.\n")
+    tekst = ("\nPIPELINE'Y JUŻ ZBUDOWANE W TYM PRZEBIEGU — nie powtarzaj żadnego:\n"
+             + "\n".join(pozycje)
+             + "\nKażda nowa próba MUSI różnić się od powyższych co najmniej jednym elementem.\n")
+
+    # Zmiany, które nie ruszyły wyniku ani o bit — najczęściej dwa skalery w jednym
+    # pipelinie, gdzie drugi kasuje pierwszy. Bez tej informacji LLM powtarza je.
+    puste = state.get("no_op_notes") or []
+    if puste:
+        tekst += ("\nZMIANY, KTÓRE NIE ZMIENIŁY WYNIKU ANI O BIT — nie powtarzaj ich:\n"
+                  + "\n".join(f"  - {n}" for n in puste[-4:])
+                  + "\nUwaga: skaler afiniczny (MinMax, Robust, MaxAbs) umieszczony PRZED "
+                    "StandardScaler w tym samym pipelinie nie ma żadnego wpływu — "
+                    "standaryzacja kasuje jego działanie. Stosuj DOKŁADNIE JEDEN etap "
+                    "skalowania.\n")
+    return tekst
 
 load_dotenv()
 

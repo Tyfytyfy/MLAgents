@@ -15,12 +15,14 @@ from langchain_openai import ChatOpenAI
 
 from mlagents.agents.debugger_agent import extract_message_data
 from mlagents.paths import AGENT_SOLUTIONS_DIR, RESULTS_DIR
-from mlagents.control.strategy_contract import (SEKCJA_STRATEGII, informacja_zwrotna,
-                                                 odcisk_konfiguracji, sprawdz_kontrakt,
-                                                 wytnij_sekcje)
+from mlagents.control.strategy_contract import (STRATEGY_SECTION, contract_feedback,
+                                                 config_fingerprint, check_contract,
+                                                 extract_section_body)
 from mlagents.state import MLState, CodeExecutionMessage
-from mlagents.utils.smoke_run import uruchom_probnie
-from mlagents.utils.static_check import sprawdz as sprawdz_statycznie
+from mlagents.codegen.evaluation_template import (enforce_evaluation_protocol,
+                                                  missing_sections)
+from mlagents.utils.smoke_run import smoke_run
+from mlagents.utils.static_check import check_code as check_code_statically
 
 previous_code_hashes = set()
 SOLUTIONS_DIR = str(RESULTS_DIR / "generated_solutions")
@@ -90,6 +92,18 @@ def code_executor_agent_node(state: MLState) -> MLState:
         existing_messages = state.get("messages", [])
         return create_return_state(state, existing_messages + [error_message], response=None, duration=end_time - start)
 
+    # Protokół ewaluacji jest narzucany, nie generowany: sekcje DATA_SPLITTING,
+    # MODEL_TRAINING i PREDICTION są zastępowane treścią kanoniczną. Bez tego 64%
+    # wygenerowanych plików raportowało liczbę obciążoną, a trzy różne protokoły
+    # współistniały w jednym przebiegu (przebieg 20260828_212631, 116 plików).
+    if state.get("enforce_protocol", True):
+        generated_code, replaced = enforce_evaluation_protocol(generated_code)
+        missing = missing_sections(generated_code)
+        if replaced:
+            print(f"=== PROTOKÓŁ NARZUCONY: {', '.join(replaced)} ===")
+        if missing:
+            print(f"=== UWAGA: brak sekcji {', '.join(missing)} — protokół niepełny ===")
+
     existing_files = [f for f in os.listdir(SOLUTIONS_DIR) if f.startswith(f"code_{current_iteration}_")]
     revision = len(existing_files)
     save_path = os.path.join(SOLUTIONS_DIR, f"code_{current_iteration}_{revision}.py")
@@ -107,7 +121,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
     # Odcisk KONFIGURACJI zamiast MD5 pliku: MD5 wykrywał 30% powtórzeń, odcisk 52%,
     # bo ignoruje komentarze i nazwy zmiennych, a patrzy na użyte klasy sklearn
     # oraz na znormalizowaną sekcję hiperparametrów.
-    code_hash = odcisk_konfiguracji(generated_code)
+    code_hash = config_fingerprint(generated_code)
     seen_hashes = state.get("seen_code_hashes", [])
 
     max_duplicates = state.get("max_duplicate_attempts", 3)
@@ -144,7 +158,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
                                    seen_code_hashes=seen_hashes,
                                    duplicate_count=duplicate_count)
 
-    # --- KONTRAKT STRATEGII ---------------------------------------------------
+    # --- CONTRACT STRATEGII ---------------------------------------------------
     # Czy żądana strategia faktycznie znalazła odzwierciedlenie w kodzie. Pomiar na
     # zapisanych przebiegach: class_balancing realizowało się w 22% użyć. Bez tego
     # etykieta akcji nie odpowiada akcji i kontroler uczy się z przestawionych etykiet.
@@ -157,17 +171,17 @@ def code_executor_agent_node(state: MLState) -> MLState:
     proby_kontraktu = state.get("contract_attempts", 0)
 
     if change_focus and state.get("enforce_contract", False):
-        ok, powod = sprawdz_kontrakt(change_focus, poprzedni_kod, generated_code)
+        ok, powod = check_contract(change_focus, poprzedni_kod, generated_code)
         if not ok and proby_kontraktu < max_prob_kontraktu:
             proby_kontraktu += 1
-            sek = SEKCJA_STRATEGII.get(change_focus, "FEATURE_ENGINEERING")
-            print(f"!!! KONTRAKT NIEZREALIZOWANY ({proby_kontraktu}/{max_prob_kontraktu}): {powod}")
-            fb = informacja_zwrotna(change_focus, powod, sek,
-                                    wytnij_sekcje(generated_code, sek),
+            sek = STRATEGY_SECTION.get(change_focus, "FEATURE_ENGINEERING")
+            print(f"!!! CONTRACT NIEZREALIZOWANY ({proby_kontraktu}/{max_prob_kontraktu}): {powod}")
+            fb = contract_feedback(change_focus, powod, sek,
+                                    extract_section_body(generated_code, sek),
                                     state.get("seen_code_hashes", []))
             msg = CodeExecutionMessage(
                 role="assistant",
-                content=f"KONTRAKT NIEZREALIZOWANY ({proby_kontraktu}/{max_prob_kontraktu})",
+                content=f"CONTRACT NIEZREALIZOWANY ({proby_kontraktu}/{max_prob_kontraktu})",
                 type="code_execution", execution_status="contract_failed",
                 model_metrics={}, execution_logs=powod, error_details=fb,
                 saved_model_path="", feature_importance={})
@@ -179,7 +193,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
                                        contract_attempts=proby_kontraktu,
                                        previous_generated_code=poprzedni_kod)
         if not ok:
-            print(f"!!! KONTRAKT NIEZREALIZOWANY po {proby_kontraktu} próbach — "
+            print(f"!!! CONTRACT NIEZREALIZOWANY po {proby_kontraktu} próbach — "
                   f"wykonuję, ale strategia NIE będzie księgowana")
 
     seen_hashes = seen_hashes + [code_hash]
@@ -190,11 +204,11 @@ def code_executor_agent_node(state: MLState) -> MLState:
     # Na zmierzonym przebiegu odsiewa 56% generacji, które i tak padłyby po
     # kilkunastu minutach treningu. Błąd trafia zwykłą ścieżką do debuggera.
     if state.get("prescreen", True):
-        ok_stat, opis = sprawdz_statycznie(generated_code)
+        ok_stat, opis = check_code_statically(generated_code)
         if not ok_stat:
             print(f"ODSIEW STATYCZNY: {opis.splitlines()[-1][:120]}")
         else:
-            ok_stat, opis = uruchom_probnie(generated_code, state["data_file_path"],
+            ok_stat, opis = smoke_run(generated_code, state["data_file_path"],
                                             (state.get("target_analysis") or {}).get("target_variable"))
             if not ok_stat:
                 print(f"ODSIEW PRÓBNY: {opis.splitlines()[-1][:120]}")
