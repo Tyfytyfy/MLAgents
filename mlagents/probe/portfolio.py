@@ -29,6 +29,23 @@ import pandas as pd
 from mlagents.codegen.evaluation_template import N_SPLITS, RANDOM_SEED
 
 TOP_K = 3
+
+# Import i wywolanie dla kazdego modelu sondy — w formacie, ktorego uzywa
+# target_analysis["recommended_algorithms"], zeby dalo sie te liste przepisac pomiarem.
+MODEL_SPECS = {
+    "LogisticRegression": ("from sklearn.linear_model import LogisticRegression",
+                           "model = LogisticRegression(max_iter=1000, random_state=42)"),
+    "SVC": ("from sklearn.svm import SVC",
+            "model = SVC(probability=True, random_state=42)"),
+    "KNeighborsClassifier": ("from sklearn.neighbors import KNeighborsClassifier",
+                             "model = KNeighborsClassifier()"),
+    "RandomForestClassifier": ("from sklearn.ensemble import RandomForestClassifier",
+                               "model = RandomForestClassifier(n_estimators=100, random_state=42)"),
+    "ExtraTreesClassifier": ("from sklearn.ensemble import ExtraTreesClassifier",
+                             "model = ExtraTreesClassifier(n_estimators=100, random_state=42)"),
+    "HistGradientBoostingClassifier": ("from sklearn.ensemble import HistGradientBoostingClassifier",
+                                       "model = HistGradientBoostingClassifier(random_state=42)"),
+}
 MAX_ROWS = 20000          # sonda ma być tania; większe zbiory podpróbkowujemy
 
 
@@ -132,3 +149,39 @@ def format_for_prompt(results: list[dict], top_k: int = TOP_K) -> str:
         f"strojenie hiperparametrow, inzynieria cech). Nie powtarzaj konfiguracji, ktora juz "
         f"jest wyzej zmierzona jako gorsza.\n")
     return "\n".join(lines)
+
+
+def reconcile_recommendations(results: list[dict], suggested: list[dict] | None) -> list[dict]:
+    """Przepisuje listę rekomendowanych algorytmów pomiarem, zachowując format.
+
+    Bez tego w prompcie stoją obok siebie dwie sprzeczne informacje: heurystyczna
+    rekomendacja `target_agent`, powstała ZANIM cokolwiek zmierzono, oraz ranking sondy.
+    Zmierzone na `mfeat-morphological`: target_agent zalecił SVC / KNeighbors /
+    GradientBoosting, sonda zmierzyła LogisticRegression jako najlepszą (0,7440 vs 0,7190),
+    a wygenerowany kod użył SVC 34 razy i XGBoost 17 razy — LogisticRegression ani razu.
+    Instrukcja wygrała z doklejonym pomiarem.
+
+    Modele ZMIERZONE idą pierwsze, w kolejności wyniku. Propozycje LLM-a, których sonda
+    nie testowała, zostają — dopisane niżej i oznaczone jako niezmierzone. Prior modelu
+    ma dokładać kandydatów, a nie wypierać pomiar.
+    """
+    measured, seen = [], set()
+    for r in results:
+        name = r["model"]
+        imp, code = MODEL_SPECS.get(name, ("", f"model = {name}()"))
+        measured.append({
+            "name": name,
+            "reason": (f"ZMIERZONE na tym zbiorze: accuracy {r['accuracy']:.4f} "
+                       f"(+/- {r['std']:.4f}) ze skalowaniem {r['scaler']}"),
+            "import": imp, "model_code": code,
+            "measured_accuracy": r["accuracy"],
+        })
+        seen.add(name)
+
+    extra = []
+    for s in (suggested or []):
+        if isinstance(s, dict) and s.get("name") and s["name"] not in seen:
+            s = dict(s)
+            s["reason"] = f"NIEZMIERZONE (propozycja z analizy danych): {s.get('reason', '')}"
+            extra.append(s)
+    return measured + extra
