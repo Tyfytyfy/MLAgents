@@ -154,6 +154,13 @@ class MLState(TypedDict):
     bandit_state: Optional[dict]
     reward_fn: Optional[str]              # "legacy" | "headroom"
     heuristic_algorithms: list  # rekomendacje target_agent sprzed pomiaru (do analizy)
+    current_spec: dict      # specyfikacja wybrana przez model zastępczy
+    surrogate_state: dict      # obserwacje lasu (spec -> accuracy)
+    surrogate_info: dict      # przewidywanie i niepewność ostatniego wyboru
+    surrogate_best: float      # najlepsza zaobserwowana wartość
+    surrogate_stagnation: int      # iteracji bez poprawy — próg rozszerzenia przestrzeni
+    search_space: dict      # przestrzeń poszukiwań: rdzeń + rozszerzenia LLM
+    space_extensions: dict      # propozycje LLM-a spoza rdzenia
     portfolio_results: list    # ranking sondy portfelowej (model, scaler, accuracy)
     portfolio_summary: str     # ten sam ranking sformatowany dla promptu
     enable_portfolio: bool

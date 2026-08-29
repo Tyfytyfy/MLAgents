@@ -4,6 +4,8 @@ from langgraph.constants import END
 from langgraph.graph import StateGraph
 
 from mlagents.probe.node import portfolio_probe_node
+from mlagents.surrogate.node import surrogate_node
+from mlagents.surrogate.renderer_node import spec_renderer_node
 from mlagents.agents.code_execution_agent import code_executor_agent_node
 from mlagents.agents.explanation_agent import explanation_agent_node
 from mlagents.agents.improvement_agent import improvement_agent_node
@@ -80,6 +82,46 @@ def route_after_execution(state: MLState) -> str:
 
     print("-> No execution status found. Defaulting to validation_agent")
     return "validation_agent"
+
+
+def route_after_surrogate(state: MLState) -> str:
+    """Surogat kręci pętlą aż do wyczerpania budżetu. Bez rozgałęzień na strategie —
+    kolejna specyfikacja jest zawsze renderowana, nigdy negocjowana z LLM-em."""
+    iteration = state.get("iteration_count", 0)
+    print(f"=== SUROGAT ROUTING: iteracja {iteration}/{state.get('max_iterations', 30)} ===")
+    if iteration >= state.get("max_iterations", 30):
+        print("Budżet wyczerpany, koniec")
+        return END
+    return "spec_renderer"
+
+
+def create_surrogate_workflow():
+    """Ramię surogatowe: sonda -> las -> renderer -> wykonanie -> las -> ...
+
+    Bez `code_generator_agent`, bez `improvement_agent`, bez funkcji nagrody.
+    LLM uczestniczy tylko w analizie danych i celu (data_agent, target_agent).
+    """
+    workflow = StateGraph(MLState)
+    workflow.add_node('data_agent', data_agent_node)
+    workflow.add_node('target_agent', target_agent_node)
+    workflow.add_node('portfolio_probe', portfolio_probe_node)
+    workflow.add_node('surrogate', surrogate_node)
+    workflow.add_node('spec_renderer', spec_renderer_node)
+    workflow.add_node('code_executor_agent', code_executor_agent_node)
+    workflow.add_node('validation_agent', validation_agent_node)
+
+    workflow.set_entry_point('data_agent')
+    workflow.add_edge('data_agent', 'target_agent')
+    workflow.add_edge('target_agent', 'portfolio_probe')
+    workflow.add_edge('portfolio_probe', 'surrogate')
+    workflow.add_edge('spec_renderer', 'code_executor_agent')
+    # blad wykonania nie uruchamia debuggera: kod pochodzi z szablonu, wiec blad
+    # oznacza niewykonalna specyfikacje - wracamy do lasu po nastepna
+    workflow.add_edge('code_executor_agent', 'validation_agent')
+    workflow.add_edge('validation_agent', 'surrogate')
+    workflow.add_conditional_edges('surrogate', route_after_surrogate,
+                                   {'spec_renderer': 'spec_renderer', END: END})
+    return workflow.compile()
 
 
 def create_ml_workflow(with_explanation: bool = False):

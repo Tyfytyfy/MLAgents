@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mlagents.meta.features import extract_meta_features
 from mlagents.paths import RESULTS_DIR, SUITE_CC18, SUITE_CTR23, SUITE_MGR26
 from mlagents.utils.data_utils import create_data_summary_from_string
-from mlagents.workflow import create_ml_workflow
+from mlagents.workflow import create_ml_workflow, create_surrogate_workflow
 
 load_dotenv()
 
@@ -60,6 +60,12 @@ ARMS = {
     # przegrywa z losowym przeszukiwaniem przy każdym budżecie; to ramię sprawdza ten
     # wniosek na działającym systemie, gdzie akcję wykonuje LLM, a nie mutacja.
     "random":          ("random",   False),
+    # Ramie surogatowe: inny GRAF, nie inny kontroler. Bez code_generator_agent,
+    # bez improvement_agent, bez funkcji nagrody. Zmierzone offline na siatce 480
+    # (analysis/surrogate_validation.py, 40 seedow): z sonda jako planem startowym
+    # trafia w optimum siatki w 100% przebiegow przy budzecie 30 na wszystkich
+    # trzech zbiorach; bez sondy przy budzecie 60 to 82/52/85%.
+    "surrogate":       ("surrogate", False),
 }
 
 
@@ -260,7 +266,9 @@ def main():
                                         enable_portfolio=args.portfolio != "off",
                                         portfolio_with_scalers=args.portfolio == "models_scalers",
                                         reward_fn=args.reward)
-                    final_state = create_ml_workflow().invoke(state, {"recursion_limit": 150})
+                    graph = (create_surrogate_workflow() if arm == "surrogate"
+                             else create_ml_workflow())
+                    final_state = graph.invoke(state, {"recursion_limit": 400})
                     record = summarize(final_state, cfg, arm, seed)
 
                     if shared:
