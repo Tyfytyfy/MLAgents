@@ -40,7 +40,9 @@ PREDICTION_BODY = """# --- FIXED EVALUATION PROTOCOL - generated, not written by
 # or feature selection it contains sees only that fold's training rows.
 from sklearn.base import clone as _clone
 from sklearn.model_selection import StratifiedKFold as _StratifiedKFold
+import json as _json
 from sklearn.metrics import (
+    confusion_matrix as _confusion_matrix,
     accuracy_score as _accuracy_score,
     precision_score as _precision_score,
     recall_score as _recall_score,
@@ -51,6 +53,7 @@ import numpy as _np
 
 _cv = _StratifiedKFold(n_splits={n_splits}, shuffle=True, random_state={seed})
 _fold_scores = []
+_true_parts, _pred_parts = [], []
 
 for _fold, (_tr, _te) in enumerate(_cv.split(X, y), 1):
     _X_tr = X.iloc[_tr] if hasattr(X, "iloc") else X[_tr]
@@ -76,6 +79,8 @@ for _fold, (_tr, _te) in enumerate(_cv.split(X, y), 1):
         _auc = 0.0
 
     _fold_scores.append((_acc, _prec, _rec, _f1, _auc))
+    _true_parts.append(_np.asarray(_y_te))
+    _pred_parts.append(_np.asarray(_pred))
     print(f"Fold {{_fold}} Accuracy: {{_acc}}")
     print(f"Fold {{_fold}} Precision: {{_prec}}")
     print(f"Fold {{_fold}} Recall: {{_rec}}")
@@ -89,6 +94,25 @@ print(f"Recall: {{_means[2]}}")
 print(f"F1 Score: {{_means[3]}}")
 print(f"ROC AUC: {{_means[4]}}")
 print(f"Fold std: {{_np.array(_fold_scores)[:, 0].std()}}")
+
+# Diagnostyka per klasa. Srednia wazona nie mowi, KTORE klasy zawodza - przy dziesieciu
+# klasach "0,72" nie niesie zadnej wskazowki, a "klasa 2: recall 0,38, mylona z 3"
+# wskazuje, co poprawiac. Format JSON, zeby generyczny parser metryk go nie przechwycil.
+_all_true = _np.concatenate(_true_parts)
+_all_pred = _np.concatenate(_pred_parts)
+_labels = sorted(set(_all_true.tolist()))
+_rec_pc = _recall_score(_all_true, _all_pred, labels=_labels, average=None, zero_division=0)
+print("PER_CLASS_JSON: " + _json.dumps({{
+    "recall": {{str(_l): round(float(_r), 4) for _l, _r in zip(_labels, _rec_pc)}},
+    "support": {{str(_l): int((_all_true == _l).sum()) for _l in _labels}},
+}}))
+
+_cm = _confusion_matrix(_all_true, _all_pred, labels=_labels)
+_conf = [[str(_a), str(_b), int(_cm[_i][_j])]
+         for _i, _a in enumerate(_labels) for _j, _b in enumerate(_labels)
+         if _i != _j and _cm[_i][_j] > 0]
+_conf.sort(key=lambda _r: -_r[2])
+print("CONFUSION_JSON: " + _json.dumps(_conf[:5]))
 """
 
 

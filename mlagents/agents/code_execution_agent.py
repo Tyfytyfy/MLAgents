@@ -198,6 +198,14 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
     seen_hashes = seen_hashes + [code_hash]
 
+    # Dziennik prob. `seen_code_hashes` sluzy wykrywaniu duplikatow i musi zostac plaska
+    # lista odciskow, wiec wyniki trzymamy osobno. Bez tego prompt mowi generatorowi,
+    # CO juz zbudowano, ale nie ILE to dalo - a z historii bez wynikow nie da sie
+    # wyciagnac wniosku.
+    trial_log = list(state.get("trial_log") or [])
+    trial_log.append({"iteration": current_iteration, "fingerprint": code_hash,
+                      "status": "pending", "accuracy": None, "fold_std": None})
+
     # --- TANIE ODSIEWANIE ZŁEGO KODU -----------------------------------------
     # 1) analiza statyczna: składnia i nieistniejące nazwy (ułamek sekundy)
     # 2) próbne uruchomienie na stratyfikowanej próbce (ok. 2 s)
@@ -219,10 +227,13 @@ def code_executor_agent_node(state: MLState) -> MLState:
                 execution_logs=opis, error_details=opis,
                 saved_model_path="", feature_importance={})
             end_time = time.time()
+            trial_log[-1]["status"] = "rejected"
+            trial_log[-1]["reason"] = opis.splitlines()[-1][:120]
             return create_return_state(state, state.get("messages", []) + [msg],
                                        response=None, duration=end_time - start,
                                        seen_code_hashes=seen_hashes,
-                                       duplicate_count=duplicate_count)
+                                       duplicate_count=duplicate_count,
+                                       trial_log=trial_log)
 
     execution_result = execute_python_code_with_auto_install(
         generated_code, state["data_file_path"],
@@ -280,7 +291,14 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
     existing_messages = state.get("messages", [])
     end = time.time()
-    return create_return_state(state, existing_messages + [execution_message], response, duration=end - start)
+    trial_log[-1]["status"] = "success" if execution_status == "success" else "error"
+    trial_log[-1]["accuracy"] = model_metrics.get("accuracy")
+    trial_log[-1]["fold_std"] = model_metrics.get("fold_std")
+    trial_log[-1]["per_class"] = model_metrics.get("per_class")
+    trial_log[-1]["confusions"] = model_metrics.get("confusions")
+
+    return create_return_state(state, existing_messages + [execution_message], response,
+                               duration=end - start, trial_log=trial_log)
 
 # Budżet czasowy na jedno wykonanie wygenerowanego kodu.
 # Baseline'y (AutoGluon/FLAML) liczą się z limitem 60 s na fold, czyli ok. 10 min na zbiór.
@@ -437,7 +455,7 @@ data = pd.read_csv('{data_file_python}')
 
 def create_return_state(state: MLState, messages: list, response, duration, seen_code_hashes=None,
                         duplicate_count=None, contract_attempts=None,
-                        previous_generated_code=None) -> MLState:
+                        previous_generated_code=None, trial_log=None) -> MLState:
     total_tokens = 0
     if response is not None:
         total_tokens = response.usage_metadata.get('total_tokens', 0)
@@ -473,6 +491,7 @@ def create_return_state(state: MLState, messages: list, response, duration, seen
         "contract_attempts": (contract_attempts if contract_attempts is not None
                               else state.get("contract_attempts", 0)),
         "max_contract_attempts": state.get("max_contract_attempts", 2),
+        "trial_log": trial_log if trial_log is not None else state.get("trial_log", []),
         "previous_generated_code": (previous_generated_code if previous_generated_code is not None
                                     else state.get("previous_generated_code", "")),
         "debug_count": state.get("debug_count", 0),
@@ -589,6 +608,23 @@ def extract_metrics_from_output(output: str) -> dict:
             val = _parse_metric_value(value_str)
             if val is not None:
                 metrics[normalized_key] = val
+
+    # Diagnostyka per klasa i rozrzut foldow. Czytane osobnym torem, bo generyczny
+    # parser rozbija linie po ':' i normalizuje klucz do nazwy metryki - "Class 3 Recall"
+    # nadpisalby srednia wazona. Klucze PER_CLASS_JSON / CONFUSION_JSON / "Fold std"
+    # nie zawieraja nazw metryk, wiec przechodza obok niego nietkniete.
+    import json as _json
+    for _line in lines:
+        _line = _line.strip()
+        try:
+            if _line.startswith("PER_CLASS_JSON:"):
+                metrics["per_class"] = _json.loads(_line.split(":", 1)[1].strip())
+            elif _line.startswith("CONFUSION_JSON:"):
+                metrics["confusions"] = _json.loads(_line.split(":", 1)[1].strip())
+            elif _line.lower().startswith("fold std:"):
+                metrics["fold_std"] = float(_line.split(":", 1)[1].strip())
+        except Exception:
+            continue
 
     # Convert folds dict to sorted list
     if folds:

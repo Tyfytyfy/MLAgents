@@ -20,7 +20,7 @@ from mlagents.utils.extract_json import extract_json_from_output
 from mlagents.utils.extract_text import extract_algorithm_from_code
 
 
-def historia_konfiguracji(state) -> str:
+def run_history_for_prompt(state) -> str:
     """Lista pipeline'ów już zbudowanych w tym przebiegu — do KAŻDEGO promptu.
 
     Pomiar na 270 iteracjach: 51% z nich odtwarzało konfigurację użytą wcześniej,
@@ -34,6 +34,12 @@ def historia_konfiguracji(state) -> str:
     widziane = state.get("seen_code_hashes") or []
     if not widziane:
         return sonda
+    # Dziennik prob z WYNIKAMI. Sama lista zbudowanych pipeline'ow mowi, czego nie
+    # powtarzac, ale nie pozwala wyciagnac wniosku - do tego potrzebne sa liczby.
+    dziennik = [w for w in (state.get("trial_log") or []) if w.get("accuracy") is not None]
+    if dziennik:
+        return sonda + _raport_prob(dziennik, state)
+
     pozycje = []
     for i, odcisk in enumerate(widziane[-8:], 1):
         czytelne = []
@@ -57,6 +63,55 @@ def historia_konfiguracji(state) -> str:
                     "standaryzacja kasuje jego działanie. Stosuj DOKŁADNIE JEDEN etap "
                     "skalowania.\n")
     return tekst
+
+def _czytelny(odcisk: str) -> str:
+    """Odcisk konfiguracji -> zwiezly opis dla czlowieka i modelu."""
+    czesci = []
+    for czesc in (odcisk or "").split("|"):
+        nazwa, _, wart = czesc.partition(":")
+        if wart and nazwa != "hp":
+            czesci.append(wart)
+    return " + ".join(czesci) or "(pusta konfiguracja)"
+
+
+def _raport_prob(dziennik: list, state) -> str:
+    """Proby posortowane od najlepszej, plus diagnostyka najlepszego modelu.
+
+    Trzy informacje, ktorych prompt dotad nie zawieral, a ktore system liczyl i wyrzucal:
+    wynik przy kazdej konfiguracji, recall per klasa najlepszego modelu oraz rozrzut
+    miedzy foldami. Bez pierwszej z historii nie da sie wnioskowac; bez drugiej przy
+    dziesieciu klasach "0,72" nie niesie wskazowki; bez trzeciej poprawa o 0,003 wyglada
+    jak sukces, choc mie\u015bci sie w szumie.
+    """
+    posort = sorted(dziennik, key=lambda w: -(w.get("accuracy") or 0))
+    linie = ["", "PROBY W TYM PRZEBIEGU (posortowane od najlepszej):"]
+    for w in posort[:10]:
+        std = f"   rozrzut foldow {w['fold_std']:.3f}" if w.get("fold_std") else ""
+        linie.append(f"  {w['accuracy']:.4f}  {_czytelny(w.get('fingerprint'))}{std}")
+
+    odrzucone = [w for w in (state.get("trial_log") or []) if w.get("status") == "rejected"]
+    for w in odrzucone[-3:]:
+        linie.append(f"  ----    {_czytelny(w.get('fingerprint'))}   odrzucone: {w.get('reason', '')}")
+
+    naj = posort[0]
+    pc = naj.get("per_class") or {}
+    if pc.get("recall"):
+        rec = sorted(pc["recall"].items(), key=lambda kv: kv[1])
+        sup = pc.get("support", {})
+        linie += ["", "NAJLEPSZY MODEL - GDZIE SIE MYLI:"]
+        for k, v in rec[:3]:
+            linie.append(f"  klasa {k}: recall {v:.2f} ({sup.get(k, '?')} przykladow)")
+        if len(rec) > 3:
+            linie.append(f"  najlepsza klasa {rec[-1][0]}: recall {rec[-1][1]:.2f}")
+    for a, b, n in (naj.get("confusions") or [])[:3]:
+        linie.append(f"  mylone: {a} -> {b} ({n}x)")
+
+    if naj.get("fold_std"):
+        linie += ["", f"Rozrzut foldow najlepszego modelu: {naj['fold_std']:.3f}. "
+                      f"Poprawa mniejsza niz tyle miesci sie w szumie."]
+    linie.append("")
+    return "\n".join(linie)
+
 
 load_dotenv()
 
@@ -106,7 +161,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
         )
         if duplicate_warning:
             prompt = duplicate_warning + "\n\n" + prompt
-        prompt = historia_konfiguracji(state) + prompt
+        prompt = run_history_for_prompt(state) + prompt
         response = llm.invoke([HumanMessage(content=prompt)])
         result = response.content
         config = extract_json_from_output(result)
@@ -122,7 +177,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
             prompt = create_optuna_optimization_prompt(base_code, model_type)
             if duplicate_warning:
                 prompt = duplicate_warning + "\n\n" + prompt
-            prompt = historia_konfiguracji(state) + prompt
+            prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             updates = extract_json_from_output(response.content)
             new_imports = updates.get("new_imports", "")
@@ -147,7 +202,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 target_analysis,
                 feature_engineering
             )
-            prompt = historia_konfiguracji(state) + prompt
+            prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             config = extract_json_from_output(response.content)
             message = create_code_generation_message(config, "Generated code (Fallback)")
@@ -162,7 +217,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 target_analysis,
                 feature_engineering
             )
-            prompt = historia_konfiguracji(state) + prompt
+            prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             config = extract_json_from_output(response.content)
             message = create_code_generation_message(config, "Generated code (Fallback)")
@@ -191,7 +246,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 target_analysis,
                 portfolio_results=state.get("portfolio_results"),
             )
-            prompt = historia_konfiguracji(state) + prompt
+            prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             algorithm_choice = extract_json_from_output(response.content)
 
@@ -224,7 +279,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
             )
             if duplicate_warning:
                 prompt = duplicate_warning + "\n\n" + prompt
-            prompt = historia_konfiguracji(state) + prompt
+            prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             result = response.content
             updates = extract_json_from_output(result)
@@ -250,7 +305,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 target_analysis,
                 feature_engineering
             )
-            prompt = historia_konfiguracji(state) + prompt
+            prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             config = extract_json_from_output(response.content)
             message = create_code_generation_message(config, f"Initial code for {change_focus}")
@@ -264,7 +319,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
             target_analysis,
             feature_engineering
         )
-        prompt = historia_konfiguracji(state) + prompt
+        prompt = run_history_for_prompt(state) + prompt
         response = llm.invoke([HumanMessage(content=prompt)])
         config = extract_json_from_output(response.content)
         message = create_code_generation_message(config, "Generated code (Generic Fallback)")
