@@ -1,0 +1,123 @@
+"""Model zastępczy: las losowy nad zbadanymi specyfikacjami (w duchu SMAC).
+
+Zamiast uczyć się, która z sześciu STRATEGII jest dobra, las uczy się, który punkt
+PRZESTRZENI SPECYFIKACJI daje jaki wynik — i modeluje interakcje między polami,
+bo drzewa dzielą przestrzeń warunkowo.
+
+Dlaczego nie bandyta. Symulacja na zmierzonej siatce 480 specyfikacji
+(analysis/search_simulation.py, 150 powtórzeń, 3 zbiory) — luka do optimum siatki:
+
+    budżet             10        20        40
+    las losowy    -0.0194   -0.0108   -0.0050
+    TPE           -0.0218   -0.0130   -0.0084
+    losowy        -0.0211   -0.0143   -0.0094
+    bandyta       -0.0266   -0.0165   -0.0108     <- najgorszy przy każdym budżecie
+
+Potwierdzone na działającym systemie: bandyta `thompson` wobec ramienia `random`
+bez uczenia dał różnicę -0.0001 (Wilcoxon p = 0.70, n = 8 par).
+
+Brak funkcji nagrody. Las uczy się zmierzonego accuracy wprost, więc nie ma czego
+kształtować ani strojić — a to właśnie kształt nagrody okazał się źródłem asymetrii
+(zakres [-1.000, +0.155] przy headroom).
+"""
+
+import numpy as np
+
+from mlagents.surrogate.space import FIELDS, enumerate_specs, spec_key
+
+KAPPA = 1.0            # waga niepewności; 1.0 użyte w symulacji
+N_TREES = 60
+MIN_OBSERVATIONS = 4   # poniżej tego las nie ma z czego przewidywać
+
+
+class SurrogateController:
+    """Wybiera kolejną specyfikację do zmierzenia. Nie wywołuje modelu językowego."""
+
+    name = "surrogate"
+
+    def __init__(self, space: dict, seed: int | None = None, kappa: float = KAPPA):
+        self.space = space
+        self.kappa = kappa
+        self.rng = np.random.RandomState(seed)
+        self.candidates = enumerate_specs(space)
+        self.codes = {f: {v: i for i, v in enumerate(space[f])} for f in FIELDS}
+        self.observations: list[tuple[tuple, float]] = []
+
+    # --- kodowanie ---------------------------------------------------------
+    def _encode(self, spec: dict) -> list[float]:
+        return [float(self.codes[f].get(spec.get(f), -1)) for f in FIELDS]
+
+    @property
+    def evaluated(self) -> set:
+        return {k for k, _ in self.observations}
+
+    # --- uczenie -----------------------------------------------------------
+    def observe(self, spec: dict, score: float) -> None:
+        """Zapisuje zmierzony wynik. Bez nagrody — accuracy wprost."""
+        if score is None or not np.isfinite(score):
+            return
+        self.observations.append((spec_key(spec), float(score)))
+
+    def seed_from_portfolio(self, results: list[dict], model_key: str = "model",
+                            scaler_key: str = "scaler") -> int:
+        """Wyniki sondy jako plan startowy. SMAC i tak wymaga punktów początkowych,
+        a sonda daje systematyczne pokrycie zamiast losowania."""
+        added = 0
+        for r in results or []:
+            spec = {"scaler": _match(self.space["scaler"], r.get(scaler_key)),
+                    "selector": None, "sampler": None,
+                    "model": _match(self.space["model"], r.get(model_key))}
+            if spec["model"] and spec_key(spec) not in self.evaluated:
+                self.observe(spec, r.get("accuracy"))
+                added += 1
+        return added
+
+    # --- wybór -------------------------------------------------------------
+    def select(self) -> tuple[dict, dict]:
+        """(specyfikacja, diagnostyka). Poniżej progu obserwacji — losowo."""
+        remaining = [s for s in self.candidates if spec_key(s) not in self.evaluated]
+        if not remaining:
+            return dict(self.candidates[0]), {"reason": "przestrzeń wyczerpana"}
+
+        if len(self.observations) < MIN_OBSERVATIONS:
+            pick = remaining[self.rng.randint(len(remaining))]
+            return dict(pick), {"reason": "plan startowy (za mało obserwacji)",
+                                "n_observations": len(self.observations)}
+
+        from sklearn.ensemble import RandomForestRegressor
+        X = np.array([self._encode(dict(zip(FIELDS, k))) for k, _ in self.observations], float)
+        y = np.array([v for _, v in self.observations], float)
+        forest = RandomForestRegressor(n_estimators=N_TREES, random_state=0, n_jobs=1).fit(X, y)
+
+        Xc = np.array([self._encode(s) for s in remaining], float)
+        preds = np.stack([t.predict(Xc) for t in forest.estimators_])
+        mu, sigma = preds.mean(0), preds.std(0)
+        score = mu + self.kappa * sigma
+        i = int(np.argmax(score))
+        return dict(remaining[i]), {
+            "reason": "model zastępczy", "predicted": float(mu[i]),
+            "uncertainty": float(sigma[i]), "acquisition": float(score[i]),
+            "n_observations": len(self.observations), "n_remaining": len(remaining),
+        }
+
+    def snapshot(self) -> dict:
+        y = [v for _, v in self.observations]
+        return {"n_observations": len(y), "best": max(y) if y else None,
+                "n_candidates": len(self.candidates)}
+
+    def to_dict(self) -> dict:
+        return {"controller": self.name,
+                "observations": [[list(k), v] for k, v in self.observations]}
+
+    def from_dict(self, d: dict) -> None:
+        self.observations = [(tuple(k), v) for k, v in d.get("observations", [])]
+
+
+def _match(values: list, name: str | None) -> str | None:
+    """Nazwa krótka (z sondy) -> pełna ścieżka w przestrzeni."""
+    if not name:
+        return None
+    for v in values:
+        if v and v.rsplit(".", 1)[-1] == name:
+            return v
+    return None

@@ -305,8 +305,35 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
    """
 
 
+def annotate_with_measurements(catalog_text: str, portfolio_results: list | None) -> str:
+    """Dopisuje zmierzone accuracy przy nazwach modeli w statycznym katalogu.
+
+    Katalog opisuje modele ogolnikami ("Good for non-linear relationships"), ktore sa
+    priorem, nie pomiarem. Postawione obok zmierzonych wynikow tworza sprzecznosc —
+    a zmierzone na mfeat-morphological, wygrywa prior: target_agent zalecil SVC,
+    sonda zmierzyla LogisticRegression jako lepsza, wygenerowano SVC 34x i LogReg 0 razy.
+    """
+    if not portfolio_results:
+        return catalog_text
+    measured = {r["model"]: r for r in portfolio_results}
+    out = []
+    for line in catalog_text.split("\n"):
+        for name, r in measured.items():
+            if line.strip().startswith(f"- {name}:"):
+                line = (f"    - {name}: MEASURED ON THIS DATASET accuracy {r['accuracy']:.4f} "
+                        f"(+/- {r['std']:.4f}) with {r['scaler']}")
+                break
+        out.append(line)
+    ranked = sorted(measured.values(), key=lambda r: -r["accuracy"])
+    note = ("\n    Lines marked MEASURED are results on THIS dataset, not general properties.\n"
+            f"    Best measured: {ranked[0]['model']} ({ranked[0]['accuracy']:.4f}). "
+            "Prefer a measured option unless you have a concrete reason to expect better;\n"
+            "    unmeasured algorithms are candidates, not recommendations.\n")
+    return "\n".join(out) + note
+
+
 def create_algorithm_selection_prompt(current_code: str, performance_history: list, data_characteristics: dict,
-                                      target_analysis: dict):
+                                      target_analysis: dict, portfolio_results: list | None = None):
     current_algorithm = extract_algorithm_from_code(current_code)
 
     history_summary = []
@@ -316,6 +343,19 @@ def create_algorithm_selection_prompt(current_code: str, performance_history: li
         history_summary.append(f"- {algo}: {metrics}")
 
     history_text = "\n".join(history_summary) if history_summary else "No previous attempts"
+
+    algorithms_catalog = annotate_with_measurements(f"""AVAILABLE ALGORITHMS FOR {data_characteristics.get('problem_type', 'classification').upper()}:
+
+    Classification:
+    - RandomForestClassifier: Good for non-linear relationships, feature importance, robust to outliers
+    - GradientBoostingClassifier: Good for structured data, high accuracy, handles complex patterns
+    - XGBClassifier: Faster than GradientBoosting, handles missing values, regularization built-in
+    - LightGBMClassifier: Very fast, efficient for large datasets, good with categorical features
+    - CatBoostClassifier: Excellent with categorical features, less tuning needed, robust
+    - LogisticRegression: Good for linear problems, fast, interpretable, works well with regularization
+    - SVC: Good for small to medium datasets, non-linear boundaries with RBF kernel
+    - KNeighborsClassifier: Simple, no training phase, good for small datasets with clear clusters""",
+        portfolio_results)
 
     return f"""
     You are an ML algorithm selection expert. Choose the BEST next algorithm to try.
@@ -332,17 +372,7 @@ def create_algorithm_selection_prompt(current_code: str, performance_history: li
     - Class balance: {data_characteristics.get('class_balance', 'unknown')}
     - Target variable: {target_analysis.get('target_variable', 'unknown')}
 
-    AVAILABLE ALGORITHMS FOR {data_characteristics.get('problem_type', 'classification').upper()}:
-
-    Classification:
-    - RandomForestClassifier: Good for non-linear relationships, feature importance, robust to outliers
-    - GradientBoostingClassifier: Good for structured data, high accuracy, handles complex patterns
-    - XGBClassifier: Faster than GradientBoosting, handles missing values, regularization built-in
-    - LightGBMClassifier: Very fast, efficient for large datasets, good with categorical features
-    - CatBoostClassifier: Excellent with categorical features, less tuning needed, robust
-    - LogisticRegression: Good for linear problems, fast, interpretable, works well with regularization
-    - SVC: Good for small to medium datasets, non-linear boundaries with RBF kernel
-    - KNeighborsClassifier: Simple, no training phase, good for small datasets with clear clusters
+    {algorithms_catalog}
 
     Regression:
     - RandomForestRegressor: Non-linear, robust to outliers, provides feature importance

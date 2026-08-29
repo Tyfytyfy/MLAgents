@@ -188,7 +188,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 original_code,
                 performance_history,
                 data_characteristics,
-                target_analysis
+                target_analysis,
+                portfolio_results=state.get("portfolio_results"),
             )
             prompt = historia_konfiguracji(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
