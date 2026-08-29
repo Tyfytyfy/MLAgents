@@ -136,6 +136,9 @@ def summarize(final_state: dict, cfg: dict, arm: str, seed: int) -> dict:
     history = [s.get("accuracy", 0) for s in final_state.get("solution_history", [])]
     opt = final_state.get("optimization_config") or {}
 
+    portfolio = final_state.get("portfolio_results") or []
+    portfolio_best = max((r["accuracy"] for r in portfolio), default=None)
+
     return {
         "arm": arm,
         "seed": seed,
@@ -143,7 +146,17 @@ def summarize(final_state: dict, cfg: dict, arm: str, seed: int) -> dict:
         "status": "success",
         "primary_metric": opt.get("primary_metric"),
         "metric_direction": opt.get("metric_direction"),
+        # `best_value` to rekord SAMEJ PĘTLI — zostawiony bez zmian, żeby dynamika
+        # była porównywalna z przebiegami bez sondy. `best_overall` to uczciwa liczba
+        # do raportowania: bez tego zdarzało się raportować wynik gorszy od zmierzonego
+        # przez sondę kwadrans wcześniej (cmc seed0: pętla 0,5349 vs sonda 0,5499).
         "best_value": max(history) if history else None,
+        "portfolio_best": portfolio_best,
+        "best_overall": max([v for v in (max(history) if history else None, portfolio_best)
+                             if v is not None], default=None),
+        "loop_gain_over_portfolio": (
+            round(max(history) - portfolio_best, 6)
+            if history and portfolio_best is not None else None),
         "final_value": history[-1] if history else None,
         "accuracy": metrics.get("accuracy"),
         "precision": metrics.get("precision"),
