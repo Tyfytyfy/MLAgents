@@ -1,5 +1,7 @@
 import json
 import time
+
+import pandas as pd
 from datetime import timedelta
 
 from dotenv import load_dotenv
@@ -9,6 +11,7 @@ from langchain_openai import ChatOpenAI
 from mlagents.agent_utils.data_agent_utils import data_agent_prompt
 from mlagents.state import MLState, DataAnalysisMessage
 from mlagents.utils.data_utils import get_data_for_llm_analysis, data_len
+from mlagents.utils.feature_relations import analyze, format_for_prompt, guess_target
 
 load_dotenv()
 
@@ -69,8 +72,13 @@ def data_agent_node(state: MLState) -> MLState:
             "types": parsed_result["types"],
             "missing": parsed_result["missing"],
             "outliers": parsed_result["outliers"],
+            # Interpretacja zmierzonych relacji. Bez tych dwoch pol wnioski gina tutaj,
+            # a target_agent - ktory czyta wlasnie data_analysis - wraca do heurystyk.
+            "signal": parsed_result.get("signal", ""),
+            "linearity": parsed_result.get("linearity", ""),
             "data_length": data_len(state['data_summary'])
         },
+        "feature_relations": relations,
         "target_analysis": state.get("target_analysis", {}),
         "optimization_config": state.get("optimization_config"),
         "feature_engineering": state.get("feature_engineering", {}),

@@ -161,6 +161,7 @@ class MLState(TypedDict):
     surrogate_stagnation: int      # iteracji bez poprawy — próg rozszerzenia przestrzeni
     search_space: dict      # przestrzeń poszukiwań: rdzeń + rozszerzenia LLM
     space_extensions: dict      # propozycje LLM-a spoza rdzenia
+    feature_relations: dict    # zmierzone zaleznosci cecha-cel i cecha-cecha
     portfolio_results: list    # ranking sondy portfelowej (model, scaler, accuracy)
     portfolio_summary: str     # ten sam ranking sformatowany dla promptu
     enable_portfolio: bool

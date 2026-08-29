@@ -44,6 +44,13 @@ def target_agent_prompt(user_objective: str, data_analysis: dict, data_for_analy
     6. **RECOMMEND ALGORITHMS** based on data characteristics:
 
        Analyze the data structure and recommend the TOP 3 most suitable algorithms.
+
+       PRIORITY: if the data analysis contains a MEASURED non-linearity gain, it OVERRIDES
+       the heuristics below. A gain <= 0 means a linear model already wins on this dataset -
+       recommend LogisticRegression / LinearSVC first, regardless of dimensionality. A gain
+       >= 0.05 means tree ensembles or kernel methods. The heuristics apply only when no
+       measurement is available.
+
        Consider:
        - LINEAR vs NON-LINEAR separability: If user mentions "circular", "concentric", "non-linear",
          "interleaving", or if data has low feature-target correlation → NON-LINEAR algorithms needed
