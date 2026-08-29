@@ -27,9 +27,13 @@ def historia_konfiguracji(state) -> str:
     czyli połowa budżetu szła na powtórki. Generator nie miał skąd wiedzieć,
     co już było, bo dowiadywał się o tym dopiero z komunikatu o duplikacie.
     """
+    # Ranking sondy portfelowej jest podawany ZAWSZE, takze w iteracji 0 —
+    # to jedyny moment, w ktorym LLM widzi zmierzone punkty przed pierwsza proba.
+    sonda = state.get("portfolio_summary") or ""
+
     widziane = state.get("seen_code_hashes") or []
     if not widziane:
-        return ""
+        return sonda
     pozycje = []
     for i, odcisk in enumerate(widziane[-8:], 1):
         czytelne = []
@@ -38,7 +42,7 @@ def historia_konfiguracji(state) -> str:
             if wart and nazwa != "hp":
                 czytelne.append(f"{nazwa}={wart}")
         pozycje.append(f"  {i}. " + (", ".join(czytelne) or "(pusta konfiguracja)"))
-    tekst = ("\nPIPELINE'Y JUŻ ZBUDOWANE W TYM PRZEBIEGU — nie powtarzaj żadnego:\n"
+    tekst = (sonda + "\nPIPELINE'Y JUŻ ZBUDOWANE W TYM PRZEBIEGU — nie powtarzaj żadnego:\n"
              + "\n".join(pozycje)
              + "\nKażda nowa próba MUSI różnić się od powyższych co najmniej jednym elementem.\n")
 

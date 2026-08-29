@@ -70,7 +70,8 @@ def load_config(suite_dir: Path, name: str) -> dict:
 
 
 def build_state(cfg: dict, meta: dict, controller: str, seed: int,
-                controller_state: dict | None, solutions_dir: Path, max_iterations: int) -> dict:
+                controller_state: dict | None, solutions_dir: Path, max_iterations: int,
+                enable_portfolio: bool = True, portfolio_with_scalers: bool = False) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
@@ -106,6 +107,9 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "controller_state": controller_state,
         "dataset_meta": meta,
         "last_context": None,
+        # --- sonda portfelowa (deterministyczna, przed pętlą) ---
+        "enable_portfolio": enable_portfolio,
+        "portfolio_with_scalers": portfolio_with_scalers,
     }
 
 
@@ -156,6 +160,8 @@ def main():
     ap.add_argument("--arms", nargs="+", default=["thompson", "lints"], choices=sorted(ARMS))
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     ap.add_argument("--max-iterations", type=int, default=15)
+    ap.add_argument("--portfolio", choices=["off", "models", "models_scalers"], default="models",
+                    help="sonda portfelowa przed pętlą: wyłączona / 6 modeli / modele x skalery")
     ap.add_argument("--out", default=None, help="katalog wyników (domyślnie z sygnaturą czasu)")
     ap.add_argument("--tag", default=None,
                     help="sufiks pliku runs (runs_<tag>.jsonl) — pozwala puszczać wiele procesów równolegle "
@@ -229,7 +235,9 @@ def main():
                 try:
                     state = build_state(cfg, metas[name], controller, seed,
                                         carried_state if shared else None,
-                                        solutions_dir, args.max_iterations)
+                                        solutions_dir, args.max_iterations,
+                                        enable_portfolio=args.portfolio != "off",
+                                        portfolio_with_scalers=args.portfolio == "models_scalers")
                     final_state = create_ml_workflow().invoke(state, {"recursion_limit": 150})
                     record = summarize(final_state, cfg, arm, seed)
 

@@ -153,6 +153,10 @@ class MLState(TypedDict):
     #   debug_count       -> licznik prób debugowania zawsze zerowy
     bandit_state: Optional[dict]
     reward_fn: Optional[str]              # "legacy" | "headroom"
+    portfolio_results: list    # ranking sondy portfelowej (model, scaler, accuracy)
+    portfolio_summary: str     # ten sam ranking sformatowany dla promptu
+    enable_portfolio: bool
+    portfolio_with_scalers: bool
     no_op_notes: list          # zmiany, które nie zmieniły wyniku ani o bit
     seen_code_hashes: Optional[list]
     duplicate_count: Optional[int]

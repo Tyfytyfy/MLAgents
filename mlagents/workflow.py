@@ -3,6 +3,7 @@ from datetime import timedelta
 from langgraph.constants import END
 from langgraph.graph import StateGraph
 
+from mlagents.probe.node import portfolio_probe_node
 from mlagents.agents.code_execution_agent import code_executor_agent_node
 from mlagents.agents.explanation_agent import explanation_agent_node
 from mlagents.agents.improvement_agent import improvement_agent_node
@@ -86,6 +87,7 @@ def create_ml_workflow(with_explanation: bool = False):
 
     workflow.add_node('data_agent', data_agent_node)
     workflow.add_node('target_agent', target_agent_node)
+    workflow.add_node('portfolio_probe', portfolio_probe_node)
     workflow.add_node('feature_agent', feature_agent_node)
     workflow.add_node('code_generator_agent', code_generator_agent_node)
     workflow.add_node('code_executor_agent', code_executor_agent_node)
@@ -95,7 +97,8 @@ def create_ml_workflow(with_explanation: bool = False):
 
     workflow.set_entry_point('data_agent')
     workflow.add_edge('data_agent', 'target_agent')
-    workflow.add_edge('target_agent', 'feature_agent')
+    workflow.add_edge('target_agent', 'portfolio_probe')
+    workflow.add_edge('portfolio_probe', 'feature_agent')
     workflow.add_edge('feature_agent', 'code_generator_agent')
     workflow.add_edge('code_generator_agent', 'code_executor_agent')
 
