@@ -56,6 +56,10 @@ ARMS = {
     "thompson":        ("thompson", False),
     "lints":           ("lints",    True),
     "thompson_shared": ("thompson", True),
+    # Ramię kontrolne bez uczenia. Symulacja na siatce 480 pokazała, że bandyta po polach
+    # przegrywa z losowym przeszukiwaniem przy każdym budżecie; to ramię sprawdza ten
+    # wniosek na działającym systemie, gdzie akcję wykonuje LLM, a nie mutacja.
+    "random":          ("random",   False),
 }
 
 

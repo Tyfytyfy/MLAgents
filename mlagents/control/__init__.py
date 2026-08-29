@@ -7,11 +7,13 @@
 from mlagents.control.base import STRATEGIES, RUN_STATE_FEATURE_NAMES, StrategyController
 from mlagents.control.context import CONTEXT_DIM, CONTEXT_FEATURE_NAMES, build_context
 from mlagents.control.lints import LinTSController
+from mlagents.control.random_choice import RandomController
 from mlagents.control.thompson import ThompsonController
 
 CONTROLLERS = {
     ThompsonController.name: ThompsonController,
     LinTSController.name: LinTSController,
+    RandomController.name: RandomController,
 }
 
 
