@@ -198,9 +198,16 @@ def improvement_agent_node(state: MLState) -> MLState:
         if metrics_missing:
             print(f"POMIJAM uczenie: brak metryk (kod się nie wykonał) — "
                   f"strategia {executed_strategy} nie jest za to karana")
+        # Historia znana W MOMENCIE DECYZJI (bez bieżącej iteracji) — wariant `tanh`
+        # skaluje przyrost jej odchyleniem, więc musi to być odchylenie narastające,
+        # a nie policzone z całego przebiegu.
+        history_values = [s.get("accuracy") for s in prior_history
+                          if isinstance(s.get("accuracy"), (int, float))]
+
         reward, detale = get_reward_fn(reward_name)(
             current=current_value, best_before=best_value, previous=previous_value,
-            metric_direction=metric_direction, times_used=times_used)
+            metric_direction=metric_direction, times_used=times_used,
+            history=history_values)
         relative_change = detale.get("relative_change_pct", 100.0 * detale.get("raw", 0.0))
 
         print(f"NAGRODA ({reward_name}) dla {executed_strategy}: {reward:+.3f}")

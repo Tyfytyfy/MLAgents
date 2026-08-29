@@ -75,7 +75,8 @@ def load_config(suite_dir: Path, name: str) -> dict:
 
 def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 controller_state: dict | None, solutions_dir: Path, max_iterations: int,
-                enable_portfolio: bool = True, portfolio_with_scalers: bool = False) -> dict:
+                enable_portfolio: bool = True, portfolio_with_scalers: bool = False,
+                reward_fn: str = "headroom") -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
@@ -114,6 +115,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         # --- sonda portfelowa (deterministyczna, przed pętlą) ---
         "enable_portfolio": enable_portfolio,
         "portfolio_with_scalers": portfolio_with_scalers,
+        "reward_fn": reward_fn,
     }
 
 
@@ -164,6 +166,8 @@ def main():
     ap.add_argument("--arms", nargs="+", default=["thompson", "lints"], choices=sorted(ARMS))
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     ap.add_argument("--max-iterations", type=int, default=15)
+    ap.add_argument("--reward", choices=["headroom", "tanh", "legacy"], default="headroom",
+                    help="funkcja nagrody kontrolera (tanh: iloraz eta2 2,78 vs 2,16 headroom)")
     ap.add_argument("--portfolio", choices=["off", "models", "models_scalers"], default="models",
                     help="sonda portfelowa przed pętlą: wyłączona / 6 modeli / modele x skalery")
     ap.add_argument("--out", default=None, help="katalog wyników (domyślnie z sygnaturą czasu)")
@@ -241,7 +245,8 @@ def main():
                                         carried_state if shared else None,
                                         solutions_dir, args.max_iterations,
                                         enable_portfolio=args.portfolio != "off",
-                                        portfolio_with_scalers=args.portfolio == "models_scalers")
+                                        portfolio_with_scalers=args.portfolio == "models_scalers",
+                                        reward_fn=args.reward)
                     final_state = create_ml_workflow().invoke(state, {"recursion_limit": 150})
                     record = summarize(final_state, cfg, arm, seed)
 
