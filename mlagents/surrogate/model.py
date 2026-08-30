@@ -35,9 +35,11 @@ class SurrogateController:
 
     name = "surrogate"
 
-    def __init__(self, space: dict, seed: int | None = None, kappa: float = KAPPA):
+    def __init__(self, space: dict, seed: int | None = None, kappa: float = KAPPA,
+                 encoding: str = "ordinal"):
         self.space = space
         self.kappa = kappa
+        self.encoding = encoding
         self.rng = np.random.RandomState(seed)
         self.candidates = enumerate_specs(space)
         self.codes = {f: {v: i for i, v in enumerate(space[f])} for f in FIELDS}
@@ -45,6 +47,19 @@ class SurrogateController:
 
     # --- kodowanie ---------------------------------------------------------
     def _encode(self, spec: dict) -> list[float]:
+        """Porzadkowe albo "jeden z n".
+
+        Kodowanie porzadkowe nadaje wartosciom kategorycznym sztuczna kolejnosc: drzewo
+        dzieli warunkiem `sampler <= 1.5`, co grupuje {brak, SMOTE} razem wylacznie
+        dlatego, ze tak leza na liscie. "Jeden z n" tego nie robi, ale rozdyma wejscie
+        z 4 do 19 wymiarow - a obserwacji bywa 6. Ktore wygrywa, rozstrzyga pomiar.
+        """
+        if self.encoding == "onehot":
+            out = []
+            for f in FIELDS:
+                idx = self.codes[f].get(spec.get(f), -1)
+                out += [1.0 if i == idx else 0.0 for i in range(len(self.space[f]))]
+            return out
         return [float(self.codes[f].get(spec.get(f), -1)) for f in FIELDS]
 
     @property

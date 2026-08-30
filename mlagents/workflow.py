@@ -5,6 +5,7 @@ from langgraph.graph import StateGraph
 
 from mlagents.probe.node import portfolio_probe_node
 from mlagents.surrogate.node import surrogate_node
+from mlagents.surrogate.record_node import record_result_node
 from mlagents.surrogate.renderer_node import spec_renderer_node
 from mlagents.agents.code_execution_agent import code_executor_agent_node
 from mlagents.agents.explanation_agent import explanation_agent_node
@@ -108,7 +109,10 @@ def create_surrogate_workflow():
     workflow.add_node('surrogate', surrogate_node)
     workflow.add_node('spec_renderer', spec_renderer_node)
     workflow.add_node('code_executor_agent', code_executor_agent_node)
-    workflow.add_node('validation_agent', validation_agent_node)
+    # Zapis wyniku bez LLM. `validation_agent` wywoluje gpt-4o po zdanie oceniajace,
+    # a surogat czyta stamtad wylacznie liczbe. Przy budzecie 30 to 30 wywolan na
+    # przebieg za tekst, ktorego nic nie uzywa. Ksiegowanie zostaje w calosci.
+    workflow.add_node('record_result', record_result_node)
 
     workflow.set_entry_point('data_agent')
     workflow.add_edge('data_agent', 'target_agent')
@@ -117,8 +121,8 @@ def create_surrogate_workflow():
     workflow.add_edge('spec_renderer', 'code_executor_agent')
     # blad wykonania nie uruchamia debuggera: kod pochodzi z szablonu, wiec blad
     # oznacza niewykonalna specyfikacje - wracamy do lasu po nastepna
-    workflow.add_edge('code_executor_agent', 'validation_agent')
-    workflow.add_edge('validation_agent', 'surrogate')
+    workflow.add_edge('code_executor_agent', 'record_result')
+    workflow.add_edge('record_result', 'surrogate')
     workflow.add_conditional_edges('surrogate', route_after_surrogate,
                                    {'spec_renderer': 'spec_renderer', END: END})
     return workflow.compile()
