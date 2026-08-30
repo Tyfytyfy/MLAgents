@@ -55,8 +55,14 @@ def get_llm(role: str | None = None, temperature: float = 0.0):
     from langchain_openai import ChatOpenAI
     model, base_url = _resolve(role)
     if base_url:
+        # Modele rozumujace (qwen3.x) domyslnie generuja lancuch mysli do pola `reasoning`,
+        # a `content` zostaje puste, jesli limit tokenow wyczerpie sie w trakcie. Zmierzone
+        # na qwen3.5:4b: 132 s i pusta odpowiedz przy rozumowaniu wlaczonym, 7 tokenow
+        # i poprawny JSON przy wylaczonym. Nasze role to strukturalna ekstrakcja, wiec
+        # lancuch mysli nie jest do niczego potrzebny.
         return ChatOpenAI(model=model, temperature=temperature, base_url=base_url,
-                          api_key=os.getenv("OLLAMA_API_KEY", "ollama"), timeout=600)
+                          api_key=os.getenv("OLLAMA_API_KEY", "ollama"), timeout=600,
+                          reasoning_effort=os.getenv("LOCAL_REASONING_EFFORT", "none"))
     return ChatOpenAI(model=model, temperature=temperature)
 
 

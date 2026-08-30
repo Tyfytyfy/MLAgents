@@ -25,6 +25,25 @@ def data_agent_node(state: MLState) -> MLState:
 
     data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
 
+    # Statystyki, ktore agent dostawal dotad, sa BRZEGOWE - opisuja kazda kolumne osobno.
+    # Model jezykowy nie policzy z nich zaleznosci cecha-cel ani cecha-cecha, a to one
+    # rozstrzygaja o wyborze algorytmu. Zmierzone na mfeat-morphological: target_agent
+    # zalecil SVC/KNeighbors/GradientBoosting z heurystyki, podczas gdy najlepsza jest
+    # LogisticRegression - bo nikt nie zmierzyl, ze sygnal jest tam liniowy.
+    relations = {}
+    try:
+        df_full = pd.read_csv(state["data_file_path"])
+        declared = (state.get("target_analysis") or {}).get("target_variable")
+        target = declared or guess_target(list(df_full.columns), state.get("user_objective"))
+        relations = analyze(df_full, target, guessed=declared is None)
+        data_for_analysis += format_for_prompt(relations)
+        gain = (relations.get("linear_signal") or {}).get("nonlinear_gain")
+        if gain is not None:
+            print(f"=== RELACJE CECH: zysk z nieliniowosci {gain:+.4f}, "
+                  f"cech bez informacji {len(relations.get('zero_information', []))} ===")
+    except Exception as exc:
+        print(f"ANALIZA RELACJI pominieta: {type(exc).__name__}: {exc}")
+
     prompt = data_agent_prompt(state.get('user_objective'), data_for_analysis)
 
     response = llm.invoke([HumanMessage(content=prompt)])

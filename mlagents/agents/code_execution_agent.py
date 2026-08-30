@@ -291,11 +291,12 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
     existing_messages = state.get("messages", [])
     end = time.time()
-    trial_log[-1]["status"] = "success" if execution_status == "success" else "error"
-    trial_log[-1]["accuracy"] = model_metrics.get("accuracy")
-    trial_log[-1]["fold_std"] = model_metrics.get("fold_std")
-    trial_log[-1]["per_class"] = model_metrics.get("per_class")
-    trial_log[-1]["confusions"] = model_metrics.get("confusions")
+    _metrics = execution_result.get("metrics") or {}
+    trial_log[-1]["status"] = "success" if execution_result["status"] == "success" else "error"
+    trial_log[-1]["accuracy"] = _metrics.get("accuracy")
+    trial_log[-1]["fold_std"] = _metrics.get("fold_std")
+    trial_log[-1]["per_class"] = _metrics.get("per_class")
+    trial_log[-1]["confusions"] = _metrics.get("confusions")
 
     return create_return_state(state, existing_messages + [execution_message], response,
                                duration=end - start, trial_log=trial_log)
