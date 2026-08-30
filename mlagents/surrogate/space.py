@@ -42,11 +42,26 @@ CORE_SPACE: dict[str, list[str | None]] = {
     ],
 }
 
-# Modele bez wsparcia dla class_weight — kombinacja jest niewykonalna, nie warto jej badać.
-NO_CLASS_WEIGHT = {
-    "sklearn.neighbors.KNeighborsClassifier",
-    "sklearn.ensemble.HistGradientBoostingClassifier",
-}
+# Nie kazdy model wspiera class_weight. Listy nie da sie utrzymac recznie, bo komponenty
+# moga pochodzic z propozycji modelu jezykowego — sprawdzamy wiec sygnature konstruktora.
+# Wynik jest zapamietywany, bo `enumerate_specs` pyta o to setki razy.
+_CLASS_WEIGHT_CACHE: dict[str, bool] = {}
+
+
+def supports_class_weight(path: str) -> bool:
+    if path in _CLASS_WEIGHT_CACHE:
+        return _CLASS_WEIGHT_CACHE[path]
+    ok = False
+    try:
+        import importlib
+        import inspect
+        module, _, cls = path.rpartition(".")
+        obj = getattr(importlib.import_module(module), cls)
+        ok = "class_weight" in inspect.signature(obj.__init__).parameters
+    except Exception:
+        ok = False
+    _CLASS_WEIGHT_CACHE[path] = ok
+    return ok
 
 
 def build_space(extensions: dict[str, list[str]] | None = None,
@@ -72,7 +87,7 @@ def enumerate_specs(space: dict[str, list]) -> list[dict]:
     out = []
     for combo in itertools.product(*(space[f] for f in FIELDS)):
         spec = dict(zip(FIELDS, combo))
-        if spec["sampler"] == "class_weight" and spec["model"] in NO_CLASS_WEIGHT:
+        if spec["sampler"] == "class_weight" and not supports_class_weight(spec["model"]):
             continue
         out.append(spec)
     return out

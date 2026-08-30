@@ -66,7 +66,15 @@ ARMS = {
     # trafia w optimum siatki w 100% przebiegow przy budzecie 30 na wszystkich
     # trzech zbiorach; bez sondy przy budzecie 60 to 82/52/85%.
     "surrogate":       ("surrogate", False),
+    # Ramiona rozszerzonej przestrzeni. Roznica miedzy nimi to CALA wartosc modelu
+    # jezykowego jako proponenta: bez ramienia ze stala lista nie da sie jej odroznic
+    # od "wieksza przestrzen pomaga".
+    "surrogate_fixed": ("surrogate", False),
+    "surrogate_llm":   ("surrogate", False),
 }
+
+# Tryb rozszerzania przestrzeni dla kazdego ramienia.
+EXPANSION_BY_ARM = {"surrogate": "off", "surrogate_fixed": "fixed", "surrogate_llm": "llm"}
 
 
 def load_config(suite_dir: Path, name: str) -> dict:
@@ -82,7 +90,7 @@ def load_config(suite_dir: Path, name: str) -> dict:
 def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 controller_state: dict | None, solutions_dir: Path, max_iterations: int,
                 enable_portfolio: bool = True, portfolio_with_scalers: bool = False,
-                reward_fn: str = "headroom") -> dict:
+                reward_fn: str = "headroom", expansion_mode: str = "off") -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
@@ -119,6 +127,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "dataset_meta": meta,
         "last_context": None,
         # --- sonda portfelowa (deterministyczna, przed pętlą) ---
+        "expansion_mode": expansion_mode,
         "enable_portfolio": enable_portfolio,
         "portfolio_with_scalers": portfolio_with_scalers,
         "reward_fn": reward_fn,
@@ -265,8 +274,9 @@ def main():
                                         solutions_dir, args.max_iterations,
                                         enable_portfolio=args.portfolio != "off",
                                         portfolio_with_scalers=args.portfolio == "models_scalers",
-                                        reward_fn=args.reward)
-                    graph = (create_surrogate_workflow() if arm == "surrogate"
+                                        reward_fn=args.reward,
+                                        expansion_mode=EXPANSION_BY_ARM.get(arm, "off"))
+                    graph = (create_surrogate_workflow() if arm.startswith("surrogate")
                              else create_ml_workflow())
                     final_state = graph.invoke(state, {"recursion_limit": 400})
                     record = summarize(final_state, cfg, arm, seed)

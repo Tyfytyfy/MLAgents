@@ -5,6 +5,7 @@ from langgraph.graph import StateGraph
 
 from mlagents.probe.node import portfolio_probe_node
 from mlagents.surrogate.node import surrogate_node
+from mlagents.surrogate.expand import expand_space_node
 from mlagents.surrogate.record_node import record_result_node
 from mlagents.surrogate.renderer_node import spec_renderer_node
 from mlagents.agents.code_execution_agent import code_executor_agent_node
@@ -106,6 +107,9 @@ def create_surrogate_workflow():
     workflow.add_node('data_agent', data_agent_node)
     workflow.add_node('target_agent', target_agent_node)
     workflow.add_node('portfolio_probe', portfolio_probe_node)
+    # Rozszerzenie przestrzeni PO sondzie, bo propozycje maja sie opierac
+    # na zmierzonych wynikach, nie na priorze.
+    workflow.add_node('expand_space', expand_space_node)
     workflow.add_node('surrogate', surrogate_node)
     workflow.add_node('spec_renderer', spec_renderer_node)
     workflow.add_node('code_executor_agent', code_executor_agent_node)
@@ -117,7 +121,8 @@ def create_surrogate_workflow():
     workflow.set_entry_point('data_agent')
     workflow.add_edge('data_agent', 'target_agent')
     workflow.add_edge('target_agent', 'portfolio_probe')
-    workflow.add_edge('portfolio_probe', 'surrogate')
+    workflow.add_edge('portfolio_probe', 'expand_space')
+    workflow.add_edge('expand_space', 'surrogate')
     workflow.add_edge('spec_renderer', 'code_executor_agent')
     # blad wykonania nie uruchamia debuggera: kod pochodzi z szablonu, wiec blad
     # oznacza niewykonalna specyfikacje - wracamy do lasu po nastepna

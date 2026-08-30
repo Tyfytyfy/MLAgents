@@ -160,6 +160,9 @@ class MLState(TypedDict):
     surrogate_best: float      # najlepsza zaobserwowana wartość
     surrogate_stagnation: int      # iteracji bez poprawy — próg rozszerzenia przestrzeni
     search_space: dict      # przestrzeń poszukiwań: rdzeń + rozszerzenia LLM
+    expansion_mode: str      # off | fixed | llm
+    expansion_reasoning: str      # uzasadnienie propozycji
+    expansion_rejected: list      # propozycje odrzucone jako nieimportowalne
     space_extensions: dict      # propozycje LLM-a spoza rdzenia
     trial_log: list            # dziennik prob: odcisk, status, wynik, rozrzut foldow
     feature_relations: dict    # zmierzone zaleznosci cecha-cel i cecha-cecha

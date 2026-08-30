@@ -9,7 +9,7 @@ Kontrakt z mlagents/codegen/evaluation_template.py: wyrenderowany kod definiuje
 `model` jako NIEWYTRENOWANY Pipeline, resztę dokłada szablon.
 """
 
-from mlagents.surrogate.space import FIELDS, NO_CLASS_WEIGHT
+from mlagents.surrogate.space import FIELDS, supports_class_weight
 
 # Domyślne argumenty, bez których krok nie ma sensu albo nie jest powtarzalny.
 DEFAULT_PARAMS = {
@@ -22,8 +22,30 @@ DEFAULT_PARAMS = {
     "sklearn.ensemble.RandomForestClassifier": {"n_estimators": 100, "random_state": 42, "n_jobs": -1},
     "sklearn.ensemble.ExtraTreesClassifier": {"n_estimators": 100, "random_state": 42, "n_jobs": -1},
     "sklearn.ensemble.HistGradientBoostingClassifier": {"random_state": 42},
+    "xgboost.XGBClassifier": {"random_state": 42, "n_jobs": -1, "verbosity": 0},
+    "lightgbm.LGBMClassifier": {"random_state": 42, "n_jobs": -1, "verbose": -1},
+    "catboost.CatBoostClassifier": {"random_state": 42, "verbose": 0},
+    "sklearn.neural_network.MLPClassifier": {"random_state": 42, "max_iter": 500},
+    "sklearn.preprocessing.QuantileTransformer": {"random_state": 42, "n_quantiles": "min(1000, X.shape[0])"},
+    "sklearn.feature_selection.SelectFromModel": {"estimator": "ExtraTreesClassifier(n_estimators=50, random_state=42)"},
+    "imblearn.over_sampling.BorderlineSMOTE": {"random_state": 42, "k_neighbors": 3},
+    "imblearn.combine.SMOTETomek": {"random_state": 42},
+    "imblearn.combine.SMOTEENN": {"random_state": 42},
+    "imblearn.over_sampling.ADASYN": {"random_state": 42, "n_neighbors": 3},
+    "imblearn.over_sampling.SVMSMOTE": {"random_state": 42, "k_neighbors": 3},
+    "sklearn.feature_selection.SelectPercentile": {"percentile": 50},
+    "sklearn.tree.DecisionTreeClassifier": {"random_state": 42},
+    "sklearn.preprocessing.Normalizer": {},
 }
-RAW_VALUES = ("min(", "X.shape")          # wyrażenia wstawiane bez cudzysłowów
+RAW_VALUES = ("min(", "X.shape", "ExtraTreesClassifier(")
+
+# Wartosci parametrow moga same odwolywac sie do klas — np. SelectFromModel dostaje
+# estymator. Renderer musi wtedy dolozyc import, inaczej kod pada na NameError.
+PARAM_IMPORTS = {
+    "ExtraTreesClassifier(": "from sklearn.ensemble import ExtraTreesClassifier",
+    "RandomForestClassifier(": "from sklearn.ensemble import RandomForestClassifier",
+    "LogisticRegression(": "from sklearn.linear_model import LogisticRegression",
+}          # wyrażenia wstawiane bez cudzysłowów
 
 
 def _short(path: str) -> str:
@@ -52,7 +74,7 @@ def validate(spec: dict, space: dict) -> list[str]:
             problems.append(f"pole '{f}': wartość '{spec[f]}' spoza przestrzeni")
     if spec.get("model") is None:
         problems.append("pole 'model' nie może być puste")
-    if spec.get("sampler") == "class_weight" and spec.get("model") in NO_CLASS_WEIGHT:
+    if spec.get("sampler") == "class_weight" and not supports_class_weight(spec.get("model") or ""):
         problems.append(f"{_short(spec['model'])} nie wspiera class_weight")
     return problems
 
@@ -72,7 +94,11 @@ def render(spec: dict, target_column: str, params: dict | None = None) -> str:
         module, cls = path.rsplit(".", 1)
         imports.add(f"from {module} import {cls}")
         p = {**DEFAULT_PARAMS.get(path, {}), **params.get(field, {})}
-        steps.append(f"    ('{field}', {cls}({_render_params(p)})),")
+        rendered = _render_params(p)
+        for wzorzec, imp in PARAM_IMPORTS.items():
+            if wzorzec in rendered:
+                imports.add(imp)
+        steps.append(f"    ('{field}', {cls}({rendered})),")
 
     if spec.get("sampler") == "class_weight":
         extra["class_weight"] = "balanced"
@@ -81,7 +107,11 @@ def render(spec: dict, target_column: str, params: dict | None = None) -> str:
     module, cls = model_path.rsplit(".", 1)
     imports.add(f"from {module} import {cls}")
     mp = {**DEFAULT_PARAMS.get(model_path, {}), **extra, **params.get("model", {})}
-    steps.append(f"    ('classifier', {cls}({_render_params(mp)})),")
+    rendered = _render_params(mp)
+    for wzorzec, imp in PARAM_IMPORTS.items():
+        if wzorzec in rendered:
+            imports.add(imp)
+    steps.append(f"    ('classifier', {cls}({rendered})),")
 
     imports_block = "\n".join(sorted(imports))
     steps_block = "\n".join(steps)
@@ -102,8 +132,11 @@ for col in X.select_dtypes(include=['object', 'category', 'bool']).columns:
     X[col] = LabelEncoder().fit_transform(X[col].astype(str))
 X = X.apply(pd.to_numeric, errors='coerce')
 X = X.fillna(X.median(numeric_only=True)).fillna(0)
-if y.dtype == 'object' or str(y.dtype) == 'category':
-    y = pd.Series(LabelEncoder().fit_transform(y.astype(str)), index=y.index)
+# Etykiety kodowane ZAWSZE do 0..n-1, nie tylko gdy sa tekstowe. XGBoost odrzuca
+# etykiety spoza tego zakresu ("Invalid classes inferred from unique values of y:
+# Expected [0 1 2], got [1 2 3]") - a cmc ma klasy 1,2,3 jako liczby calkowite.
+# Kodowanie jest odwracalne i nie zmienia zadnej metryki.
+y = pd.Series(LabelEncoder().fit_transform(y.astype(str)), index=y.index)
 # === FEATURE_ENGINEERING_END ===
 
 # === DATA_SPLITTING_START ===
