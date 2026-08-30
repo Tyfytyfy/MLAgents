@@ -265,8 +265,17 @@ def code_executor_agent_node(state: MLState) -> MLState:
         Provide analysis of what went wrong and suggestions for fixes.
         """
 
-        response = llm.invoke([HumanMessage(content=analysis_prompt)])
-        error_analysis = response.content
+        # Analiza bledu sluzy debuggerowi. W ramieniu surogatowym debuggera nie ma —
+        # niewykonalna specyfikacja jest po prostu oznaczana i las wybiera nastepna,
+        # wiec to wywolanie bylo praca na marne. Zmierzone: ADASYN na cmc konczy sie
+        # bledem (klasy prawie zrownowazone), co uruchamialo wywolanie do OpenAI
+        # i wywracalo caly przebieg na braku kredytow.
+        if state.get("analyze_errors", True):
+            response = llm.invoke([HumanMessage(content=analysis_prompt)])
+            error_analysis = response.content
+        else:
+            print("=== ANALIZA BLEDU pominieta (brak debuggera w tej sciezce) ===")
+            error_analysis = execution_result.get("error", "")[:500]
     else:
         error_analysis = ""
 

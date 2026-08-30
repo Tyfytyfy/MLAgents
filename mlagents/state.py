@@ -163,6 +163,7 @@ class MLState(TypedDict):
     expansion_mode: str      # off | fixed | llm
     expansion_reasoning: str      # uzasadnienie propozycji
     expansion_rejected: list      # propozycje odrzucone jako nieimportowalne
+    analyze_errors: bool       # czy analizowac blad wykonania modelem jezykowym
     last_execution_ok: bool    # czy ostatnie wykonanie dopisalo wynik do historii
     space_extensions: dict      # propozycje LLM-a spoza rdzenia
     trial_log: list            # dziennik prob: odcisk, status, wynik, rozrzut foldow

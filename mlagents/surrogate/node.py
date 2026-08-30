@@ -85,5 +85,7 @@ def surrogate_node(state) -> dict:
         "iteration_count": iteration + 1,
         "execution_time": state.get("execution_time"),
         "change_focus": "SURROGATE_SPEC",
+        # W tej sciezce nie ma debuggera — analiza bledu przez LLM bylaby praca na marne.
+        "analyze_errors": False,
         "_surrogate_duration": time.time() - started,
     }
