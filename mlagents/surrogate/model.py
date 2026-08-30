@@ -110,6 +110,28 @@ class SurrogateController:
                 added += 1
         return added
 
+    def _uncovered_values(self) -> dict[str, list]:
+        """Wartosci pol, ktorych nie zmierzono ANI RAZU.
+
+        Las nie ekstrapoluje. Wartosc nigdy nie widziana ma w danych uczacych kolumne
+        stale zerowa, wiec drzewa po niej nie dziela — wszystkie takie wartosci sa dla
+        modelu nierozroznialne i dostaja srednia z obszaru, ktory zna. Gorzej: robi to
+        z NISKA niepewnoscia, wiec `przewidywanie + niepewnosc` nigdy ich nie wybierze.
+
+        Zmierzone po zasianiu sonda na cmc: SVC (zmierzony) 0,5403 +/- 0,0166, a XGBoost,
+        CatBoost, LightGBM i MLP wszystkie 0,5182 +/- 0,0173 — identycznie, bo las ich nie
+        odroznia. Skutkiem bylo to, ze rozszerzenie przestrzeni o piec modeli nie zmienilo
+        NICZEGO: ramie ze stala lista przez 30 iteracji nie sprobowalo ani jednego z nich.
+
+        Dlatego kazda wartosc dostaje najpierw jeden pomiar, zanim las zacznie o niej
+        sadzic. To jest zwykle pokrycie planu eksperymentu, nie heurystyka.
+        """
+        seen = {f: set() for f in FIELDS}
+        for key, _ in self.observations:
+            for f, v in zip(FIELDS, key):
+                seen[f].add(v)
+        return {f: [v for v in self.space[f] if v not in seen[f]] for f in FIELDS}
+
     # --- wybór -------------------------------------------------------------
     def select(self) -> tuple[dict, dict]:
         """(specyfikacja, diagnostyka). Poniżej progu obserwacji — losowo."""
@@ -121,6 +143,19 @@ class SurrogateController:
             pick = remaining[self.rng.randint(len(remaining))]
             return dict(pick), {"reason": "plan startowy (za mało obserwacji)",
                                 "n_observations": len(self.observations)}
+
+        # Pokrycie: kazda wartosc pola co najmniej raz, zanim las o niej zawyrokuje.
+        uncovered = self._uncovered_values()
+        for field in FIELDS:
+            for value in uncovered[field]:
+                kandydaci = [s for s in remaining if s.get(field) == value]
+                if kandydaci:
+                    pick = kandydaci[self.rng.randint(len(kandydaci))]
+                    zostalo = sum(len(v) for v in uncovered.values())
+                    return dict(pick), {
+                        "reason": f"pokrycie: {field}={_short(value)} nigdy nie mierzone",
+                        "n_uncovered": zostalo, "n_observations": len(self.observations),
+                        "n_remaining": len(remaining)}
 
         from sklearn.ensemble import RandomForestRegressor
         X = np.array([self._encode(dict(zip(FIELDS, k))) for k, _ in self.observations], float)
@@ -141,7 +176,8 @@ class SurrogateController:
     def snapshot(self) -> dict:
         y = [v for _, v in self.observations]
         return {"n_observations": len(y), "best": max(y) if y else None,
-                "n_failed": len(self.failed), "n_candidates": len(self.candidates)}
+                "n_failed": len(self.failed), "n_candidates": len(self.candidates),
+                "n_uncovered": sum(len(v) for v in self._uncovered_values().values())}
 
     def to_dict(self) -> dict:
         return {"controller": self.name,
@@ -151,6 +187,10 @@ class SurrogateController:
     def from_dict(self, d: dict) -> None:
         self.observations = [(tuple(k), v) for k, v in d.get("observations", [])]
         self.failed = {tuple(k) for k in d.get("failed", [])}
+
+
+def _short(v) -> str:
+    return v.rsplit(".", 1)[-1] if isinstance(v, str) else str(v)
 
 
 def _match(values: list, name: str | None) -> str | None:
