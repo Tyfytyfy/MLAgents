@@ -55,6 +55,12 @@ class SurrogateController:
         self.candidates = enumerate_specs(space)
         self.codes = {f: {v: i for i, v in enumerate(space[f])} for f in FIELDS}
         self.observations: list[tuple[tuple, float]] = []
+        # Specyfikacje niewykonalne na TYM zbiorze — np. ADASYN przy klasach prawie
+        # zrownowazonych ("No samples will be generated with the provided ratio
+        # settings"). Trzymane osobno: wykluczone z kandydatow, ale NIE podawane
+        # lasowi, zeby nie zatruwac modelu wartoscia zastepcza. Bez tego ta sama
+        # niewykonalna kombinacja moze byc wybierana w kolko.
+        self.failed: set[tuple] = set()
 
     # --- kodowanie ---------------------------------------------------------
     def _encode(self, spec: dict) -> list[float]:
@@ -75,14 +81,20 @@ class SurrogateController:
 
     @property
     def evaluated(self) -> set:
-        return {k for k, _ in self.observations}
+        return {k for k, _ in self.observations} | self.failed
 
     # --- uczenie -----------------------------------------------------------
     def observe(self, spec: dict, score: float) -> None:
-        """Zapisuje zmierzony wynik. Bez nagrody — accuracy wprost."""
+        """Zapisuje zmierzony wynik. Bez nagrody — accuracy wprost.
+
+        Brak wyniku oznacza, ze specyfikacja jest na tym zbiorze niewykonalna;
+        trafia na liste odrzuconych, zeby nie byla wybierana ponownie.
+        """
+        key = spec_key(spec)
         if score is None or not np.isfinite(score):
+            self.failed.add(key)
             return
-        self.observations.append((spec_key(spec), float(score)))
+        self.observations.append((key, float(score)))
 
     def seed_from_portfolio(self, results: list[dict], model_key: str = "model",
                             scaler_key: str = "scaler") -> int:
@@ -129,14 +141,16 @@ class SurrogateController:
     def snapshot(self) -> dict:
         y = [v for _, v in self.observations]
         return {"n_observations": len(y), "best": max(y) if y else None,
-                "n_candidates": len(self.candidates)}
+                "n_failed": len(self.failed), "n_candidates": len(self.candidates)}
 
     def to_dict(self) -> dict:
         return {"controller": self.name,
-                "observations": [[list(k), v] for k, v in self.observations]}
+                "observations": [[list(k), v] for k, v in self.observations],
+                "failed": [list(k) for k in self.failed]}
 
     def from_dict(self, d: dict) -> None:
         self.observations = [(tuple(k), v) for k, v in d.get("observations", [])]
+        self.failed = {tuple(k) for k in d.get("failed", [])}
 
 
 def _match(values: list, name: str | None) -> str | None:

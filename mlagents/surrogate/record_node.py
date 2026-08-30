@@ -44,7 +44,7 @@ def record_result_node(state) -> dict:
 
     if execution is None or execution.get("execution_status") != "success":
         print("=== ZAPIS: wykonanie nieudane, historia bez zmian ===")
-        return {"execution_time": state.get("execution_time")}
+        return {"last_execution_ok": False, "execution_time": state.get("execution_time")}
 
     metrics = execution.get("model_metrics") or {}
     config = state.get("optimization_config") or {}
@@ -53,7 +53,7 @@ def record_result_node(state) -> dict:
     value = metrics.get(primary, metrics.get("accuracy"))
     if not isinstance(value, (int, float)):
         print(f"=== ZAPIS: brak metryki '{primary}', historia bez zmian ===")
-        return {"execution_time": state.get("execution_time")}
+        return {"last_execution_ok": False, "execution_time": state.get("execution_time")}
 
     snapshot = SolutionSnapshot(
         iteration=state.get("iteration_count", 0),
@@ -81,4 +81,4 @@ def record_result_node(state) -> dict:
 
     print(f"=== ZAPIS: {primary}={value:.4f} — {opis}  [{time.time()-started:.3f}s, 0 wywołań LLM] ===")
     return {"solution_history": history, "current_best_solution": best,
-            "execution_time": state.get("execution_time")}
+            "last_execution_ok": True, "execution_time": state.get("execution_time")}

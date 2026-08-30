@@ -38,17 +38,24 @@ def surrogate_node(state) -> dict:
         if added:
             print(f"=== SUROGAT: plan startowy z sondy, {added} obserwacji ===")
 
-    # zapis wyniku poprzedniej iteracji: zmierzone accuracy, bez funkcji nagrody
+    # Zapis wyniku poprzedniej iteracji: zmierzone accuracy, bez funkcji nagrody.
+    # Gdy wykonanie padlo, historia nie rosnie — bez sprawdzenia `last_execution_ok`
+    # surogat przypisalby biezacej specyfikacji wynik z POPRZEDNIEJ iteracji.
     last_spec = state.get("current_spec")
     history = state.get("solution_history") or []
-    if last_spec and history:
-        value = history[-1].get("accuracy")
+    wykonano = state.get("last_execution_ok")
+    if last_spec is not None and wykonano is not None:
+        opis = " + ".join(str(_short(last_spec.get(f))) for f in
+                          ("model", "scaler", "selector", "sampler"))
+        value = history[-1].get("accuracy") if (wykonano and history) else None
         if isinstance(value, (int, float)):
             ctrl.observe(last_spec, value)
-            opis = " + ".join(str(_short(last_spec.get(f))) for f in
-                              ("model", "scaler", "selector", "sampler"))
             print(f"=== SUROGAT: zaobserwowano {value:.4f} dla {opis} "
                   f"(obserwacji: {len(ctrl.observations)}) ===")
+        else:
+            ctrl.observe(last_spec, None)      # niewykonalna na tym zbiorze
+            print(f"=== SUROGAT: {opis} niewykonalna, oznaczona "
+                  f"(odrzuconych: {len(ctrl.failed)}) ===")
 
     spec, info = ctrl.select()
     print(f"=== SUROGAT wybiera (iteracja {iteration}) ===")
