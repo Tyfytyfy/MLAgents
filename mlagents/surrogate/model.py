@@ -29,6 +29,17 @@ KAPPA = 1.0            # waga niepewności; 1.0 użyte w symulacji
 N_TREES = 60
 MIN_OBSERVATIONS = 4   # poniżej tego las nie ma z czego przewidywać
 
+# Kodowanie wejscia lasu. Porzadkowe nadaje wartosciom kategorycznym sztuczna kolejnosc:
+# drzewo dzieli warunkiem `sampler <= 1.5`, co grupuje {brak, SMOTE} razem wylacznie
+# dlatego, ze tak leza na liscie. Zmierzone na siatce 480 (40 seedow):
+#
+#   budzet 15   cmc +0,0143 (dochodzi do optimum)   mfeat 0,0000   steel -0,0015
+#   budzet 30   0,0000 na wszystkich trzech - oba kodowania wysycaja przestrzen
+#
+# Roznica ujawnia sie tylko PONIZEJ progu wysycenia, ale "jeden z n" jest poprawne
+# konstrukcyjnie i w punkcie pracy (budzet 30) nic nie kosztuje.
+DEFAULT_ENCODING = "onehot"
+
 
 class SurrogateController:
     """Wybiera kolejną specyfikację do zmierzenia. Nie wywołuje modelu językowego."""
@@ -36,7 +47,7 @@ class SurrogateController:
     name = "surrogate"
 
     def __init__(self, space: dict, seed: int | None = None, kappa: float = KAPPA,
-                 encoding: str = "ordinal"):
+                 encoding: str = DEFAULT_ENCODING):
         self.space = space
         self.kappa = kappa
         self.encoding = encoding
