@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.state import MLState, CodeGenerationMessage
 
@@ -245,7 +245,7 @@ def debugger_agent_node(state: MLState) -> MLState:
     print(state.get('total_tokens'))
 
     start = time.time()
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("debugger_agent")
 
     messages = state.get("messages", [])
     retry_count = count_debug_retries(state)

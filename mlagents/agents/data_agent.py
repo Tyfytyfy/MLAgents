@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.agent_utils.data_agent_utils import data_agent_prompt
 from mlagents.state import MLState, DataAnalysisMessage
@@ -21,7 +21,7 @@ def data_agent_node(state: MLState) -> MLState:
     print(state.get('total_tokens'))
     time.sleep(3)
     start = time.time()
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("data_agent")
 
     data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
 

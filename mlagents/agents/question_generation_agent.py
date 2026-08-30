@@ -1,7 +1,7 @@
 import time
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.agent_utils.question_generation_utils import create_question_generation_prompt, \
     create_question_generation_return_state
@@ -18,7 +18,7 @@ def question_generator_agent_node(state: MLState) -> MLState:
     print("=" * 60)
 
     start = time.time()
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("question_generation_agent")
 
     execution_results = get_execution_results_from_messages(state.get("messages", []))
     feature_importance = execution_results.get("feature_importance", {})

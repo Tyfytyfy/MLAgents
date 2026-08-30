@@ -2,7 +2,7 @@ import time
 from datetime import timedelta
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.agent_utils.feature_agent_utils import no_focus_change_feature_agent_prompt, focus_change_feature_agent_prompt, \
     create_feature_message_from_config, create_feature_return_state
@@ -18,7 +18,7 @@ def feature_agent_node(state: MLState) -> MLState:
     print(state.get('total_tokens'))
     start = time.time()
 
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("feature_agent")
 
     data_analysis = state.get("data_analysis", {})
     target_analysis = state.get("target_analysis", {})

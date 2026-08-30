@@ -1,7 +1,7 @@
 import time
 
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.agent_utils.explanation_agent_utils import create_explanation_return_state, create_explanation_agent_prompt, \
     create_passed_explanation_state
@@ -16,7 +16,7 @@ def explanation_agent_node(state: MLState) -> MLState:
     print(state.get('total_tokens'))
     time.sleep(3)
     start = time.time()
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("explanation_agent")
 
     validation_results = get_validation_results_from_messages(state.get("messages", []))
     execution_results = get_execution_results_from_messages(state.get("messages", []))

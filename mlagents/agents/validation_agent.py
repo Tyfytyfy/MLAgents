@@ -4,7 +4,7 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.agents.explanation_agent import get_execution_results_from_messages
 from mlagents.agent_utils.validation_agent_utils import create_error_validation_return_state, create_validation_return_state, \
@@ -20,7 +20,7 @@ def validation_agent_node(state: MLState) -> MLState:
     print(state.get('total_tokens'))
     time.sleep(3)
     start = time.time()
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("validation_agent")
 
     execution_results = get_execution_results_from_messages(state.get("messages", []))
     current_best = state.get("current_best_solution")

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.agents.debugger_agent import extract_message_data
 from mlagents.paths import AGENT_SOLUTIONS_DIR, RESULTS_DIR
@@ -35,7 +35,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
     print(state.get('total_tokens'))
     global previous_code_hashes
     start = time.time()
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("code_execution_agent")
     response = None
 
     current_iteration = state.get("iteration_count", 0)

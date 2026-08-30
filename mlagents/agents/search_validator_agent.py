@@ -1,7 +1,7 @@
 import time
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from mlagents.llm import get_llm
 
 from mlagents.agent_utils.search_validator_utils import create_search_validator_prompt, create_search_validator_return_state
 from mlagents.state import MLState
@@ -16,7 +16,7 @@ def search_validator_agent_node(state: MLState) -> MLState:
     print("=" * 60)
 
     start = time.time()
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    llm = get_llm("search_validator_agent")
 
     research_results = state.get("research_results", [])
     validation_questions = state.get("validation_questions", {})
