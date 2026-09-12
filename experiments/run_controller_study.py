@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mlagents.meta.features import extract_meta_features
 from mlagents.paths import RESULTS_DIR, SUITE_CC18, SUITE_CTR23, SUITE_MGR26
 from mlagents.utils.data_utils import create_data_summary_from_string
+from mlagents.codegen.report_eval import report_eval
 from mlagents.workflow import create_ml_workflow, create_surrogate_workflow
 
 load_dotenv()
@@ -194,6 +195,8 @@ def main():
     ap.add_argument("--arms", nargs="+", default=["thompson", "lints"], choices=sorted(ARMS))
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     ap.add_argument("--max-iterations", type=int, default=15)
+    ap.add_argument("--skip-report-eval", action="store_true",
+                    help="pomin ocene koncowego pipeline'u na foldach raportowych (tylko do testow)")
     ap.add_argument("--reward", choices=["headroom", "tanh", "legacy"], default="headroom",
                     help="funkcja nagrody kontrolera (tanh: iloraz eta2 2,78 vs 2,16 headroom)")
     ap.add_argument("--portfolio", choices=["off", "models", "models_scalers"], default="models",
@@ -280,6 +283,20 @@ def main():
                              else create_ml_workflow())
                     final_state = graph.invoke(state, {"recursion_limit": 400})
                     record = summarize(final_state, cfg, arm, seed)
+
+                    # Ocena raportowa na foldach NIEUZYWANYCH do selekcji. best_value pochodzi
+                    # z foldow seed=42, po ktorych system wybieral - to zawyza o ok. +0,004
+                    # i wystarcza, zeby odwrocic najblizsze porownania z baseline'ami.
+                    best = final_state.get("current_best_solution") or {}
+                    code = best.get("generated_code")
+                    if code and not args.skip_report_eval:
+                        try:
+                            rep = report_eval(code, cfg["_dataset_path"])
+                            record.update({k: v for k, v in rep.items() if k != "report_scores"})
+                            print(f"--> raport (5 seedow): {rep['report_mean']:.4f} "
+                                  f"+/-{rep['report_std']:.4f}  (selekcja {record.get('best_value')})")
+                        except Exception as exc:
+                            print(f"--> ocena raportowa pominieta: {type(exc).__name__}: {exc}")
 
                     if shared:
                         carried_state = final_state.get("controller_state")
