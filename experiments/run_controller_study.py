@@ -61,6 +61,9 @@ ARMS = {
     # przegrywa z losowym przeszukiwaniem przy każdym budżecie; to ramię sprawdza ten
     # wniosek na działającym systemie, gdzie akcję wykonuje LLM, a nie mutacja.
     "random":          ("random",   False),
+    # Generator z narzedziami: ten sam sterownik (thompson), ten sam graf, inny generator.
+    # Rozni sie od 'thompson' JEDNA rzecza - zeby dalo sie przypisac efekt.
+    "thompson_tools":  ("thompson", False),
     # Ramie surogatowe: inny GRAF, nie inny kontroler. Bez code_generator_agent,
     # bez improvement_agent, bez funkcji nagrody. Zmierzone offline na siatce 480
     # (analysis/surrogate_validation.py, 40 seedow): z sonda jako planem startowym
@@ -280,7 +283,7 @@ def main():
                                         reward_fn=args.reward,
                                         expansion_mode=EXPANSION_BY_ARM.get(arm, "off"))
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
-                             else create_ml_workflow())
+                             else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))
                     final_state = graph.invoke(state, {"recursion_limit": 400})
                     record = summarize(final_state, cfg, arm, seed)
 

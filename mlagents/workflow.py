@@ -5,6 +5,7 @@ from langgraph.graph import StateGraph
 
 from mlagents.probe.node import portfolio_probe_node
 from mlagents.surrogate.node import surrogate_node
+from mlagents.agents.tool_code_generator import tool_code_generator_node
 from mlagents.surrogate.expand import expand_space_node
 from mlagents.surrogate.record_node import record_result_node
 from mlagents.surrogate.renderer_node import spec_renderer_node
@@ -133,14 +134,17 @@ def create_surrogate_workflow():
     return workflow.compile()
 
 
-def create_ml_workflow(with_explanation: bool = False):
+def create_ml_workflow(with_explanation: bool = False, generator: str = "prompt"):
+    """generator: 'prompt' (dzisiejszy, oddaje caly skrypt) albo 'tools' (przyrostowy,
+    z narzedziami). Nazwa wezla w grafie jest ta sama, wiec routing nie wymaga zmian."""
     workflow = StateGraph(MLState)
+    generator_node = tool_code_generator_node if generator == "tools" else code_generator_agent_node
 
     workflow.add_node('data_agent', data_agent_node)
     workflow.add_node('target_agent', target_agent_node)
     workflow.add_node('portfolio_probe', portfolio_probe_node)
     workflow.add_node('feature_agent', feature_agent_node)
-    workflow.add_node('code_generator_agent', code_generator_agent_node)
+    workflow.add_node('code_generator_agent', generator_node)
     workflow.add_node('code_executor_agent', code_executor_agent_node)
     workflow.add_node('debugger_agent', debugger_agent_node)
     workflow.add_node('validation_agent', validation_agent_node)

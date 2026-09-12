@@ -166,6 +166,8 @@ class MLState(TypedDict):
     analyze_errors: bool       # czy analizowac blad wykonania modelem jezykowym
     last_execution_ok: bool    # czy ostatnie wykonanie dopisalo wynik do historii
     space_extensions: dict      # propozycje LLM-a spoza rdzenia
+    tool_usage_summary: dict     # ile wywolan narzedzi i ile decyzji odwolalo sie do wyniku
+    working_code: str     # kod roboczy w petli narzedziowej generatora
     trial_log: list            # dziennik prob: odcisk, status, wynik, rozrzut foldow
     feature_relations: dict    # zmierzone zaleznosci cecha-cel i cecha-cecha
     portfolio_results: list    # ranking sondy portfelowej (model, scaler, accuracy)
