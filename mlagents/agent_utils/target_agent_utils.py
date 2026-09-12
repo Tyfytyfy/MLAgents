@@ -1,4 +1,5 @@
-def target_agent_prompt(user_objective: str, data_analysis: dict, data_for_analysis: str) -> str:
+def target_agent_prompt(user_objective: str, data_analysis: dict, data_for_analysis: str,
+                        measurements: str = "") -> str:
     return f"""
     User objective: {user_objective}
 
@@ -22,8 +23,8 @@ def target_agent_prompt(user_objective: str, data_analysis: dict, data_for_analy
 
        CRITICAL NAMING RULE: Metric names must match EXACTLY how sklearn outputs them.
 
-       When user mentions ROC-AUC, AUC-ROC, AUC, or ROC → use "roc auc" (lowercase with space)
-       When user mentions F1-score, F1 score → use "f1" (lowercase)
+       When user mentions ROC-AUC, AUC-ROC, AUC, or ROC → use "roc_auc"
+       When user mentions F1-score, F1 score → use "f1_score"
        When user mentions accuracy → use "accuracy" (lowercase)
        When user mentions precision → use "precision" (lowercase)
        When user mentions recall → use "recall" (lowercase)
@@ -45,57 +46,38 @@ def target_agent_prompt(user_objective: str, data_analysis: dict, data_for_analy
 
        Analyze the data structure and recommend the TOP 3 most suitable algorithms.
 
-       PRIORITY: if the data analysis contains a MEASURED non-linearity gain, it OVERRIDES
-       the heuristics below. A gain <= 0 means a linear model already wins on this dataset -
-       recommend LogisticRegression / LinearSVC first, regardless of dimensionality. A gain
-       >= 0.05 means tree ensembles or kernel methods. The heuristics apply only when no
-       measurement is available.
-
-       Consider:
-       - LINEAR vs NON-LINEAR separability: If user mentions "circular", "concentric", "non-linear",
-         "interleaving", or if data has low feature-target correlation → NON-LINEAR algorithms needed
-         (SVM RBF, KNeighbors, MLP, GradientBoosting, XGBoost)
-       - LINEAR problems: LogisticRegression, LinearSVC, Ridge work well
-       - HIGH DIMENSIONAL data (many features): RandomForest, XGBoost, GradientBoosting
-       - SMALL datasets (<500 samples): KNeighbors, SVM, simple models preferred
-       - LARGE datasets (>10k samples): XGBoost, LightGBM, LogisticRegression
-       - CLASS IMBALANCE: GradientBoosting, XGBoost with scale_pos_weight
-       - MIXED data types: GradientBoosting, XGBoost handle these well
+{measurements}
+       If the MEASURED block above is present, it OVERRIDES every heuristic: a linear model
+       already winning means recommend LogisticRegression / LinearSVC first, regardless of
+       dimensionality; a large non-linearity gain means tree ensembles or kernel methods.
+       Only when no measurements are available, fall back to general heuristics
+       (linear vs non-linear separability, sample size, class imbalance, mixed types).
 
        For each recommended algorithm provide:
        - The sklearn/xgboost import
        - Suggested initial hyperparameters for this dataset size
        - Why it suits this specific problem
 
-    Return ONLY valid JSON in this exact format:
+    Return ONLY valid JSON in this exact format. The values below are PLACEHOLDERS
+    describing what goes in each field - do not copy them. Every value must be derived
+    from THIS dataset and THIS objective:
     {{
-        "target_variable": "recommended_column_name",
-        "problem_type": "classification or regression",
-        "target_analysis": "detailed reasoning for target selection and problem type",
-        "primary_metric": "roc auc",
-        "metric_direction": "maximize",
-        "target_value": 0.70,
-        "metric_reasoning": "why this is the primary metric",
-        "secondary_metrics": ["accuracy"],
+        "target_variable": "<exact column name from the data>",
+        "problem_type": "<classification | regression>",
+        "target_analysis": "<reasoning for target selection and problem type>",
+        "primary_metric": "<the metric named in the user objective, e.g. accuracy>",
+        "metric_direction": "<maximize | minimize>",
+        "target_value": <numeric threshold from the objective, if given>,
+        "metric_reasoning": "<why this metric follows from the objective>",
+        "secondary_metrics": ["<other metrics the objective asks for>"],
         "recommended_algorithms": [
             {{
-                "name": "SVC",
-                "reason": "Non-linear kernel handles circular decision boundary",
-                "import": "from sklearn.svm import SVC",
-                "model_code": "model = SVC(kernel='rbf', C=1.0, gamma='scale', probability=True, random_state=42)"
-            }},
-            {{
-                "name": "KNeighborsClassifier",
-                "reason": "Instance-based, naturally handles non-linear boundaries",
-                "import": "from sklearn.neighbors import KNeighborsClassifier",
-                "model_code": "model = KNeighborsClassifier(n_neighbors=5, weights='distance')"
-            }},
-            {{
-                "name": "GradientBoostingClassifier",
-                "reason": "Ensemble method captures complex patterns",
-                "import": "from sklearn.ensemble import GradientBoostingClassifier",
-                "model_code": "model = GradientBoostingClassifier(n_estimators=100, learning_rate=0.1, random_state=42)"
+                "name": "<sklearn/xgboost/lightgbm class name>",
+                "reason": "<why THIS dataset's measured properties favour it - cite the numbers>",
+                "import": "<import statement>",
+                "model_code": "<constructor call with parameters you choose for this dataset>"
             }}
         ]
     }}
+    Give exactly three entries in recommended_algorithms, ordered by expected performance.
     """

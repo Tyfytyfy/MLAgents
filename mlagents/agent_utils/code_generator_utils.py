@@ -401,12 +401,14 @@ def create_algorithm_selection_prompt(current_code: str, performance_history: li
     - For imbalanced data, prefer algorithms that handle class weights well
     - ALWAYS include random_state=42 in the model_code for reproducibility
 
-    Return ONLY valid JSON:
+    Return ONLY valid JSON. The values are PLACEHOLDERS - do not copy them; choose the
+    algorithm AND its parameters for this dataset, citing the performance history and
+    the measured results above:
     {{
-        "algorithm": "XGBClassifier",
-        "reasoning": "Detailed explanation of why this algorithm is best suited for this specific dataset and problem, considering the performance history",
-        "import_statement": "from xgboost import XGBClassifier",
-        "model_code": "model = XGBClassifier(n_estimators=200, learning_rate=0.1, max_depth=6, random_state=42)"
+        "algorithm": "<class name>",
+        "reasoning": "<why this algorithm for THIS dataset, referring to measured numbers>",
+        "import_statement": "<import statement>",
+        "model_code": "model = <ClassName>(<parameters chosen for this dataset>, random_state=42)"
     }}
     """
 

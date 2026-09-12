@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 from mlagents.llm import get_llm
 
+from mlagents.control.strategy_contract import decision_context
 from mlagents.agent_utils.feature_agent_utils import no_focus_change_feature_agent_prompt, focus_change_feature_agent_prompt, \
     create_feature_message_from_config, create_feature_return_state
 from mlagents.state import MLState
@@ -33,7 +34,7 @@ def feature_agent_node(state: MLState) -> MLState:
     if change_focus is None or best_solution is None:
         prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", None), data_analysis,
                                                       target_analysis, data_for_analysis)
-        response = llm.invoke([HumanMessage(content=prompt)])
+        response = llm.invoke([HumanMessage(content=decision_context(state) + prompt)])
         result = response.content
         parsed_result = extract_json_from_output(result)
         message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")
@@ -44,7 +45,7 @@ def feature_agent_node(state: MLState) -> MLState:
         if previous_config is None:
             prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                           target_analysis, data_for_analysis)
-            response = llm.invoke([HumanMessage(content=prompt)])
+            response = llm.invoke([HumanMessage(content=decision_context(state) + prompt)])
             result = response.content
             parsed_result = extract_json_from_output(result)
             message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")
@@ -55,7 +56,7 @@ def feature_agent_node(state: MLState) -> MLState:
         encoding_method_prompt = focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                                    target_analysis, data_for_analysis, encoding_method,
                                                                    change_focus)
-        response = llm.invoke([HumanMessage(content=encoding_method_prompt)])
+        response = llm.invoke([HumanMessage(content=decision_context(state) + encoding_method_prompt)])
         result = response.content
         parsed_result = extract_json_from_output(result)
         updated_config = previous_config.copy()
@@ -68,7 +69,7 @@ def feature_agent_node(state: MLState) -> MLState:
         if previous_config is None:
             prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                           target_analysis, data_for_analysis)
-            response = llm.invoke([HumanMessage(content=prompt)])
+            response = llm.invoke([HumanMessage(content=decision_context(state) + prompt)])
             result = response.content
             parsed_result = extract_json_from_output(result)
             message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")
@@ -79,7 +80,7 @@ def feature_agent_node(state: MLState) -> MLState:
         scaling_method_prompt = focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                                   target_analysis, data_for_analysis, scaling_method,
                                                                   change_focus)
-        response = llm.invoke([HumanMessage(content=scaling_method_prompt)])
+        response = llm.invoke([HumanMessage(content=decision_context(state) + scaling_method_prompt)])
         result = response.content
         parsed_result = extract_json_from_output(result)
         updated_config = previous_config.copy()
@@ -92,7 +93,7 @@ def feature_agent_node(state: MLState) -> MLState:
         if previous_config is None:
             prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                           target_analysis, data_for_analysis)
-            response = llm.invoke([HumanMessage(content=prompt)])
+            response = llm.invoke([HumanMessage(content=decision_context(state) + prompt)])
             result = response.content
             parsed_result = extract_json_from_output(result)
             message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")
@@ -104,7 +105,7 @@ def feature_agent_node(state: MLState) -> MLState:
                                                                      target_analysis, data_for_analysis,
                                                                      feature_selection,
                                                                      change_focus)
-        response = llm.invoke([HumanMessage(content=feature_selection_prompt)])
+        response = llm.invoke([HumanMessage(content=decision_context(state) + feature_selection_prompt)])
         result = response.content
         parsed_result = extract_json_from_output(result)
         updated_config = previous_config.copy()
@@ -118,7 +119,7 @@ def feature_agent_node(state: MLState) -> MLState:
         if previous_config is None:
             prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                           target_analysis, data_for_analysis)
-            response = llm.invoke([HumanMessage(content=prompt)])
+            response = llm.invoke([HumanMessage(content=decision_context(state) + prompt)])
             result = response.content
             parsed_result = extract_json_from_output(result)
             message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")
@@ -129,7 +130,7 @@ def feature_agent_node(state: MLState) -> MLState:
         class_balancing_prompt = focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                                    target_analysis, data_for_analysis, class_balancing,
                                                                    change_focus)
-        response = llm.invoke([HumanMessage(content=class_balancing_prompt)])
+        response = llm.invoke([HumanMessage(content=decision_context(state) + class_balancing_prompt)])
         result = response.content
         parsed_result = extract_json_from_output(result)
         updated_config = previous_config.copy()
@@ -149,7 +150,7 @@ def feature_agent_node(state: MLState) -> MLState:
 
         prompt = no_focus_change_feature_agent_prompt(state.get("user_objective", ""), data_analysis,
                                                       target_analysis, data_for_analysis)
-        response = llm.invoke([HumanMessage(content=prompt)])
+        response = llm.invoke([HumanMessage(content=decision_context(state) + prompt)])
         result = response.content
         parsed_result = extract_json_from_output(result)
         message = create_feature_message_from_config(parsed_result, "Initial feature engineering config")

@@ -105,8 +105,55 @@ def blocking_reason(strategia: str, dataset_meta: dict | None, kod: str | None,
     return None
 
 
+# Strategia -> pole odcisku konfiguracji, ktore zmienia. HYPERPARAMETERS nie ma listy
+# skonczonej, wiec nigdy nie jest "wyczerpane".
+STRATEGY_FIELD = {
+    "scaling_method": "skaler",
+    "class_balancing": "sampler",
+    "feature_selection": "selekcja",
+    "encoding_method": "koder",
+    "ALGORITHM_SELECTION": "model",
+}
+
+# Ile ROZNYCH wartosci pola trzeba wyprobowac, zeby uznac strategie za wyczerpana.
+# Liczby odpowiadaja rdzeniowi przestrzeni z surrogate/space.py (5 skalerow, 4 selekcje,
+# 4 przeprobkowania, 6 modeli); kodowanie nie ma rdzenia, wiec prog umowny.
+EXHAUSTION_THRESHOLD = {"skaler": 5, "sampler": 4, "selekcja": 4, "model": 6, "koder": 3}
+
+
+def tried_values(trial_log: list | None, field: str) -> set[str]:
+    """Wartosci danego pola wyprobowane w tym przebiegu (z odciskow w dzienniku prob)."""
+    out = set()
+    for entry in trial_log or []:
+        fp = entry.get("fingerprint") or ""
+        for part in fp.split("|"):
+            name, _, value = part.partition(":")
+            if name == field:
+                out.add(value or "brak")
+    return out
+
+
+def exhausted_reason(strategia: str, trial_log: list | None) -> str | None:
+    """Powod blokady, gdy strategia nie ma juz czego zmieniac.
+
+    Zmierzone: 43-66% iteracji odtwarzalo wynik juz widziany, m.in. dlatego, ze sterownik
+    wybieral 'zmien skalowanie' po raz piaty, gdy wszystkie skalery byly juz sprawdzone.
+    Generator dostawal wtedy polecenie niespelnialne obok listy 'nie powtarzaj' - i lamal
+    to drugie.
+    """
+    field = STRATEGY_FIELD.get(strategia)
+    if not field:
+        return None
+    seen = tried_values(trial_log, field)
+    prog = EXHAUSTION_THRESHOLD.get(field, 4)
+    if len(seen) >= prog:
+        return f"wyczerpane: sprawdzono juz {len(seen)} wartosci pola {field}"
+    return None
+
+
 def available_strategies(wszystkie: list[str], dataset_meta: dict | None, kod: str | None,
-                       kolumny_tekstowe: int | None = None) -> tuple[list[str], dict[str, str]]:
+                       kolumny_tekstowe: int | None = None,
+                       trial_log: list | None = None) -> tuple[list[str], dict[str, str]]:
     """Dzieli pulę strategii na dopuszczone i zablokowane (z powodami).
 
     Gdyby warunki odrzuciły wszystko, zwracamy pełną pulę — lepiej wybrać cokolwiek
@@ -115,7 +162,8 @@ def available_strategies(wszystkie: list[str], dataset_meta: dict | None, kod: s
     blokady = {}
     dozwolone = []
     for s in wszystkie:
-        powod = blocking_reason(s, dataset_meta, kod, kolumny_tekstowe)
+        powod = (blocking_reason(s, dataset_meta, kod, kolumny_tekstowe)
+                 or exhausted_reason(s, trial_log))
         (blokady.__setitem__(s, powod) if powod else dozwolone.append(s))
     return (dozwolone or list(wszystkie)), blokady
 
@@ -212,3 +260,54 @@ STRATEGY_SECTION = {
     "ALGORITHM_SELECTION": "ALGORITHM_SELECTION",
     "HYPERPARAMETERS": "HYPERPARAMETERS",
 }
+
+
+# Wartosci do wyboru dla kazdego pola - te same, co rdzen przestrzeni surogata.
+FIELD_OPTIONS = {
+    "skaler":   ["StandardScaler", "MinMaxScaler", "RobustScaler", "PowerTransformer", "brak"],
+    "sampler":  ["SMOTE", "RandomUnderSampler", "class_weight", "brak"],
+    "selekcja": ["VarianceThreshold", "SelectKBest", "PCA", "brak"],
+    "model":    ["LogisticRegression", "SVC", "KNeighborsClassifier",
+                 "RandomForestClassifier", "ExtraTreesClassifier", "HistGradientBoostingClassifier"],
+    "koder":    ["OneHotEncoder", "OrdinalEncoder", "TargetEncoder"],
+}
+
+
+def decision_context(state) -> str:
+    """Kontekst decyzji dla agenta, ktory USTALA plan przetwarzania.
+
+    Zmierzone w audycie: feature_agent decydowal o skalerze, kodowaniu, balansowaniu
+    i selekcji, nie widzac ani jednej wyprobowanej konfiguracji. Przy temperature=0
+    ten sam profil danych i ten sam change_focus dawaly ten sam plan, a generator
+    dostawal go obok listy 'nie powtarzaj' - 43-66% iteracji odtwarzalo wynik juz
+    widziany.
+
+    Tu zamiast prosby jest ZAWEZONY ZBIOR: pole, o ktorym agent decyduje, przychodzi
+    z wykreslonymi wartosciami juz zbadanymi. Powtorka staje sie niemozliwa, nie tylko
+    odradzana. Gdy nic nie zostalo, agent dostaje to wprost.
+    """
+    log = [e for e in (state.get("trial_log") or []) if e.get("accuracy") is not None]
+    lines = []
+    if log:
+        lines.append("\nMEASURED SO FAR IN THIS RUN (best first):")
+        for e in sorted(log, key=lambda x: -x["accuracy"])[:8]:
+            czyt = ", ".join(v for part in (e.get("fingerprint") or "").split("|")
+                             for k, _, v in [part.partition(":")] if v and k != "hp")
+            std = f"  fold spread {e['fold_std']:.3f}" if e.get("fold_std") else ""
+            lines.append(f"  {e['accuracy']:.4f}  {czyt}{std}")
+
+    focus = state.get("change_focus")
+    field = STRATEGY_FIELD.get(focus or "")
+    if field:
+        seen = tried_values(state.get("trial_log"), field)
+        options = FIELD_OPTIONS.get(field, [])
+        left = [o for o in options if o not in seen]
+        lines.append(f"\nFIELD UNDER CHANGE: {focus}")
+        lines.append(f"  already tried (DO NOT choose again): {', '.join(sorted(seen)) or 'none'}")
+        if left:
+            lines.append(f"  choose from: {', '.join(left)}")
+        else:
+            lines.append("  ALL listed options are exhausted. Either propose something outside "
+                         "the list with a concrete justification, or state that this field "
+                         "has nothing left to try.")
+    return ("\n".join(lines) + "\n") if lines else ""

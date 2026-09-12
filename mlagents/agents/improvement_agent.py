@@ -155,7 +155,8 @@ def improvement_agent_node(state: MLState) -> MLState:
         _kod = (get_generated_code_from_messages(messages) or {}).get("generated_code", "") or ""
     except Exception:
         _kod = ""
-    dozwolone, blokady = available_strategies(STRATEGIES, _dm, _kod, _dm.get("n_text_columns"))
+    dozwolone, blokady = available_strategies(STRATEGIES, _dm, _kod, _dm.get("n_text_columns"),
+                                              trial_log=state.get("trial_log"))
     if blokady:
         for _s, _p in blokady.items():
             print(f"  ZABLOKOWANA {_s}: {_p}")

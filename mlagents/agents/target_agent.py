@@ -7,10 +7,33 @@ from langchain_core.messages import HumanMessage
 from mlagents.llm import get_llm
 
 from mlagents.agent_utils.target_agent_utils import target_agent_prompt
+from mlagents.utils.metric_utils import canonical_metric_name
 from mlagents.state import MLState, TargetAnalysisMessage
 from mlagents.utils.data_utils import get_data_for_llm_analysis
 
 load_dotenv()
+
+def build_measurements_block(state) -> str:
+    lines = []
+    meta = state.get("dataset_meta") or {}
+    if meta.get("landmark_stump") is not None:
+        lines.append(f"  landmarkers: decision stump {meta['landmark_stump']:.3f}, "
+                     f"naive Bayes {meta.get('landmark_nb', float('nan')):.3f}")
+    if meta.get("imbalance_ratio") is not None:
+        lines.append(f"  class imbalance ratio (minority/majority): {meta['imbalance_ratio']:.2f}")
+    rel = (state.get("feature_relations") or {}).get("linear_signal") or {}
+    if rel.get("nonlinear_gain") is not None:
+        lines.append(f"  non-linearity gain: {rel['nonlinear_gain']:+.4f} accuracy "
+                     f"(linear {rel['linear']:.4f} vs flexible {rel['nonlinear']:.4f})")
+    fr = state.get("feature_relations") or {}
+    if fr.get("n_features"):
+        lines.append(f"  features: {fr['n_features']}, zero-information: "
+                     f"{len(fr.get('zero_information', []))}, redundant pairs: "
+                     f"{len(fr.get('redundant_pairs', []))}")
+    if not lines:
+        return ""
+    return "       MEASURED ON THIS DATASET:\n" + "\n".join("     " + l for l in lines) + "\n"
+
 
 def target_agent_node(state: MLState) -> MLState:
     print(state.get('execution_time'))
@@ -22,7 +45,13 @@ def target_agent_node(state: MLState) -> MLState:
     data_analysis = state.get("data_analysis", {})
     data_for_analysis = get_data_for_llm_analysis(state['data_summary'])
 
-    prompt = target_agent_prompt(state.get("user_objective"), data_analysis, data_for_analysis)
+    # Piec heurystyk ('HIGH DIMENSIONAL -> RandomForest') zastapione trzema zmierzonymi
+    # liczbami dla TEGO zbioru. Zmierzone na mfeat-morphological: heurystyka zalecila
+    # SVC/KNN/GradientBoosting, podczas gdy LogisticRegression byla najlepsza o 2,5 pp -
+    # bo nikt nie zmierzyl, ze sygnal jest tam liniowy.
+    measurements = build_measurements_block(state)
+    prompt = target_agent_prompt(state.get("user_objective"), data_analysis, data_for_analysis,
+                                 measurements=measurements)
 
     response = llm.invoke([HumanMessage(content=prompt)])
     result = response.content
@@ -38,7 +67,7 @@ def target_agent_node(state: MLState) -> MLState:
 
     parsed_result = json.loads(json_str)
     optimization_config = {
-        "primary_metric": parsed_result.get("primary_metric", "accuracy"),
+        "primary_metric": canonical_metric_name(parsed_result.get("primary_metric", "accuracy")),
         "metric_direction": parsed_result.get("metric_direction", "maximize"),
         "target_value": parsed_result.get("target_value"),  # może być None
         "stop_condition": ">=" if parsed_result.get("metric_direction", "maximize") == "maximize" else "<=",
