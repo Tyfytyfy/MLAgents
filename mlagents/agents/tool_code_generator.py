@@ -33,10 +33,12 @@ from mlagents.surrogate.expand import resolve
 from mlagents.surrogate.spec import render
 from mlagents.tools.loop import run_with_tools
 import mlagents.tools.impl.code_tools   # noqa: F401  (rejestracja)
+import mlagents.tools.impl.data_tools   # noqa: F401
 import mlagents.tools.impl.eval_tools   # noqa: F401
 
-TOOLS = ["read_code", "edit_section", "diff_vs_best", "quick_eval", "commit"]
-MAX_TOOL_CALLS = 12
+TOOLS = ["read_code", "edit_section", "diff_vs_best", "quick_eval", "commit",
+         "inspect_column", "add_feature", "list_tried"]
+MAX_TOOL_CALLS = 16
 
 SYSTEM = """You improve a machine-learning pipeline INCREMENTALLY using tools.
 
@@ -50,7 +52,14 @@ Rules:
 - Do NOT copy any parameter values from examples; choose them for THIS dataset and say why.
 - When quick_eval shows improvement you are satisfied with, or the budget is nearly used,
   call commit with a one-sentence note. Then stop.
-- Always look at the code before editing it."""
+- Always look at the code before editing it.
+- You may derive NEW FEATURES from what the columns mean: inspect_column to see a column,
+  then add_feature with an expression over X, e.g. X['credit_amount'] / X['duration'].
+  A derived feature is the one thing a fixed component list cannot produce - it depends on
+  what the columns mean on THIS dataset. add_feature reports the new feature's mutual
+  information against the best existing one; quick_eval tells you whether it actually helps.
+- list_tried shows what has already been measured this run. Never repeat a configuration
+  that is already there."""
 
 
 def _baseline_code(state) -> str:
