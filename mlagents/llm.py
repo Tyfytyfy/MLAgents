@@ -1,28 +1,35 @@
-"""Wybór modelu językowego — jedno miejsce zamiast jedenastu.
+"""Fabryka modelu językowego: jedno miejsce zamiast jedenastu, konfiguracja per rola.
 
-Dotad kazdy agent tworzyl `ChatOpenAI(model="gpt-4o")` z zaszyta nazwa. Przez to nie
-dalo sie ani zmienic modelu, ani puscic czesci przeplywu lokalnie.
+Każdy z 11 agentów tworzył `ChatOpenAI(model="gpt-4o")` z zaszytą nazwą. Nie dało się ani
+zmienić modelu, ani puścić części przepływu lokalnie, ani porównać dostawców.
 
-Konfiguracja per ROLA, bo zadania sa nierowne. Wykrycie kolumny celu i profil danych to
-strukturalna ekstrakcja z krotkiego JSON-a na wyjsciu — model 4B to obsluzy. Generowanie
-kodu to kilkadziesiat linii Pythona, gdzie jedna literowka kosztuje iteracje.
+Konfiguracja per ROLA, bo zadania są nierówne. Wykrycie kolumny celu to strukturalna
+ekstrakcja z krótkim JSON-em na wyjściu — model 4B to obsłuży. Generowanie kodu to
+kilkadziesiąt linii Pythona, gdzie literówka kosztuje iterację. Zmierzone: pętla
+generująca kod na `qwen3.5:4b` dała 0 udanych iteracji, a ramię surogatowe — wynik
+identyczny z `gpt-4o`.
 
-Zmierzone zapotrzebowanie ramienia surogatowego: LLM potrzebny jest wylacznie w
-`target_agent` (kolumna celu, metryka, kierunek), a `data_agent` zasila jego prompt.
-Reszta petli dziala bez modelu.
+Trzej dostawcy, ta sama nazwa roli:
 
-Zmienne srodowiskowe:
+    openai      gpt-4o, gpt-4o-mini, ...
+    anthropic   claude-opus-5, claude-sonnet-5, claude-haiku-4-5
+    ollama      model lokalny przez API zgodne z OpenAI
 
-    LLM_PROVIDER          openai (domyslnie) albo ollama
-    LLM_MODEL             domyslny model dla wszystkich rol
-    OLLAMA_BASE_URL       domyslnie http://localhost:11434/v1
-    LLM_MODEL_<ROLA>      nadpisanie dla jednej roli, np. LLM_MODEL_DATA_AGENT
+Zmienne środowiskowe:
 
-Przyklad — SMAC lokalnie, generowanie kodu na OpenAI:
+    LLM_PROVIDER          openai (domyślnie) | anthropic | ollama
+    LLM_MODEL             domyślny model dla wszystkich ról
+    LLM_MODEL_<ROLA>      nadpisanie dla jednej roli, z opcjonalnym przedrostkiem
+                          dostawcy: `anthropic:claude-opus-5`, `ollama:qwen3.5:4b`
+    CLAUDE_API_KEY        klucz Anthropic (albo standardowe ANTHROPIC_API_KEY)
+    OLLAMA_BASE_URL       domyślnie http://localhost:11434/v1
+    LLM_MAX_TOKENS        limit wyjścia dla Anthropic (domyślnie 16000)
 
-    LLM_PROVIDER=openai
-    LLM_MODEL=gpt-4o
-    LLM_MODEL_DATA_AGENT=ollama:qwen3.5:4b
+Przykład — analiza na Claude, generowanie kodu na GPT, sonda lokalnie:
+
+    LLM_PROVIDER=anthropic
+    LLM_MODEL=claude-opus-5
+    LLM_MODEL_CODE_GENERATOR_AGENT=openai:gpt-4o
     LLM_MODEL_TARGET_AGENT=ollama:qwen3.5:4b
 """
 
@@ -30,42 +37,73 @@ import os
 
 DEFAULT_MODEL = "gpt-4o"
 DEFAULT_OLLAMA_URL = "http://localhost:11434/v1"
-OLLAMA_PREFIX = "ollama:"
+DEFAULT_MAX_TOKENS = 16000
+
+PREFIXES = {"ollama:": "ollama", "anthropic:": "anthropic", "claude:": "anthropic",
+            "openai:": "openai"}
+
+# Modele Anthropic, ktore ODRZUCAJA `temperature` bledem 400 ("temperature is deprecated
+# for this model"). Sprawdzone empirycznie na claude-opus-5. Reszta rodziny 4.6 i starsze
+# oraz Haiku nadal je przyjmuja. Fabryka domyslnie podaje temperature=0, wiec bez tej
+# listy kazde wywolanie na Opus 5 konczyloby sie bledem.
+NO_TEMPERATURE = ("claude-opus-5", "claude-opus-4-8", "claude-opus-4-7",
+                  "claude-sonnet-5", "claude-fable-5", "claude-mythos-5")
 
 
-def _resolve(role: str | None) -> tuple[str, str | None]:
-    """(nazwa_modelu, adres_bazowy). Adres None oznacza OpenAI."""
+def _provider_and_model(role: str | None) -> tuple[str, str]:
+    raw = None
     if role:
-        override = os.getenv(f"LLM_MODEL_{role.upper()}")
-        if override:
-            if override.startswith(OLLAMA_PREFIX):
-                return override[len(OLLAMA_PREFIX):], os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL)
-            return override, None
+        raw = os.getenv(f"LLM_MODEL_{role.upper()}")
+    if not raw:
+        raw = os.getenv("LLM_MODEL")
 
-    model = os.getenv("LLM_MODEL", DEFAULT_MODEL)
-    if os.getenv("LLM_PROVIDER", "openai").lower() == "ollama":
-        return model, os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL)
-    if model.startswith(OLLAMA_PREFIX):
-        return model[len(OLLAMA_PREFIX):], os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL)
-    return model, None
+    for prefix, provider in PREFIXES.items():
+        if raw and raw.startswith(prefix):
+            return provider, raw[len(prefix):]
+
+    provider = os.getenv("LLM_PROVIDER", "openai").lower()
+    if not raw:
+        raw = DEFAULT_MODEL if provider == "openai" else ""
+    return provider, raw
+
+
+def _anthropic_key() -> str | None:
+    """Anthropic SDK czyta ANTHROPIC_API_KEY; w tym projekcie klucz stoi pod CLAUDE_API_KEY."""
+    return os.getenv("ANTHROPIC_API_KEY") or os.getenv("CLAUDE_API_KEY")
 
 
 def get_llm(role: str | None = None, temperature: float = 0.0):
-    """Model dla danej roli. Ollama wystawia API zgodne z OpenAI, wiec klasa jest ta sama."""
+    provider, model = _provider_and_model(role)
+
+    if provider == "anthropic":
+        from mlagents.llm_anthropic import build_anthropic
+        return build_anthropic(model or "claude-opus-5", temperature,
+                               api_key=_anthropic_key(),
+                               max_tokens=int(os.getenv("LLM_MAX_TOKENS", DEFAULT_MAX_TOKENS)),
+                               no_temperature=NO_TEMPERATURE)
+
     from langchain_openai import ChatOpenAI
-    model, base_url = _resolve(role)
-    if base_url:
-        # Modele rozumujace (qwen3.x) domyslnie generuja lancuch mysli do pola `reasoning`,
-        # a `content` zostaje puste, jesli limit tokenow wyczerpie sie w trakcie. Zmierzone
+    if provider == "ollama":
+        # Modele rozumujace (qwen3.x) generuja lancuch mysli do osobnego pola, a tresc
+        # odpowiedzi zostaje pusta, jesli limit tokenow wyczerpie sie w trakcie. Zmierzone
         # na qwen3.5:4b: 132 s i pusta odpowiedz przy rozumowaniu wlaczonym, 7 tokenow
-        # i poprawny JSON przy wylaczonym. Nasze role to strukturalna ekstrakcja, wiec
-        # lancuch mysli nie jest do niczego potrzebny.
-        return ChatOpenAI(model=model, temperature=temperature, base_url=base_url,
+        # i poprawny JSON przy wylaczonym.
+        return ChatOpenAI(model=model, temperature=temperature,
+                          base_url=os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL),
                           api_key=os.getenv("OLLAMA_API_KEY", "ollama"), timeout=600,
                           reasoning_effort=os.getenv("LOCAL_REASONING_EFFORT", "none"))
-    return ChatOpenAI(model=model, temperature=temperature)
+
+    return ChatOpenAI(model=model or DEFAULT_MODEL, temperature=temperature)
 
 
 def describe(role: str | None = None) -> str:
-    model, base_url = _resolve(role)
-    return f"{model} @ {'lokalnie' if base_url else 'OpenAI'}"
+    provider, model = _provider_and_model(role)
+    gdzie = {"ollama": "lokalnie", "anthropic": "Anthropic", "openai": "OpenAI"}
+    return f"{model or DEFAULT_MODEL} @ {gdzie.get(provider, provider)}"
+
+
+def available() -> dict:
+    """Czy klucze potrzebne dla skonfigurowanych dostawcow sa obecne."""
+    return {"openai": bool(os.getenv("OPENAI_API_KEY")),
+            "anthropic": bool(_anthropic_key()),
+            "ollama": bool(os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL))}
