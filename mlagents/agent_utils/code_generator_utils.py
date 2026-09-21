@@ -467,6 +467,83 @@ def replace_section(code, section_name, new_content):
     return re.sub(pattern, replacement, code, flags=re.DOTALL)
 
 
+def _strategy_hints(change_focus: str) -> list[str]:
+    from mlagents.control.strategy_contract import HINTS
+    return HINTS.get(change_focus or "", [])
+
+
+def create_decision_rule_prompt(current_code: str, metrics: dict) -> str:
+    """Wrapper decyzyjny wokol pipeline'u. Zmierzone: AUC daleko ponad accuracy i recall jednej
+    klasy ~0.35 to problem ciecia prawdopodobienstw, nie modelu - zadna klasa sklearn tego nie
+    robi, wiec generator pisze wlasna."""
+    per_class = (metrics or {}).get("per_class", {})
+    return f"""
+    You are an expert Python ML Engineer. We have an existing, working Python script whose model
+    ranks well but assigns labels badly (see metrics). Your task is to add a DECISION RULE: a wrapper
+    class around the whole pipeline that turns predict_proba into labels better than plain argmax.
+
+    CURRENT WORKING CODE:
+```python
+    {current_code}
+```
+
+    MEASURED: roc_auc={metrics.get('roc_auc')}, accuracy={metrics.get('accuracy')},
+    per-class recall={per_class.get('recall')}, support={per_class.get('support')}
+
+    REQUIREMENTS:
+    1. Define a class in the ALGORITHM_SELECTION section: subclass sklearn.base.BaseEstimator and
+       ClassifierMixin; __init__(self, estimator=None, ...) must store every argument under the same
+       name; fit(X, y) must tune the rule on OUT-OF-FOLD predictions of the training data
+       (sklearn.model_selection.cross_val_predict with method="predict_proba", 3 folds) and then fit
+       a clone of the estimator on all of X; predict_proba and predict must use the tuned rule
+       (e.g. per-class multiplicative weights, or thresholds). No row may score itself.
+    2. In the HYPERPARAMETERS section set `model = YourWrapper(estimator=<the existing unfitted pipeline>)`.
+       Keep the existing pipeline exactly as it is inside the wrapper.
+    3. Do NOT touch any other section. Do not fit anything at module level.
+
+    Return ONLY a valid JSON with exactly two fields:
+    {{
+        "new_algorithm_selection_code": "imports + the wrapper class definition",
+        "new_hyperparameters_code": "the existing pipeline definition + model = Wrapper(estimator=...)"
+    }}
+    """
+
+
+def create_ensemble_prompt(current_code: str, performance_history: list) -> str:
+    """Zespol z roznych rodzin wokol obecnego lidera. Zmierzone na steel: soft voting
+    HistGB + ExtraTrees dal najlepsza selekcje dnia (0,8192)."""
+    hist = "\n".join(f"    - {h.get('algorithm')}: {(h.get('metrics') or {}).get('accuracy')}"
+                     for h in (performance_history or [])[-8:]) or "    (none)"
+    return f"""
+    You are an expert Python ML Engineer. We have an existing, working Python script. Your task is
+    to replace the single classifier with an ENSEMBLE of different model families that includes
+    the current one.
+
+    CURRENT WORKING CODE:
+```python
+    {current_code}
+```
+
+    MODELS MEASURED SO FAR THIS RUN (accuracy, 10-fold):
+{hist}
+
+    REQUIREMENTS:
+    1. In ALGORITHM_SELECTION: imports for the members. In HYPERPARAMETERS: the members and
+       `model = ...` as an UNFITTED Pipeline whose last step is a soft-voting VotingClassifier or a
+       StackingClassifier (cv=3, LogisticRegression meta-learner) over 2-3 members from DIFFERENT
+       families (e.g. gradient boosting + extra trees + SVC/logistic). Keep the current best member.
+       Keep any preprocessing steps already in the pipeline.
+    2. Members must be deterministic (random_state=42) and reasonably fast (n_jobs=-1 where supported).
+    3. Do NOT touch any other section. Do not fit anything at module level.
+
+    Return ONLY a valid JSON with exactly two fields:
+    {{
+        "new_algorithm_selection_code": "imports for all members and the ensemble class",
+        "new_hyperparameters_code": "member definitions + model = Pipeline(... VotingClassifier/StackingClassifier ...)"
+    }}
+    """
+
+
 def create_feature_engineering_update_prompt(current_code: str, change_focus: str, feature_engineering: dict):
     return f"""
     You are an expert Python ML Engineer. We have an existing, working Python script. 
@@ -479,6 +556,7 @@ def create_feature_engineering_update_prompt(current_code: str, change_focus: st
 
     NEW REQUIREMENTS FOR FEATURE ENGINEERING:
     - Focus: {change_focus}
+    - What this focus means: {"; ".join(_strategy_hints(change_focus)) or "see plan"}
     - Plan: {feature_engineering.get('plan', '')}
     - Preprocessing Steps: {feature_engineering.get('preprocessing_steps', [])}
     - Features to drop: {feature_engineering.get('features_to_drop', [])}

@@ -31,7 +31,17 @@ COST_PATTERNS = {
     "selekcja": r"\b(SelectKBest|RFE|RFECV|VarianceThreshold|SelectFromModel|PCA)\b",
     "imputer": r"\b(KNNImputer|SimpleImputer|IterativeImputer)\b",
     "tuning": r"\b(optuna|GridSearchCV|RandomizedSearchCV)\b",
+    # cechy pochodne: nowe przypisania kolumn w ramce X
+    "cechy": r"X\[['\"](\w+)['\"]\]\s*=(?!=)",
+    # komponenty z rejestru sa oznaczone markerem; pole odczytujemy z rejestru w components()
+    "komponent": r"# component: (\w+)",
+    "decyzja": r"\b(CalibratedClassifierCV)\b",
+    "zespol": r"\b(VotingClassifier|StackingClassifier|BaggingClassifier)\b",
 }
+
+# pole komponentu z rejestru -> klucz odcisku
+_COMPONENT_FIELD_KEY = {"scaler": "skaler", "selector": "selekcja", "sampler": "sampler",
+                        "model": "model", "decision": "decyzja"}
 
 TREE_MODELS = r"RandomForest|GradientBoosting|DecisionTree|ExtraTrees|AdaBoost|" \
                     r"HistGradient|XGB|LGBM|CatBoost"
@@ -39,7 +49,15 @@ SCALE_SENSITIVE_MODELS = r"SVC|KNeighbors|MLPClassifier|LogisticRegression"
 
 
 def components(kod: str) -> dict[str, set[str]]:
-    return {nazwa: set(re.findall(wzor, kod or "")) for nazwa, wzor in COST_PATTERNS.items()}
+    out = {nazwa: set(re.findall(wzor, kod or "")) for nazwa, wzor in COST_PATTERNS.items()}
+    # komponent z rejestru liczy sie jako wartosc pola, ktore rozszerza
+    if out.get("komponent"):
+        from mlagents.components.registry import get as get_component
+        for name in list(out["komponent"]):
+            comp = get_component(name)
+            if comp and comp.field in _COMPONENT_FIELD_KEY:
+                out[_COMPONENT_FIELD_KEY[comp.field]].add(comp.class_name)
+    return out
 
 
 def _normalize(tekst: str) -> str:
@@ -108,6 +126,8 @@ def blocking_reason(strategia: str, dataset_meta: dict | None, kod: str | None,
 # Strategia -> pole odcisku konfiguracji, ktore zmienia. HYPERPARAMETERS nie ma listy
 # skonczonej, wiec nigdy nie jest "wyczerpane".
 STRATEGY_FIELD = {
+    "decision_rule": "decyzja",
+    "ensemble": "zespol",
     "scaling_method": "skaler",
     "class_balancing": "sampler",
     "feature_selection": "selekcja",
@@ -118,7 +138,8 @@ STRATEGY_FIELD = {
 # Ile ROZNYCH wartosci pola trzeba wyprobowac, zeby uznac strategie za wyczerpana.
 # Liczby odpowiadaja rdzeniowi przestrzeni z surrogate/space.py (5 skalerow, 4 selekcje,
 # 4 przeprobkowania, 6 modeli); kodowanie nie ma rdzenia, wiec prog umowny.
-EXHAUSTION_THRESHOLD = {"skaler": 5, "sampler": 4, "selekcja": 4, "model": 6, "koder": 3}
+EXHAUSTION_THRESHOLD = {"skaler": 5, "sampler": 4, "selekcja": 4, "model": 6, "koder": 3,
+                        "decyzja": 3, "zespol": 3}
 
 
 def tried_values(trial_log: list | None, field: str) -> set[str]:
@@ -182,6 +203,9 @@ CONTRACT = {
     "scaling_method":      ("skaler", "zmienia_sie"),
     "ALGORITHM_SELECTION": ("model", "zmienia_sie"),
     "HYPERPARAMETERS":     ("tuning", "pojawia_sie"),
+    "derived_features":    ("cechy", "pojawia_sie"),
+    "decision_rule":       ("decyzja", "pojawia_sie"),
+    "ensemble":            ("zespol", "pojawia_sie"),
 }
 
 HINTS = {
@@ -198,6 +222,14 @@ HINTS = {
     "ALGORITHM_SELECTION": ["inna rodzina modelu niż dotychczasowa",
                             "model zespołowy zamiast pojedynczego"],
     "HYPERPARAMETERS": ["szersze zakresy w Optunie", "więcej prób", "inne hiperparametry"],
+    "derived_features": ["iloraz lub iloczyn dwóch kolumn, które razem mają sens dziedzinowy",
+                         "cecha binarna z progu na kolumnie o skośnym rozkładzie",
+                         "różnica dwóch kolumn tej samej skali"],
+    "ensemble": ["soft VotingClassifier z dwóch różnych rodzin (drzewa + SVC/LogReg) z wagami",
+                 "StackingClassifier z regularyzowaną regresją logistyczną jako meta-modelem"],
+    "decision_rule": ["wagi prawdopodobieństw klas dobrane na predykcjach OOF wewnątrz foldu",
+                      "CalibratedClassifierCV wokół pipeline'u",
+                      "własna klasa-wrapper (BaseEstimator) z fit/predict_proba/predict"],
 }
 
 
@@ -208,6 +240,16 @@ def check_contract(strategia: str, kod_przed: str | None, kod_po: str) -> tuple[
     element, tryb = CONTRACT[strategia]
     po = components(kod_po)[element]
     przed = components(kod_przed)[element] if kod_przed else set()
+
+    # HYPERPARAMETERS: reczna zmiana wartosci w sekcji tez jest ta akcja. Zmierzone na steel:
+    # generator z narzedziami zmienil 4 wartosci HistGB (+0,003), a kontrakt zadal Optuny.
+    if strategia == "HYPERPARAMETERS" and kod_przed:
+        hp_przed = _normalize(extract_section_body(kod_przed, "HYPERPARAMETERS"))
+        hp_po = _normalize(extract_section_body(kod_po, "HYPERPARAMETERS"))
+        alg_przed = _normalize(extract_section_body(kod_przed, "ALGORITHM_SELECTION"))
+        alg_po = _normalize(extract_section_body(kod_po, "ALGORITHM_SELECTION"))
+        if (hp_przed != hp_po or alg_przed != alg_po) and components(kod_po)["model"] == components(kod_przed)["model"]:
+            return True, ""
 
     if tryb == "pojawia_sie":
         if po - przed:
@@ -259,6 +301,9 @@ STRATEGY_SECTION = {
     "scaling_method": "FEATURE_ENGINEERING",
     "ALGORITHM_SELECTION": "ALGORITHM_SELECTION",
     "HYPERPARAMETERS": "HYPERPARAMETERS",
+    "derived_features": "FEATURE_ENGINEERING",
+    "decision_rule": "ALGORITHM_SELECTION",
+    "ensemble": "ALGORITHM_SELECTION",
 }
 
 
@@ -273,7 +318,7 @@ FIELD_OPTIONS = {
 }
 
 
-def decision_context(state) -> str:
+def decision_context(state, open_list: bool = False) -> str:
     """Kontekst decyzji dla agenta, ktory USTALA plan przetwarzania.
 
     Zmierzone w audycie: feature_agent decydowal o skalerze, kodowaniu, balansowaniu
@@ -304,7 +349,14 @@ def decision_context(state) -> str:
         left = [o for o in options if o not in seen]
         lines.append(f"\nFIELD UNDER CHANGE: {focus}")
         lines.append(f"  already tried (DO NOT choose again): {', '.join(sorted(seen)) or 'none'}")
-        if left:
+        if not options:
+            # pole otwarte (decyzja, zespol): nie ma listy stockowej, wiec nie ma czego wyczerpac
+            lines.append("  open field: no stock list - the change must be something NEW, not one of the "
+                         "values already tried above")
+        elif left and open_list:
+            lines.append(f"  stock options not yet tried: {', '.join(left)} - or a component of your own "
+                         f"(define_component), if the measurements call for something none of them does")
+        elif left:
             lines.append(f"  choose from: {', '.join(left)}")
         else:
             lines.append("  ALL listed options are exhausted. Either propose something outside "

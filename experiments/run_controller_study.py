@@ -35,7 +35,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mlagents.meta.features import extract_meta_features
 from mlagents.paths import RESULTS_DIR, SUITE_CC18, SUITE_CTR23, SUITE_MGR26
 from mlagents.utils.data_utils import create_data_summary_from_string
-from mlagents.codegen.report_eval import report_eval
+from mlagents.codegen.evaluation_template import CANONICAL_PROTOCOL_MARKER, enforce_evaluation_protocol
+from mlagents.codegen.report_eval import REPORT_SEEDS, report_eval
+from analysis.history_ensemble import collect_members, evaluate as ensemble_evaluate, summarize as ensemble_summary
 from mlagents.workflow import create_ml_workflow, create_surrogate_workflow
 
 load_dotenv()
@@ -75,10 +77,15 @@ ARMS = {
     # od "wieksza przestrzen pomaga".
     "surrogate_fixed": ("surrogate", False),
     "surrogate_llm":   ("surrogate", False),
+    # Stala lista + komponenty z rejestru (mlagents/components/store). Roznica wobec
+    # surrogate_fixed = wartosc komponentow spoza sklearn/imblearn, niezaleznie od tego,
+    # kto je napisal (czlowiek czy LLM narzedziem define_component).
+    "surrogate_components": ("surrogate", False),
 }
 
 # Tryb rozszerzania przestrzeni dla kazdego ramienia.
-EXPANSION_BY_ARM = {"surrogate": "off", "surrogate_fixed": "fixed", "surrogate_llm": "llm"}
+EXPANSION_BY_ARM = {"surrogate": "off", "surrogate_fixed": "fixed", "surrogate_llm": "llm",
+                    "surrogate_components": "components"}
 
 
 def load_config(suite_dir: Path, name: str) -> dict:
@@ -94,11 +101,14 @@ def load_config(suite_dir: Path, name: str) -> dict:
 def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 controller_state: dict | None, solutions_dir: Path, max_iterations: int,
                 enable_portfolio: bool = True, portfolio_with_scalers: bool = False,
-                reward_fn: str = "headroom", expansion_mode: str = "off") -> dict:
+                reward_fn: str = "headroom", expansion_mode: str = "off",
+                enforce_contract: bool = False) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
         "data_file_path": str(cfg["_dataset_path"]),
+        "target_column": cfg.get("target_column"),
+        "enforce_contract": enforce_contract,
         "data_summary": create_data_summary_from_string(df.to_csv(index=False)),
         "user_objective": cfg["objective"],
         "dataset_description": cfg.get("dataset_description", ""),
@@ -155,6 +165,8 @@ def summarize(final_state: dict, cfg: dict, arm: str, seed: int) -> dict:
     history = [s.get("accuracy", 0) for s in final_state.get("solution_history", [])]
     opt = final_state.get("optimization_config") or {}
 
+    trials = [t for t in (final_state.get("trial_log") or []) if t.get("contract_ok") is not None]
+    contract_compliance = (sum(1 for t in trials if t["contract_ok"]) / len(trials)) if trials else None
     portfolio = final_state.get("portfolio_results") or []
     portfolio_best = max((r["accuracy"] for r in portfolio), default=None)
 
@@ -173,6 +185,8 @@ def summarize(final_state: dict, cfg: dict, arm: str, seed: int) -> dict:
         "portfolio_best": portfolio_best,
         "best_overall": max([v for v in (max(history) if history else None, portfolio_best)
                              if v is not None], default=None),
+        "contract_compliance": contract_compliance,
+        "contract_checked": len(trials),
         "loop_gain_over_portfolio": (
             round(max(history) - portfolio_best, 6)
             if history and portfolio_best is not None else None),
@@ -198,6 +212,12 @@ def main():
     ap.add_argument("--arms", nargs="+", default=["thompson", "lints"], choices=sorted(ARMS))
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     ap.add_argument("--max-iterations", type=int, default=15)
+    ap.add_argument("--enforce-contract", action="store_true",
+                    help="kontrakt niespelniony -> informacja zwrotna i ponowna generacja (do 2 prob)")
+    ap.add_argument("--history-ensemble", action="store_true",
+                    help="licz zbior z historii takze dla ramion narzedziowych")
+    ap.add_argument("--skip-history-ensemble", action="store_true",
+                    help="nie licz zbioru z historii iteracji po przebiegu")
     ap.add_argument("--skip-report-eval", action="store_true",
                     help="pomin ocene koncowego pipeline'u na foldach raportowych (tylko do testow)")
     ap.add_argument("--reward", choices=["headroom", "tanh", "legacy"], default="headroom",
@@ -281,7 +301,8 @@ def main():
                                         enable_portfolio=args.portfolio != "off",
                                         portfolio_with_scalers=args.portfolio == "models_scalers",
                                         reward_fn=args.reward,
-                                        expansion_mode=EXPANSION_BY_ARM.get(arm, "off"))
+                                        expansion_mode=EXPANSION_BY_ARM.get(arm, "off"),
+                                        enforce_contract=args.enforce_contract)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
                              else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))
                     final_state = graph.invoke(state, {"recursion_limit": 400})
@@ -294,12 +315,45 @@ def main():
                     code = best.get("generated_code")
                     if code and not args.skip_report_eval:
                         try:
+                            # Ramie surogatowe przekazuje kod SPRZED szablonu (szablon naklada
+                            # wykonawca) - bez tego kroku ocena raportowa padala na braku
+                            # kanonicznej linii walidacji i SMAC mial tylko foldy selekcyjne.
+                            if CANONICAL_PROTOCOL_MARKER not in code:
+                                code, _ = enforce_evaluation_protocol(code, n_splits=10, seed=42)
                             rep = report_eval(code, cfg["_dataset_path"])
                             record.update({k: v for k, v in rep.items() if k != "report_scores"})
                             print(f"--> raport (5 seedow): {rep['report_mean']:.4f} "
                                   f"+/-{rep['report_std']:.4f}  (selekcja {record.get('best_value')})")
                         except Exception as exc:
                             print(f"--> ocena raportowa pominieta: {type(exc).__name__}: {exc}")
+
+                    # Zbior z historii: deterministyczny krok po petli, te same foldy raportowe.
+                    # Mierzy, czy iteracje wnosza roznorodnosc, ktorej sam rekord nie pokazuje.
+                    # Zbior z historii: 30 pomiarow dalo 0 +/- szum, a dla ramion narzedziowych
+                    # (wrappery z zagniezdzona CV) liczyl sie 40-60 min. Domyslnie tylko dla
+                    # ramion promptowych/surogatowych; --history-ensemble wlacza wszedzie.
+                    if (code and not args.skip_report_eval and not args.skip_history_ensemble
+                            and (args.history_ensemble or not arm.endswith("_tools"))):
+                        try:
+                            # najwyzej 10 najlepszych czlonow: pelna historia (30 iteracji)
+                            # liczyla sie 40+ min na steel i wydluzala studium 2x
+                            members = collect_members(solutions_dir / cfg["dataset_name"])[:10]
+                            if len(members) >= 2:
+                                ens = ensemble_summary(ensemble_evaluate(
+                                    members, Path(cfg["_dataset_path"]), 3, REPORT_SEEDS, 900), 3)
+                                if ens:
+                                    record.update({
+                                        "ensemble_members": ens["n_members"],
+                                        "ensemble_top3_report": ens["top3"],
+                                        "ensemble_all_report": ens["all"],
+                                        "ensemble_gain_top3": ens["gain_topk"],
+                                        "ensemble_gain_all": ens["gain_all"],
+                                    })
+                                    print(f"--> zbior z historii ({ens['n_members']} czlonow): "
+                                          f"top3 {ens['top3']:.4f} ({ens['gain_topk']:+.4f})  "
+                                          f"all {ens['all']:.4f} ({ens['gain_all']:+.4f})")
+                        except Exception as exc:
+                            print(f"--> zbior z historii pominiety: {type(exc).__name__}: {exc}")
 
                     if shared:
                         carried_state = final_state.get("controller_state")

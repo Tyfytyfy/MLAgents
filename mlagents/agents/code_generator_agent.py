@@ -6,6 +6,8 @@ from mlagents.llm import get_llm
 
 from mlagents.agent_utils.code_generator_utils import (
     create_no_change_focus_generator_prompt,
+    create_decision_rule_prompt,
+    create_ensemble_prompt,
     create_code_generation_message,
     create_code_generation_return_state,
     extract_section,
@@ -150,7 +152,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 duplicate_warning = md.get("error_details", "") or duplicate_warning
             break
 
-    data_focus_areas = ['encoding_method', 'scaling_method', 'feature_selection', 'class_balancing']
+    data_focus_areas = ['encoding_method', 'scaling_method', 'feature_selection', 'class_balancing',
+                        'derived_features']
 
     if change_focus is None:
         prompt = create_no_change_focus_generator_prompt(
@@ -268,6 +271,42 @@ def code_generator_agent_node(state: MLState) -> MLState:
             message = create_code_generation_message(config, f"Modified algorithm: {reasoning}")
         end = time.time()
         return create_code_generation_return_state(state, message, None, (end - start))
+
+    elif change_focus == "ensemble" and best_solution and 'generated_code' in best_solution:
+        original_code = best_solution.get("generated_code", "")
+        performance_history = [{"algorithm": extract_algorithm_from_code(sol.get("generated_code", "")),
+                                "metrics": sol.get("model_metrics", {})}
+                               for sol in state.get("solution_history", [])]
+        prompt = run_history_for_prompt(state) + create_ensemble_prompt(original_code, performance_history)
+        response = llm.invoke([HumanMessage(content=prompt)])
+        out = extract_json_from_output(response.content)
+        modified_code = replace_section(original_code, "ALGORITHM_SELECTION", out.get("new_algorithm_selection_code", ""))
+        modified_code = replace_section(modified_code, "HYPERPARAMETERS", out.get("new_hyperparameters_code", ""))
+        config = {
+            "generated_code": modified_code,
+            "pipeline_code": extract_section(modified_code, "ALGORITHM_SELECTION") or "",
+            "model_code": extract_section(modified_code, "HYPERPARAMETERS") or "",
+        }
+        message = create_code_generation_message(config, "Replaced the classifier with an ensemble")
+        end = time.time()
+        return create_code_generation_return_state(state, message, response, (end - start))
+
+    elif change_focus == "decision_rule" and best_solution and 'generated_code' in best_solution:
+        original_code = best_solution.get("generated_code", "")
+        prompt = run_history_for_prompt(state) + create_decision_rule_prompt(
+            original_code, best_solution.get("model_metrics") or {})
+        response = llm.invoke([HumanMessage(content=prompt)])
+        out = extract_json_from_output(response.content)
+        modified_code = replace_section(original_code, "ALGORITHM_SELECTION", out.get("new_algorithm_selection_code", ""))
+        modified_code = replace_section(modified_code, "HYPERPARAMETERS", out.get("new_hyperparameters_code", ""))
+        config = {
+            "generated_code": modified_code,
+            "pipeline_code": extract_section(modified_code, "ALGORITHM_SELECTION") or "",
+            "model_code": extract_section(modified_code, "HYPERPARAMETERS") or "",
+        }
+        message = create_code_generation_message(config, "Added decision rule around the pipeline")
+        end = time.time()
+        return create_code_generation_return_state(state, message, response, (end - start))
 
     elif change_focus in data_focus_areas:
         if best_solution and 'generated_code' in best_solution:

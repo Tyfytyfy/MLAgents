@@ -30,11 +30,20 @@ def data_agent_node(state: MLState) -> MLState:
     # rozstrzygaja o wyborze algorytmu. Zmierzone na mfeat-morphological: target_agent
     # zalecil SVC/KNeighbors/GradientBoosting z heurystyki, podczas gdy najlepsza jest
     # LogisticRegression - bo nikt nie zmierzyl, ze sygnal jest tam liniowy.
-    relations = {}
+    relations, meanings = {}, {}
     try:
         df_full = pd.read_csv(state["data_file_path"])
-        declared = (state.get("target_analysis") or {}).get("target_variable")
+        declared = ((state.get("target_analysis") or {}).get("target_variable")
+                    or state.get("target_column"))
         target = declared or guess_target(list(df_full.columns), state.get("user_objective"))
+        # Znaczenia kolumn z opisu zbioru (np. steel: V5 = Pixels_Areas). Bez tego agenci
+        # zgadywali nazwy z opisu i pytali o kolumny, ktorych nie ma.
+        from mlagents.tools.impl.analysis_tools import _parse_meanings
+        meanings = _parse_meanings(state.get("dataset_description", ""), list(df_full.columns))
+        if meanings:
+            data_for_analysis += ("\n\nCOLUMN MEANINGS (from the dataset description):\n" +
+                                  "\n".join(f"  {k} = {v}" for k, v in meanings.items()))
+            print(f"=== ZNACZENIA KOLUMN: {len(meanings)} z {df_full.shape[1]} rozpoznanych z opisu ===")
         relations = analyze(df_full, target, guessed=declared is None)
         data_for_analysis += format_for_prompt(relations)
         gain = (relations.get("linear_signal") or {}).get("nonlinear_gain")
@@ -98,6 +107,7 @@ def data_agent_node(state: MLState) -> MLState:
             "data_length": data_len(state['data_summary'])
         },
         "feature_relations": relations,
+        "column_meanings": meanings,
         "target_analysis": state.get("target_analysis", {}),
         "optimization_config": state.get("optimization_config"),
         "feature_engineering": state.get("feature_engineering", {}),

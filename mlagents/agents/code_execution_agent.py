@@ -170,8 +170,17 @@ def code_executor_agent_node(state: MLState) -> MLState:
     max_prob_kontraktu = state.get("max_contract_attempts", 2)
     proby_kontraktu = state.get("contract_attempts", 0)
 
+    # Kontrakt sprawdzany ZAWSZE i zapisywany - to miara zgodnosci wykonania z akcja
+    # sterownika. Zmierzone: gdy wykonawca ignoruje akcje, wszystkie ramiona maja ten sam
+    # rozklad nagrody i Thompson nie rozni sie od losowania (p=0,70). Wymuszenie
+    # (ponowna generacja z informacja zwrotna) to osobna flaga, bo kosztuje wywolania LLM.
+    contract_ok, contract_reason = (check_contract(change_focus, poprzedni_kod, generated_code)
+                                    if change_focus else (None, ""))
+    if contract_ok is False:
+        print(f"KONTRAKT: akcja '{change_focus}' NIE odzwierciedlona w kodzie - {contract_reason[:120]}")
+
     if change_focus and state.get("enforce_contract", False):
-        ok, powod = check_contract(change_focus, poprzedni_kod, generated_code)
+        ok, powod = contract_ok, contract_reason
         if not ok and proby_kontraktu < max_prob_kontraktu:
             proby_kontraktu += 1
             sek = STRATEGY_SECTION.get(change_focus, "FEATURE_ENGINEERING")
@@ -193,8 +202,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
                                        contract_attempts=proby_kontraktu,
                                        previous_generated_code=poprzedni_kod)
         if not ok:
-            print(f"!!! CONTRACT NIEZREALIZOWANY po {proby_kontraktu} próbach — "
-                  f"wykonuję, ale strategia NIE będzie księgowana")
+            print(f"!!! CONTRACT NIEZREALIZOWANY po {proby_kontraktu} próbach — wykonuję; "
+                  f"nagroda idzie na konto ZADANEJ akcji (ramie = 'popros o X'), niezgodnosc w dzienniku")
 
     seen_hashes = seen_hashes + [code_hash]
 
@@ -204,7 +213,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
     # wyciagnac wniosku.
     trial_log = list(state.get("trial_log") or [])
     trial_log.append({"iteration": current_iteration, "fingerprint": code_hash,
-                      "status": "pending", "accuracy": None, "fold_std": None})
+                      "status": "pending", "accuracy": None, "fold_std": None,
+                      "strategy": change_focus, "contract_ok": contract_ok})
 
     # --- TANIE ODSIEWANIE ZŁEGO KODU -----------------------------------------
     # 1) analiza statyczna: składnia i nieistniejące nazwy (ułamek sekundy)
@@ -416,6 +426,9 @@ data = pd.read_csv('{data_file_python}')
                 output = result.stdout
                 metrics = extract_metrics_from_output(output)
                 feature_importance = extract_feature_importance(temp_dir, output)
+                # predykcje poza foldem zapisane przez szablon - katalog tymczasowy zaraz zniknie
+                oof_path = os.path.join(temp_dir, "oof_predictions.csv")
+                oof_csv = open(oof_path, encoding="utf-8").read() if os.path.exists(oof_path) else None
 
                 print("=== EXECUTION SUCCESS DEBUG ===")
 
@@ -425,7 +438,8 @@ data = pd.read_csv('{data_file_python}')
                     "metrics": metrics,
                     "feature_importance": feature_importance,
                     "summary": "Code executed successfully with auto-install",
-                    "model_path": ""
+                    "model_path": "",
+                    "oof_csv": oof_csv,
                 }
             else:
                 print("!!! SUBPROCESS ERROR START !!!")
@@ -677,5 +691,9 @@ def save_iteration_metrics(state: MLState, execution_result: dict, iteration: in
         with open(metrics_file, "w", encoding="utf-8") as f:
             json.dump(metrics_data, f, indent=2)
         print(f"Saved iteration metrics to: {metrics_file}")
+        if execution_result.get("oof_csv"):
+            oof_file = os.path.join(solutions_dir, f"oof_iteration_{iteration}.csv")
+            with open(oof_file, "w", encoding="utf-8") as f:
+                f.write(execution_result["oof_csv"])
     except Exception as e:
         print(f"Failed to save metrics: {e}")

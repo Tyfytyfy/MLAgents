@@ -116,6 +116,8 @@ class ResearchResult(TypedDict):
 
 class MLState(TypedDict):
     data_file_path: str
+    target_column: Optional[str]
+    column_meanings: Optional[dict]   # z opisu zbioru, np. V5 = Pixels_Areas   # znana z konfiguracji zbioru; rozstrzyga nad zgadywaniem LLM-a
     data_summary: dict
     messages: Annotated[list, add_messages]
     iteration_count: int

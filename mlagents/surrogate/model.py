@@ -103,12 +103,19 @@ class SurrogateController:
         added = 0
         for r in results or []:
             spec = {"scaler": _match(self.space["scaler"], r.get(scaler_key)),
-                    "selector": None, "sampler": None,
+                    "selector": None, "sampler": None, "decision": None,
                     "model": _match(self.space["model"], r.get(model_key))}
             if spec["model"] and spec_key(spec) not in self.evaluated:
                 self.observe(spec, r.get("accuracy"))
                 added += 1
         return added
+
+    def _incumbent(self) -> dict | None:
+        """Najlepsza zaobserwowana specyfikacja (None, gdy brak udanych obserwacji)."""
+        if not self.observations:
+            return None
+        key, _ = max(self.observations, key=lambda kv: kv[1])
+        return dict(zip(FIELDS, key))
 
     def _uncovered_values(self) -> dict[str, list]:
         """Wartosci pol, ktorych nie zmierzono ANI RAZU.
@@ -145,17 +152,29 @@ class SurrogateController:
                                 "n_observations": len(self.observations)}
 
         # Pokrycie: kazda wartosc pola co najmniej raz, zanim las o niej zawyrokuje.
+        # Nowa wartosc jest mierzona w kontekscie NAJLEPSZEJ znanej specyfikacji (zmiana
+        # jednego czynnika od lidera), nie w losowym. Zmierzone na cmc: mixed_type_encoder
+        # trafil do pary z SelectFromModel + SMOTETomek + ExtraTrees (0,4989) i las nauczyl
+        # sie, ze komponent jest zly - a wynik mowil o towarzyszach.
         uncovered = self._uncovered_values()
+        incumbent = self._incumbent()
         for field in FIELDS:
             for value in uncovered[field]:
                 kandydaci = [s for s in remaining if s.get(field) == value]
-                if kandydaci:
+                if not kandydaci:
+                    continue
+                pick = None
+                if incumbent:
+                    wanted = {**incumbent, field: value}
+                    pick = next((s for s in kandydaci if spec_key(s) == spec_key(wanted)), None)
+                context = "od lidera" if pick else "losowy kontekst"
+                if pick is None:
                     pick = kandydaci[self.rng.randint(len(kandydaci))]
-                    zostalo = sum(len(v) for v in uncovered.values())
-                    return dict(pick), {
-                        "reason": f"pokrycie: {field}={_short(value)} nigdy nie mierzone",
-                        "n_uncovered": zostalo, "n_observations": len(self.observations),
-                        "n_remaining": len(remaining)}
+                zostalo = sum(len(v) for v in uncovered.values())
+                return dict(pick), {
+                    "reason": f"pokrycie: {field}={_short(value)} nigdy nie mierzone ({context})",
+                    "n_uncovered": zostalo, "n_observations": len(self.observations),
+                    "n_remaining": len(remaining)}
 
         from sklearn.ensemble import RandomForestRegressor
         X = np.array([self._encode(dict(zip(FIELDS, k))) for k, _ in self.observations], float)

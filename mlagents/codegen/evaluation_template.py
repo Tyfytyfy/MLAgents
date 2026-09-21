@@ -34,6 +34,8 @@ DATA_SPLITTING_BODY = """# The evaluation protocol is fixed and injected by the 
 MODEL_TRAINING_BODY = """# Training happens inside each fold of the fixed protocol below.
 """
 
+CANONICAL_PROTOCOL_MARKER = "FIXED EVALUATION PROTOCOL"
+
 PREDICTION_BODY = """# --- FIXED EVALUATION PROTOCOL - generated, not written by the model ---
 # `model` must be an UNFITTED estimator or Pipeline carrying all preprocessing.
 # It is cloned and refitted from scratch in every fold, so any scaling, resampling
@@ -50,10 +52,11 @@ from sklearn.metrics import (
     roc_auc_score as _roc_auc_score,
 )
 import numpy as _np
+import pandas as _pd
 
 _cv = _StratifiedKFold(n_splits={n_splits}, shuffle=True, random_state={seed})
 _fold_scores = []
-_true_parts, _pred_parts = [], []
+_true_parts, _pred_parts, _idx_parts = [], [], []
 
 for _fold, (_tr, _te) in enumerate(_cv.split(X, y), 1):
     _X_tr = X.iloc[_tr] if hasattr(X, "iloc") else X[_tr]
@@ -81,6 +84,7 @@ for _fold, (_tr, _te) in enumerate(_cv.split(X, y), 1):
     _fold_scores.append((_acc, _prec, _rec, _f1, _auc))
     _true_parts.append(_np.asarray(_y_te))
     _pred_parts.append(_np.asarray(_pred))
+    _idx_parts.append(_np.asarray(_te))
     print(f"Fold {{_fold}} Accuracy: {{_acc}}")
     print(f"Fold {{_fold}} Precision: {{_prec}}")
     print(f"Fold {{_fold}} Recall: {{_rec}}")
@@ -113,6 +117,16 @@ _conf = [[str(_a), str(_b), int(_cm[_i][_j])]
          if _i != _j and _cm[_i][_j] > 0]
 _conf.sort(key=lambda _r: -_r[2])
 print("CONFUSION_JSON: " + _json.dumps(_conf[:5]))
+
+# Predykcje poza foldem na dysk: kazdy wiersz oceniony przez model, ktory go nie widzial.
+# To surowiec do analizy bledow przez agenta (inspect_errors / query_data) - bez tego
+# agent zna tylko liczbe pomylek, nie wiersze, ktore je tworza.
+try:
+    _oof = _pd.DataFrame({{"row": _np.concatenate(_idx_parts),
+                          "y_true": _all_true, "y_pred": _all_pred}}).sort_values("row")
+    _oof.to_csv("oof_predictions.csv", index=False)
+except Exception as _exc:
+    print(f"OOF not saved: {{_exc}}")
 """
 
 

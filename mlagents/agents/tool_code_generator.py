@@ -37,10 +37,13 @@ from mlagents.tools.loop import run_with_tools
 import mlagents.tools.impl.code_tools   # noqa: F401  (rejestracja)
 import mlagents.tools.impl.data_tools   # noqa: F401
 import mlagents.tools.impl.eval_tools   # noqa: F401
+import mlagents.tools.impl.component_tools   # noqa: F401
+import mlagents.tools.impl.analysis_tools   # noqa: F401
 
 TOOLS = ["read_code", "edit_section", "diff_vs_best", "quick_eval", "commit",
-         "inspect_column", "add_feature", "list_tried"]
-MAX_TOOL_CALLS = 16
+         "inspect_column", "add_feature", "list_tried", "define_component",
+         "column_meanings", "query_data", "inspect_errors"]
+MAX_TOOL_CALLS = 20   # 16 + miejsce na analize bledow; koszt mierzony w tokenach, nie w wywolaniach
 
 SYSTEM = """You improve a machine-learning pipeline INCREMENTALLY using tools.
 
@@ -61,7 +64,23 @@ Rules:
   what the columns mean on THIS dataset. add_feature reports the new feature's mutual
   information against the best existing one; quick_eval tells you whether it actually helps.
 - list_tried shows what has already been measured this run. Never repeat a configuration
-  that is already there."""
+  that is already there.
+- You can LOOK AT THE DATA AND AT YOUR ERRORS. column_meanings tells you what each column is
+  (steel's V5 is Pixels_Areas - do not guess names). inspect_errors(true, pred) shows, for one
+  confusion pair of the best solution, which features make the misclassified rows look like
+  the other class. query_data runs any read-only pandas expression on df (+ y_true, y_pred,
+  correct). An optimiser cannot ask "what do the 105 misclassified rows have in common?" -
+  you can, and the answer is usually a derived feature or a decision rule, not a new model.
+- Budget arithmetic: a stock edit costs 2 calls (edit + quick_eval); a component costs 3
+  (define_component + edit + quick_eval) and is validated before the quick_eval, so a rejected
+  class costs 1 call, not a wasted evaluation. Do not avoid it for budget reasons.
+- The stock sklearn classes are NOT the limit. With define_component you can write your own
+  transformer, sampler, classifier or DECISION RULE (a wrapper around the whole pipeline that
+  turns predict_proba into labels - per-class weights or thresholds tuned on out-of-fold
+  predictions of the training fold). Use it when the measurements point at something no
+  stock class does: e.g. ROC-AUC far above accuracy means the model ranks well and cuts
+  badly - that is a decision-rule problem, not a model problem. The class is validated on
+  this dataset before you spend a quick_eval on it."""
 
 
 def _baseline_code(state) -> str:
@@ -82,6 +101,41 @@ def _baseline_code(state) -> str:
     return code
 
 
+def _contract_feedback(state) -> str:
+    """Informacja zwrotna po niespelnionym kontrakcie (enforce_contract): ostatnia wiadomosc
+    wykonawcy ze statusem contract_failed, jesli nie bylo po niej udanego wykonania."""
+    for msg in reversed(state.get("messages") or []):
+        md = msg.additional_kwargs if hasattr(msg, "additional_kwargs") else (msg if isinstance(msg, dict) else {})
+        if md.get("type") == "code_execution":
+            return (md.get("error_details") or "") if md.get("execution_status") == "contract_failed" else ""
+    return ""
+
+
+def _error_profile(metrics: dict) -> str:
+    """Pomiary, ktore odrozniaja 'zly model' od 'zlej reguly decyzyjnej'. Bez nich warunek
+    z promptu systemowego (AUC >> accuracy, slaba klasa) jest dla generatora niewidoczny -
+    w 8 iteracjach na steel Sonnet ani razu nie siegnal po define_component."""
+    if not metrics:
+        return ""
+    lines = []
+    acc, auc = metrics.get("accuracy"), metrics.get("roc_auc")
+    if acc is not None and auc is not None:
+        lines.append(f"Error profile of the best solution: accuracy {acc:.4f}, ROC-AUC {auc:.4f}"
+                     + (" - ranking is much better than labelling (a decision-rule signal)"
+                        if auc - acc > 0.12 else ""))
+    rec = (metrics.get("per_class") or {}).get("recall") or {}
+    sup = (metrics.get("per_class") or {}).get("support") or {}
+    if rec:
+        worst = sorted(rec.items(), key=lambda kv: kv[1])[:3]
+        lines.append("  weakest classes (recall, support): " +
+                     ", ".join(f"{k}: {v:.2f} (n={sup.get(k, '?')})" for k, v in worst))
+    conf = metrics.get("confusions") or []
+    if conf:
+        lines.append("  most confused pairs (true->pred: count): " +
+                     ", ".join(f"{a}->{b}: {n}" for a, b, n in conf[:4]))
+    return "\n".join(lines)
+
+
 def _prompt(state, working_code: str) -> str:
     best = state.get("current_best_solution") or {}
     best_acc = best.get("accuracy")
@@ -94,10 +148,29 @@ def _prompt(state, working_code: str) -> str:
                      "start from it and improve.")
     if focus:
         parts.append(f"Strategy chosen by the controller for this iteration: {focus}. "
-                     f"Focus your edits there, but you may touch other sections if quick_eval justifies it.")
-    ctx = decision_context(state)
+                     f"The framework checks that this change is actually present in the final code "
+                     f"(the contract) - make it first; you may add other edits if quick_eval justifies them.")
+        if focus == "derived_features":
+            parts.append("This strategy means: add at least one NEW derived feature with add_feature "
+                         "(inspect_column first); the contract is checked on the code.")
+        elif focus == "ensemble":
+            parts.append("This strategy means: combine two or more DIFFERENT model families (soft "
+                         "VotingClassifier or StackingClassifier) in ALGORITHM_SELECTION; the contract "
+                         "checks that an ensemble class appears.")
+        elif focus == "decision_rule":
+            parts.append("This strategy means: define_component with field 'decision' (a wrapper with "
+                         "estimator=..., tuned on out-of-fold predict_proba inside fit) and wrap the "
+                         "pipeline in HYPERPARAMETERS/ALGORITHM_SELECTION; the contract is checked on the code.")
+    ctx = decision_context(state, open_list=True)
     if ctx:
         parts.append(ctx)
+    feedback = _contract_feedback(state)
+    if feedback:
+        parts.append("PREVIOUS ATTEMPT REJECTED - the framework checked the final code and the chosen "
+                     "strategy was not in it. Feedback:\n" + feedback)
+    diag = _error_profile(best.get("model_metrics") or {})
+    if diag:
+        parts.append(diag)
     sonda = state.get("portfolio_summary")
     if sonda:
         parts.append(sonda)

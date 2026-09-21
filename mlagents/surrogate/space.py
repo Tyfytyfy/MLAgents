@@ -10,7 +10,7 @@ na tym zbiorze jest najlepsza (0,7440 wobec 0,7190 dla SVC). Gdyby prior modelu
 decydował o kształcie przestrzeni, las nigdy by tej opcji nie zobaczył.
 """
 
-FIELDS = ("scaler", "selector", "sampler", "model")
+FIELDS = ("scaler", "selector", "sampler", "model", "decision")
 
 CORE_SPACE: dict[str, list[str | None]] = {
     "scaler": [
@@ -40,6 +40,9 @@ CORE_SPACE: dict[str, list[str | None]] = {
         "sklearn.ensemble.ExtraTreesClassifier",
         "sklearn.ensemble.HistGradientBoostingClassifier",
     ],
+    # Regula decyzyjna owijajaca caly pipeline (progi/priory klas). Rdzen: brak.
+    # Wartosci pochodza wylacznie z rejestru komponentow (mlagents/components).
+    "decision": [None],
 }
 
 # Nie kazdy model wspiera class_weight. Listy nie da sie utrzymac recznie, bo komponenty
@@ -55,8 +58,12 @@ def supports_class_weight(path: str) -> bool:
     try:
         import importlib
         import inspect
-        module, _, cls = path.rpartition(".")
-        obj = getattr(importlib.import_module(module), cls)
+        from mlagents.components.registry import get as get_component, is_component
+        if is_component(path):
+            obj = get_component(path).load_class()
+        else:
+            module, _, cls = path.rpartition(".")
+            obj = getattr(importlib.import_module(module), cls)
         ok = "class_weight" in inspect.signature(obj.__init__).parameters
     except Exception:
         ok = False

@@ -21,6 +21,11 @@ STRATEGIES = [
     "scaling_method",
     "encoding_method",
     "class_balancing",
+    # Akcje, ktorych stala lista klas sklearn nie pokrywa. Bez nich generator moglby je
+    # wykonac tylko z wlasnej inicjatywy, a zysk trafialby do przypadkowej akcji.
+    "derived_features",   # nowa cecha z wyrazenia na kolumnach (FEATURE_ENGINEERING)
+    "decision_rule",      # wrapper decyzyjny wokol pipeline'u: progi/priory klas
+    "ensemble",           # Voting/Stacking z roznych rodzin; zmierzone: najlepsza selekcja na steel
 ]
 
 # Cechy stanu przebiegu doklejane do metacech zbioru. Kolejność jest częścią kontraktu.

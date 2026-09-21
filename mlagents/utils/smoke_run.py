@@ -19,7 +19,10 @@ import tempfile
 
 import pandas as pd
 
-ROWS_PER_CLASS = 12
+# 25, nie 12: przy 12 wierszach na klase i 7 klasach (steel) wewnetrzny podzial walidacyjny
+# HistGB (10% z polowy probki = 4 wiersze) byl mniejszy niz liczba klas i kod padal
+# WYLACZNIE na probce - dwa wywolania debuggera za nic. 25 daje >= n_klas w 10% z polowy.
+ROWS_PER_CLASS = 25
 TIME_LIMIT_SECONDS = 90
 
 

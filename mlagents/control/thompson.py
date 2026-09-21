@@ -40,10 +40,14 @@ class ThompsonController(StrategyController):
         return {"controller": self.name, "alpha": self.alpha.tolist(), "beta": self.beta.tolist()}
 
     def from_dict(self, d: dict) -> None:
-        if "alpha" in d:
-            self.alpha = np.array(d["alpha"], dtype=float)
-        if "beta" in d:
-            self.beta = np.array(d["beta"], dtype=float)
+        # stan zapisany przy innej liczbie akcji (np. sprzed dodania derived_features /
+        # decision_rule): przenosimy wspolny prefiks, nowe akcje zostaja z priorem
+        for key in ("alpha", "beta"):
+            if key in d:
+                saved = np.array(d[key], dtype=float)
+                cur = getattr(self, key)
+                n = min(len(saved), len(cur))
+                cur[:n] = saved[:n]
 
     def snapshot(self) -> dict:
         return {

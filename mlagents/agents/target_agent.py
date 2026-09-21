@@ -77,6 +77,13 @@ def target_agent_node(state: MLState) -> MLState:
 
     print(f"OPTIMIZATION CONFIG")
     print(f"Primary: {optimization_config['primary_metric']} ({optimization_config['metric_direction']})")
+    # Kolumna celu znana z konfiguracji rozstrzyga. Zmierzone: qwen3.5:4b na steel wskazal
+    # 'Other_Faults' zamiast 'target' i cala sonda oraz 30 iteracji padly na KeyError.
+    known = state.get("target_column")
+    if known and known != parsed_result.get("target_variable"):
+        print(f"UWAGA: LLM wskazal target '{parsed_result.get('target_variable')}', "
+              f"konfiguracja mowi '{known}' - biore konfiguracje")
+        parsed_result["target_variable"] = known
     print(f"Target: {optimization_config['target_value']}")
     print(
         f"Secondary: {', '.join(optimization_config['secondary_metrics']) if optimization_config['secondary_metrics'] else 'none'}")

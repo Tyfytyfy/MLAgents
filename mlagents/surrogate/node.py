@@ -46,7 +46,7 @@ def surrogate_node(state) -> dict:
     wykonano = state.get("last_execution_ok")
     if last_spec is not None and wykonano is not None:
         opis = " + ".join(str(_short(last_spec.get(f))) for f in
-                          ("model", "scaler", "selector", "sampler"))
+                          ("model", "scaler", "selector", "sampler", "decision"))
         value = history[-1].get("accuracy") if (wykonano and history) else None
         if isinstance(value, (int, float)):
             ctrl.observe(last_spec, value)

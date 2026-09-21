@@ -9,6 +9,7 @@ Kontrakt z mlagents/codegen/evaluation_template.py: wyrenderowany kod definiuje
 `model` jako NIEWYTRENOWANY Pipeline, resztę dokłada szablon.
 """
 
+from mlagents.components.registry import get as get_component, is_component
 from mlagents.surrogate.space import FIELDS, supports_class_weight
 
 # Domyślne argumenty, bez których krok nie ma sensu albo nie jest powtarzalny.
@@ -68,10 +69,10 @@ def validate(spec: dict, space: dict) -> list[str]:
     """Lista problemów. Pusta = specyfikacja wykonalna."""
     problems = []
     for f in FIELDS:
-        if f not in spec:
-            problems.append(f"brak pola '{f}'")
-        elif spec[f] is not None and spec[f] not in space.get(f, []):
+        if spec.get(f) is not None and spec[f] not in space.get(f, []):
             problems.append(f"pole '{f}': wartość '{spec[f]}' spoza przestrzeni")
+        if is_component(spec.get(f)) and get_component(spec[f]) is None:
+            problems.append(f"pole '{f}': komponent '{spec[f]}' nie jest zarejestrowany")
     if spec.get("model") is None:
         problems.append("pole 'model' nie może być puste")
     if spec.get("sampler") == "class_weight" and not supports_class_weight(spec.get("model") or ""):
@@ -85,14 +86,25 @@ def render(spec: dict, target_column: str, params: dict | None = None) -> str:
     imports = {"import pandas as pd", "import numpy as np",
                "from sklearn.preprocessing import LabelEncoder",
                "from imblearn.pipeline import Pipeline as ImbPipeline"}
-    steps, extra = [], {}
+    steps, extra, components = [], {}, []
+
+    def resolve_class(path: str) -> str:
+        """Import zwykłej klasy albo wklejenie kodu komponentu; zwraca nazwę klasy."""
+        if is_component(path):
+            comp = get_component(path)
+            if comp is None:
+                raise ValueError(f"komponent '{path}' nie jest zarejestrowany")
+            components.append(comp)
+            return comp.class_name
+        module, cls = path.rsplit(".", 1)
+        imports.add(f"from {module} import {cls}")
+        return cls
 
     for field in ("scaler", "selector", "sampler"):
         path = spec.get(field)
         if not path or path == "class_weight":
             continue
-        module, cls = path.rsplit(".", 1)
-        imports.add(f"from {module} import {cls}")
+        cls = resolve_class(path)
         p = {**DEFAULT_PARAMS.get(path, {}), **params.get(field, {})}
         rendered = _render_params(p)
         for wzorzec, imp in PARAM_IMPORTS.items():
@@ -104,8 +116,7 @@ def render(spec: dict, target_column: str, params: dict | None = None) -> str:
         extra["class_weight"] = "balanced"
 
     model_path = spec["model"]
-    module, cls = model_path.rsplit(".", 1)
-    imports.add(f"from {module} import {cls}")
+    cls = resolve_class(model_path)
     mp = {**DEFAULT_PARAMS.get(model_path, {}), **extra, **params.get("model", {})}
     rendered = _render_params(mp)
     for wzorzec, imp in PARAM_IMPORTS.items():
@@ -113,8 +124,17 @@ def render(spec: dict, target_column: str, params: dict | None = None) -> str:
             imports.add(imp)
     steps.append(f"    ('classifier', {cls}({rendered})),")
 
+    # Regula decyzyjna: owija caly pipeline, wiec sama jest klonowana i uczona w foldzie.
+    decision_path = spec.get("decision")
+    wrapper = resolve_class(decision_path) if decision_path else None
+
     imports_block = "\n".join(sorted(imports))
+    if components:
+        imports_block += "\n\n# --- zarejestrowane komponenty (mlagents/components/store) ---\n"
+        imports_block += "\n\n".join(c.code.strip() for c in components)
     steps_block = "\n".join(steps)
+    model_block = (f"model = ImbPipeline(steps=[\n{steps_block}\n])" if not wrapper else
+                   f"model = {wrapper}(estimator=ImbPipeline(steps=[\n{steps_block}\n]))")
     return f"""# === IMPORTS_START ===
 {imports_block}
 RANDOM_SEED = 42
@@ -144,9 +164,7 @@ pass
 # === DATA_SPLITTING_END ===
 
 # === ALGORITHM_SELECTION_START ===
-model = ImbPipeline(steps=[
-{steps_block}
-])
+{model_block}
 # === ALGORITHM_SELECTION_END ===
 
 # === MODEL_TRAINING_START ===

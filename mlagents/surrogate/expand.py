@@ -74,6 +74,9 @@ def resolve(name: str) -> str | None:
 def importable(path: str) -> bool:
     """Czy sciezke da sie zaimportowac. Propozycja modelu jezykowego moze wskazywac
     pakiet, ktorego nie ma — wtedy caly przebieg padlby na pierwszej ewaluacji."""
+    from mlagents.components.registry import get as get_component, is_component
+    if is_component(path):
+        return get_component(path) is not None
     if not isinstance(path, str) or "." not in path:
         return False
     module, _, cls = path.rpartition(".")
@@ -91,8 +94,10 @@ def validate_extensions(proposed: dict) -> tuple[dict, list[str]]:
             rejected.append(f"{field}: nieznane pole")
             continue
         keep = []
-        for p in (paths or [])[:MAX_PER_FIELD]:
-            pelna = resolve(p)
+        for p in (paths or []):
+            if len(keep) >= MAX_PER_FIELD and not str(p).startswith("component:"):
+                continue
+            pelna = p if importable(p) and str(p).startswith("component:") else resolve(p)
             if pelna:
                 keep.append(pelna)
             else:
@@ -170,6 +175,22 @@ def expand_space_node(state) -> dict:
         print(f"=== PRZESTRZEN: stala lista, {sum(len(v) for v in ok.values())} komponentow ===")
         if rejected:
             print(f"    odrzucone (brak pakietu): {len(rejected)}")
+        return {"space_extensions": ok}
+
+    if mode == "components":
+        # stala lista + wszystko, co jest w rejestrze komponentow (zdefiniowane recznie
+        # albo przez LLM narzedziem define_component); bez wywolania modelu jezykowego
+        from mlagents.components.registry import by_field
+        proposed = {f: list(v) for f, v in FIXED_EXTENSIONS.items()}
+        for field, paths in by_field().items():
+            proposed.setdefault(field, []).extend(paths)
+        ok, rejected = validate_extensions(proposed)
+        n_comp = sum(1 for v in ok.values() for p in v if p.startswith("component:"))
+        print(f"=== PRZESTRZEN: stala lista + {n_comp} zarejestrowanych komponentow ===")
+        for field, paths in ok.items():
+            comps = [p.split(":", 1)[1] for p in paths if p.startswith("component:")]
+            if comps:
+                print(f"    {field:9} + {', '.join(comps)}")
         return {"space_extensions": ok}
 
     from langchain_core.messages import HumanMessage

@@ -435,7 +435,10 @@ def get_restart_point_for_strategy(strategy):
         'feature_selection': 'feature_agent',
         'scaling_method': 'feature_agent',
         'encoding_method': 'feature_agent',
-        'class_balancing': 'feature_agent'
+        'class_balancing': 'feature_agent',
+        'derived_features': 'code_generator_agent',
+        'decision_rule': 'code_generator_agent',
+        'ensemble': 'code_generator_agent',
     }
     return mapping.get(strategy, 'code_generator_agent')
 
