@@ -35,6 +35,18 @@ class UsageLog:
         self.agent = agent
         self.entries: list[dict] = []
         self._pending: dict | None = None
+        self._flushed: list[dict] = []
+        # tokeny wszystkich wywołań LLM w pętli (nie tylko tych z narzędziami)
+        self.tokens = {"input": 0, "output": 0, "cache_read": 0, "llm_calls": 0}
+
+    def record_usage(self, response) -> None:
+        """Sumuje usage_metadata odpowiedzi LLM (LangChain), jeśli jest."""
+        u = getattr(response, "usage_metadata", None) or {}
+        self.tokens["llm_calls"] += 1
+        self.tokens["input"] += int(u.get("input_tokens", 0) or 0)
+        self.tokens["output"] += int(u.get("output_tokens", 0) or 0)
+        details = u.get("input_token_details") or {}
+        self.tokens["cache_read"] += int(details.get("cache_read", 0) or 0)
 
     def record_call(self, tool: str, args: dict, result: str, seconds: float) -> None:
         entry = {"t": time.time(), "agent": self.agent, "tool": tool, "args": args,
@@ -61,10 +73,14 @@ class UsageLog:
         with open(self.path, "a", encoding="utf-8") as f:
             for e in self.entries:
                 f.write(json.dumps(e, ensure_ascii=False) + "\n")
+        self._flushed.extend(self.entries)
         self.entries = []
 
     def summary(self) -> dict:
-        n = len(self.entries)
-        ref = sum(1 for e in self.entries if e.get("result_referenced"))
+        # liczy wszystkie wpisy z tego przebiegu, także już zapisane na dysk
+        entries = self._flushed + self.entries
+        n = len(entries)
+        ref = sum(1 for e in entries if e.get("result_referenced"))
         return {"calls": n, "result_referenced": ref,
-                "referenced_share": (ref / n) if n else None}
+                "referenced_share": (ref / n) if n else None,
+                "tokens": dict(self.tokens)}

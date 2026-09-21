@@ -27,10 +27,12 @@ from mlagents.agent_utils.code_generator_utils import (create_code_generation_me
                                                       extract_section)
 from mlagents.codegen.evaluation_template import enforce_evaluation_protocol
 from mlagents.control.strategy_contract import decision_context
+from mlagents.agents.code_execution_agent import get_solutions_dir
 from mlagents.llm import describe, get_llm
 from mlagents.state import MLState
 from mlagents.surrogate.expand import resolve
 from mlagents.surrogate.spec import render
+from mlagents.tools.impl.eval_tools import quick_eval
 from mlagents.tools.loop import run_with_tools
 import mlagents.tools.impl.code_tools   # noqa: F401  (rejestracja)
 import mlagents.tools.impl.data_tools   # noqa: F401
@@ -119,19 +121,32 @@ def tool_code_generator_node(state: MLState) -> MLState:
     work_state["commit_requested"] = False
     work_state["edit_history"] = []
     work_state["last_quick_eval"] = None
+    work_state["quick_snapshots"] = []
 
     print(f"=== GENERATOR Z NARZEDZIAMI (iteracja {iteration}, {describe('code_generator_agent')}) ===")
-    log_dir = state.get("solutions_base_dir")
+    # migawka stanu poczatkowego: przyjety kod nigdy nie bedzie gorszy (w quick_eval) od startowego
+    print("    [framework] quick_eval stanu poczatkowego -> " + quick_eval(work_state)[:90].replace("\n", " "))
+    log_dir = get_solutions_dir(state)  # katalog zbioru, obok metrics_iteration_*.json
     text, log = run_with_tools(get_llm("code_generator_agent"), _prompt(state, working), TOOLS,
                                work_state, agent="code_generator", max_calls=MAX_TOOL_CALLS,
                                system=SYSTEM, log_dir=log_dir)
 
     final_code = work_state["working_code"]
     edits = work_state.get("edit_history") or []
+    # bez commit: przyjmij argmax po zmierzonych migawkach, nie ostatni stan roboczy
+    snapshots = work_state.get("quick_snapshots") or []
+    if not work_state.get("commit_requested") and snapshots:
+        best_snap = max(snapshots, key=lambda sn: sn["score"])
+        if best_snap["code"] != final_code:
+            print(f"=== GENERATOR: przywracam kod z najlepszego quick_eval ({best_snap['score']:.4f}), "
+                  f"ostatni stan roboczy nie byl najlepszy ===")
+            final_code = best_snap["code"]
     s = log.summary()
+    tk = s["tokens"]
     print(f"=== GENERATOR: {len(edits)} edycji, {s['calls']} wywolan narzedzi, "
           f"wynik uzyty w decyzji: {s['result_referenced']}/{s['calls']}, "
-          f"commit={'tak' if work_state.get('commit_requested') else 'nie (przyjmuje kod roboczy)'} ===")
+          f"commit={'tak' if work_state.get('commit_requested') else 'nie (przyjmuje kod roboczy)'}, "
+          f"tokeny in={tk['input']} out={tk['output']} cache={tk['cache_read']} ({tk['llm_calls']} wywolan LLM) ===")
 
     config = {
         "generated_code": final_code,
@@ -142,4 +157,5 @@ def tool_code_generator_node(state: MLState) -> MLState:
     message = create_code_generation_message(config, f"[tools] {note}")
     ret = create_code_generation_return_state(state, message, None, time.time() - start)
     ret["tool_usage_summary"] = {**s, "edits": len(edits), "iteration": iteration}
+    ret["total_tokens"] = state.get("total_tokens", 0) + tk["input"] + tk["output"]
     return ret

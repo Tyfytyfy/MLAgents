@@ -34,6 +34,10 @@ def run_with_tools(llm, prompt: str, tool_names: list[str], state, *, agent: str
     tools = select(tool_names)
     by_name = {t.name: t for t in tools}
     bound = llm.bind_tools([t.schema() for t in tools]) if tools else llm
+    if "Anthropic" in type(llm).__name__:
+        # bufor promptu: API samo przesuwa punkt na koniec rosnacej rozmowy,
+        # wiec kazde kolejne wywolanie w petli czyta poprzedni prefiks z bufora
+        bound = bound.bind(cache_control={"type": "ephemeral"})
     log = UsageLog(log_dir, agent)
 
     messages = []
@@ -44,6 +48,7 @@ def run_with_tools(llm, prompt: str, tool_names: list[str], state, *, agent: str
     calls = 0
     while True:
         response = bound.invoke(messages)
+        log.record_usage(response)
         tool_calls = getattr(response, "tool_calls", None) or []
         if not tool_calls or calls >= max_calls:
             text = response.content if isinstance(response.content, str) else str(response.content)
@@ -54,6 +59,8 @@ def run_with_tools(llm, prompt: str, tool_names: list[str], state, *, agent: str
             return text, log
 
         messages.append(response)
+        # tekst rozumowania towarzyszący wywołaniom - to w nim agent odwołuje się do wyników
+        reasoning = response.content if isinstance(response.content, str) else str(response.content or "")
         for tc in tool_calls:
             name = tc.get("name") if isinstance(tc, dict) else tc.name
             args = tc.get("args", {}) if isinstance(tc, dict) else tc.args
@@ -63,7 +70,7 @@ def run_with_tools(llm, prompt: str, tool_names: list[str], state, *, agent: str
             if tool is None:
                 result = f"BLAD: narzedzie '{name}' nie jest dostepne dla tego agenta"
             else:
-                log.record_decision(json.dumps(args, ensure_ascii=False), "tool_call")
+                log.record_decision(reasoning + "\n" + json.dumps(args, ensure_ascii=False), "tool_call")
                 result = run_tool(tool, state, args)
             log.record_call(name, args, result, time.time() - t0)
             messages.append(ToolMessage(content=result, tool_call_id=call_id or name))

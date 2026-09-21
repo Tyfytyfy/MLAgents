@@ -66,6 +66,8 @@ def quick_eval(state) -> str:
     out = [f"quick_eval ({QUICK_SPLITS} foldy, <= {QUICK_ROWS} wierszy, {time.time()-t0:.1f}s):"]
     if acc:
         out.append(f"  accuracy {float(acc[-1]):.4f}" + (f"  rozrzut foldow {float(std[-1]):.4f}" if std else ""))
+        # migawka: framework przywroci najlepszy zmierzony stan, gdy agent nie zrobi commit
+        state.setdefault("quick_snapshots", []).append({"score": float(acc[-1]), "code": code})
     if pc:
         try:
             import json

@@ -26,7 +26,7 @@ FEATURE_SECTION = "FEATURE_ENGINEERING"
 # Nazwy dozwolone w wyrazeniu cechy. Wyrazenie liczy sie na ramce X, wiec potrzebne sa
 # tylko operacje wektorowe - bez importow, bez wywolan systemowych, bez atrybutow spoza tej listy.
 ALLOWED_CALLS = {"abs", "log", "log1p", "sqrt", "exp", "minimum", "maximum", "where",
-                 "clip", "round", "sign", "square"}
+                 "clip", "round", "sign", "square", "int", "float", "bool"}
 ALLOWED_ATTRS = {"fillna", "abs", "clip", "round", "astype", "rank", "diff", "sum", "mean",
                  "std", "min", "max", "replace", "map", "isna", "notna"}
 
@@ -112,7 +112,8 @@ def add_feature(state, name: str, expression: str) -> str:
         return f"ODRZUCONE: {problem}"
 
     try:
-        values = eval(expression, {"__builtins__": {}, "np": np, "pd": pd}, {"X": X})   # noqa: S307
+        values = eval(expression, {"__builtins__": {}, "np": np, "pd": pd,
+                                   "int": int, "float": float, "bool": bool}, {"X": X})   # noqa: S307
     except Exception as exc:
         return f"ODRZUCONE: wyrazenie nie liczy sie na danych - {type(exc).__name__}: {exc}"
     values = pd.Series(values, index=X.index) if not isinstance(values, pd.Series) else values
