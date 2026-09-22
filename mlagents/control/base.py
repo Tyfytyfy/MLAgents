@@ -67,6 +67,10 @@ class StrategyController(ABC):
         """Serializuje stan (musi dać się zapisać jako JSON)."""
 
     @abstractmethod
+    def apply_prior(self, prior: dict) -> None:
+        """Prior per akcja (np. z dziennika przebiegow); domyslnie bez efektu."""
+        return None
+
     def from_dict(self, d: dict) -> None:
         """Wczytuje stan zapisany przez to_dict."""
 

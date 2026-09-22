@@ -39,6 +39,14 @@ class ThompsonController(StrategyController):
     def to_dict(self) -> dict:
         return {"controller": self.name, "alpha": self.alpha.tolist(), "beta": self.beta.tolist()}
 
+    def apply_prior(self, prior: dict) -> None:
+        """prior: {akcja: [alpha, beta]} - z analysis/priors_from_log.py. Nadpisuje Beta(1,1)
+        tylko dla akcji obecnych w priorze; reszta zostaje nieinformacyjna."""
+        for i, s in enumerate(self.strategies):
+            if s in (prior or {}):
+                a, b = prior[s]
+                self.alpha[i], self.beta[i] = float(a), float(b)
+
     def from_dict(self, d: dict) -> None:
         # stan zapisany przy innej liczbie akcji (np. sprzed dodania derived_features /
         # decision_rule): przenosimy wspolny prefiks, nowe akcje zostaja z priorem

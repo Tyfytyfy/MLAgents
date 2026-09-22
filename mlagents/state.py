@@ -186,4 +186,5 @@ class MLState(TypedDict):
     previous_generated_code: Optional[str]
     execution_timeout: Optional[int]      # budżet czasowy na wykonanie kodu (sekundy)
     enforce_contract: Optional[bool]
+    controller_prior: Optional[str]   # 'log' = Beta-priory z analysis/priors_from_log.py
     prescreen: Optional[bool]

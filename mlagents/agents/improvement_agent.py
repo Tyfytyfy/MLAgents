@@ -119,6 +119,21 @@ def improvement_agent_node(state: MLState) -> MLState:
     _seed = None if controller_seed is None else int(controller_seed) * 10_000 + current_iteration
     strategy_bandit = get_controller(controller_name, seed=_seed, state=saved_state)
     print(f"=== KONTROLER: {controller_name} (seed={controller_seed}, kontekstowy={strategy_bandit.contextual}) ===")
+    # Prior z dziennika przebiegow (docs/teoria.md, plan A3): tylko przy pierwszym utworzeniu
+    # kontrolera w przebiegu (brak zapisanego stanu). Kontekst = rodzina modelu lidera.
+    if not saved_state and state.get("controller_prior") == "log":
+        try:
+            import json as _json
+            from pathlib import Path as _Path
+            from mlagents.control.strategy_contract import model_family
+            priors = _json.loads((_Path(__file__).resolve().parents[1] / "control" / "priors.json").read_text())
+            best_code = ((state.get("current_best_solution") or {}).get("generated_code") or "")
+            fam = model_family(best_code)
+            ctx = "tree" if fam == "drzewiasty" else "scale_sensitive" if fam == "wrazliwy_na_skale" else "all"
+            strategy_bandit.apply_prior(priors.get(ctx) or priors.get("all") or {})
+            print(f"=== PRIOR z dziennika: kontekst '{ctx}', {len(priors.get(ctx) or {})} akcji ===")
+        except Exception as exc:
+            print(f"=== PRIOR pominiety: {type(exc).__name__}: {exc} ===")
 
     # Kontekst: metacechy zbioru (stałe w przebiegu) + stan przebiegu (zmienny co iterację).
     best_for_ctx = get_best_value_from_history(solution_history, metric_direction)
@@ -206,10 +221,19 @@ def improvement_agent_node(state: MLState) -> MLState:
         history_values = [s.get("accuracy") for s in prior_history
                           if isinstance(s.get("accuracy"), (int, float))]
 
+        # wektory foldow biezacej iteracji i lidera SPRZED niej - dla nagrody sparowanej
+        def _folds(snap):
+            f = ((snap or {}).get("model_metrics") or {}).get("folds") or []
+            return [x.get("accuracy") for x in f] if f and all("accuracy" in x for x in f) else None
+        best_snap = max(prior_history, key=lambda s: s.get("accuracy", 0)) if prior_history else None
+        reward_kwargs = {}
+        if reward_name == "paired":
+            reward_kwargs = {"current_folds": _folds(solution_history[-1] if solution_history else None),
+                             "best_folds": _folds(best_snap)}
         reward, detale = get_reward_fn(reward_name)(
             current=current_value, best_before=best_value, previous=previous_value,
             metric_direction=metric_direction, times_used=times_used,
-            history=history_values)
+            history=history_values, **reward_kwargs)
         relative_change = detale.get("relative_change_pct", 100.0 * detale.get("raw", 0.0))
 
         print(f"NAGRODA ({reward_name}) dla {executed_strategy}: {reward:+.3f}")
