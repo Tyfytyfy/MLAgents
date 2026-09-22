@@ -57,6 +57,16 @@ def components(kod: str) -> dict[str, set[str]]:
             comp = get_component(name)
             if comp and comp.field in _COMPONENT_FIELD_KEY:
                 out[_COMPONENT_FIELD_KEY[comp.field]].add(comp.class_name)
+                # Komponent moze BYC zespolem, nie uzywajac klasy VotingClassifier: zmierzone na
+                # mfeat-fourier, gdzie agent usrednial prawdopodobienstwa recznie w klasie
+                # WeightedVotingV2. Sygnalem jest liczba roznych modeli skladowych w kodzie
+                # komponentu (>= 2) albo wprost klasa zespolu/kalibracji.
+                kod = comp.code or ""
+                skladowe = set(re.findall(COST_PATTERNS["model"], kod))
+                if re.search(COST_PATTERNS["zespol"], kod) or len(skladowe) >= 2:
+                    out["zespol"].add(comp.class_name)
+                if re.search(COST_PATTERNS["decyzja"], kod):
+                    out["decyzja"].add(comp.class_name)
     return out
 
 
