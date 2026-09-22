@@ -20,7 +20,7 @@ def validation_agent_node(state: MLState) -> MLState:
     print(state.get('total_tokens'))
     time.sleep(3)
     start = time.time()
-    llm = get_llm("validation_agent")
+    llm = None if state.get("validation_mode") == "threshold" else get_llm("validation_agent")
 
     execution_results = get_execution_results_from_messages(state.get("messages", []))
     current_best = state.get("current_best_solution")
@@ -41,7 +41,12 @@ def validation_agent_node(state: MLState) -> MLState:
         end = time.time()
         return create_error_validation_return_state(state, error_message, None, end - start)
 
-    parsed_requirements = extract_requirements_with_llm(state["user_objective"], llm)
+    # Tryb progowy (domyslny w studium): status wynika z progu z objective, bez LLM.
+    # Sprawdzone: z calej odpowiedzi walidatora czytany byl wylacznie status, i to z
+    # deterministycznym nadpisaniem ponizej progu - reszta tekstu (ok. 600 slow/iteracja,
+    # ~15% kosztu) nie trafiala do zadnego agenta.
+    threshold_mode = state.get("validation_mode") == "threshold"
+    parsed_requirements = {} if threshold_mode else extract_requirements_with_llm(state["user_objective"], llm)
 
     opt_config = state.get("optimization_config", {})
     primary_metric = opt_config.get("primary_metric", "accuracy")
@@ -126,14 +131,38 @@ def validation_agent_node(state: MLState) -> MLState:
     }}
     """
 
-    response = llm.invoke([HumanMessage(content=prompt)])
-    result = response.content
+    if threshold_mode:
+        response = None
+        target = opt_config.get("target_value")
+        try:
+            target_f = float(target) if target is not None else None
+        except (ValueError, TypeError):
+            target_f = None
+        met = (target_f is not None and
+               (current_value >= target_f if metric_direction == "maximize" else current_value <= target_f))
+        best_val = (current_best or {}).get("accuracy")
+        improved = best_val is None or (current_value > best_val if metric_direction == "maximize"
+                                        else current_value < best_val)
+        parsed_result = {
+            "validation_status": "passed" if met else "needs_improvement",
+            "model_assessment": (f"{primary_metric}={current_value:.4f}; target="
+                                 f"{target_f if target_f is not None else 'none'}; "
+                                 f"best so far={best_val if best_val is not None else 'none'}"),
+            "improvement_suggestions": [],
+            "performance_analysis": {},
+            "requirements_met": {f"{primary_metric}_requirement": bool(met),
+                                 "improvement_over_best": bool(improved)},
+        }
+        print(f"=== VALIDATION (prog, bez LLM): {parsed_result['validation_status']} - {parsed_result['model_assessment']} ===")
+    else:
+        response = llm.invoke([HumanMessage(content=prompt)])
+        result = response.content
 
-    print("=== VALIDATION AGENT RAW RESPONSE ===")
-    print(result)
-    print("=== END VALIDATION RESPONSE ===")
+        print("=== VALIDATION AGENT RAW RESPONSE ===")
+        print(result)
+        print("=== END VALIDATION RESPONSE ===")
 
-    parsed_result = extract_json_from_output(result)
+        parsed_result = extract_json_from_output(result)
 
     target_value = opt_config.get("target_value")
     if target_value is not None and parsed_result.get("validation_status") == "passed":

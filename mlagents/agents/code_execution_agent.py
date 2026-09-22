@@ -178,7 +178,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
     # sterownika. Zmierzone: gdy wykonawca ignoruje akcje, wszystkie ramiona maja ten sam
     # rozklad nagrody i Thompson nie rozni sie od losowania (p=0,70). Wymuszenie
     # (ponowna generacja z informacja zwrotna) to osobna flaga, bo kosztuje wywolania LLM.
-    contract_ok, contract_reason = (check_contract(change_focus, poprzedni_kod, generated_code)
+    contract_ok, contract_reason = (check_contract(change_focus, poprzedni_kod, generated_code,
+                                                   strict=bool(state.get("enforce_contract")))
                                     if change_focus else (None, ""))
     if contract_ok is False:
         print(f"KONTRAKT: akcja '{change_focus}' NIE odzwierciedlona w kodzie - {contract_reason[:120]}")

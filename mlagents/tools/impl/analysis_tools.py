@@ -65,7 +65,7 @@ def build_workspace(state) -> dict:
     ws = state.get("data_workspace")
     best = state.get("current_best_solution") or {}
     best_it = best.get("iteration")
-    if ws and ws.get("oof_iteration") == best_it:
+    if ws and ws.get("oof_iteration") == best_it and ws.get("source") != "quick":
         return ws
 
     target = _target(state)
@@ -78,24 +78,30 @@ def build_workspace(state) -> dict:
     else:
         labels, code_of = [], {}
 
-    note = ""
+    note, source = "", "full"
     oof_path = None
-    if best_it is not None and _solutions_dir(state):
-        cand = os.path.join(_solutions_dir(state), f"oof_iteration_{best_it}.csv")
+    sol_dir = _solutions_dir(state)
+    if best_it is not None and sol_dir:
+        cand = os.path.join(sol_dir, f"oof_iteration_{best_it}.csv")
         if os.path.exists(cand):
             oof_path = cand
+    if oof_path is None and sol_dir and os.path.exists(os.path.join(sol_dir, "oof_quick.csv")):
+        oof_path, source = os.path.join(sol_dir, "oof_quick.csv"), "quick"
     if oof_path:
         oof = pd.read_csv(oof_path)
-        if len(oof) == len(df) and oof["row"].max() < len(df):
+        if oof["row"].max() < len(df) and (source == "quick" or len(oof) == len(df)):
             df.loc[oof["row"].to_numpy(), "y_pred"] = oof["y_pred"].to_numpy()
             df["correct"] = (df["y_true"] == df["y_pred"]).astype(int)
+            if source == "quick":
+                note = (f"predictions from quick_eval (3 folds, {len(oof)} sampled rows) - indicative; "
+                        f"the full 10-fold predictions replace them after the first evaluation")
         else:
             note = (f"OOF rows ({len(oof)}) do not match the frame ({len(df)}) - the best code "
                     f"drops or adds rows; y_pred not attached")
     else:
         note = "no out-of-fold predictions yet (no evaluated solution) - y_pred not available"
 
-    ws = {"df": df, "target": target, "labels": labels, "oof_iteration": best_it,
+    ws = {"df": df, "target": target, "labels": labels, "oof_iteration": best_it, "source": source,
           "meanings": _parse_meanings(state.get("dataset_description", ""),
                                       [c for c in df.columns if c not in ("y_true", "y_pred", "correct")]),
           "note": note}
@@ -205,6 +211,7 @@ def inspect_errors(state, true_class, pred_class) -> str:
     df = ws["df"]
     if "y_pred" not in df.columns:
         return f"no out-of-fold predictions available: {ws['note']}"
+    head = f"note: {ws['note']}\n" if ws.get("source") == "quick" else ""
     t, p = _resolve_class(ws, true_class), _resolve_class(ws, pred_class)
     if t is None or p is None:
         return f"unknown class; classes are {dict(enumerate(ws['labels']))}"
@@ -226,7 +233,7 @@ def inspect_errors(state, true_class, pred_class) -> str:
                      other[c].median() if len(other) else np.nan))
     rows.sort(key=lambda r: -abs(r[1]) if not np.isnan(r[1]) else 0)
     lab = ws["labels"]
-    out = [f"{len(wrong)} rows of class {t} ('{lab[t]}') predicted as {p} ('{lab[p]}'); "
+    out = [head + f"{len(wrong)} rows of class {t} ('{lab[t]}') predicted as {p} ('{lab[p]}'); "
            f"{len(right)} rows of class {t} predicted correctly; {len(other)} rows of class {p} correct.",
            "Features where the misclassified rows differ most from the correctly classified rows of "
            "their own class (standardised mean difference; negative = misclassified rows are lower):",

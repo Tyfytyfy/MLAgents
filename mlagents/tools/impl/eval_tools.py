@@ -46,9 +46,12 @@ def quick_eval(state) -> str:
     except Exception as exc:
         return f"nie udalo sie narzucic protokolu: {exc}"
     t0 = time.time()
+    oof_quick = None
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            _subsample(state["data_file_path"], target, QUICK_ROWS).to_csv(Path(tmp) / "data.csv", index=False)
+            sample = _subsample(state["data_file_path"], target, QUICK_ROWS)
+            sample.to_csv(Path(tmp) / "data.csv", index=False)
+            orig_rows = list(sample.index)     # pozycja w probce -> wiersz oryginalnego zbioru
         except Exception as exc:
             return f"nie udalo sie przygotowac probki: {exc}"
         (Path(tmp) / "q.py").write_text(code_q, encoding="utf-8")
@@ -57,6 +60,17 @@ def quick_eval(state) -> str:
                                text=True, timeout=QUICK_TIMEOUT)
         except subprocess.TimeoutExpired:
             return f"PRZEKROCZONY CZAS ({QUICK_TIMEOUT}s) - kod jest za wolny nawet na probce"
+        # zastepcze predykcje poza foldem (3 foldy, probka) - analiza bledow od iteracji 0,
+        # zanim istnieje pelna ocena; build_workspace uzywa ich tylko, gdy nie ma pelnych
+        oof_path = Path(tmp) / "oof_predictions.csv"
+        if r.returncode == 0 and oof_path.exists():
+            try:
+                oof = pd.read_csv(oof_path)
+                if oof["row"].max() < len(orig_rows):
+                    oof["row"] = [orig_rows[int(i)] for i in oof["row"]]
+                    oof_quick = oof
+            except Exception:
+                oof_quick = None
     if r.returncode != 0:
         tail = r.stderr.strip().split("\n")[-1][:200] if r.stderr else "(brak sladu)"
         return f"BLAD WYKONANIA: {tail}"
@@ -68,6 +82,13 @@ def quick_eval(state) -> str:
         out.append(f"  accuracy {float(acc[-1]):.4f}" + (f"  rozrzut foldow {float(std[-1]):.4f}" if std else ""))
         # migawka: framework przywroci najlepszy zmierzony stan, gdy agent nie zrobi commit
         state.setdefault("quick_snapshots", []).append({"score": float(acc[-1]), "code": code})
+        if oof_quick is not None:
+            try:
+                from mlagents.agents.code_execution_agent import get_solutions_dir
+                oof_quick.to_csv(Path(get_solutions_dir(state)) / "oof_quick.csv", index=False)
+                state["data_workspace"] = None      # przestrzen robocza odswiezy sie z nowych predykcji
+            except Exception:
+                pass
     if pc:
         try:
             import json

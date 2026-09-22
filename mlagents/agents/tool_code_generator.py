@@ -150,8 +150,10 @@ def _prompt(state, working_code: str) -> str:
                      "column_meanings and plain query_data work now.")
     if focus:
         parts.append(f"Strategy chosen by the controller for this iteration: {focus}. "
-                     f"The framework checks that this change is actually present in the final code "
-                     f"(the contract) - make it first; you may add other edits if quick_eval justifies them.")
+                     f"The framework checks the final code: this change must be present AND nothing "
+                     f"else may change (one factor per iteration, so the controller can attribute the "
+                     f"result). Other ideas you find (a feature, a model) go into the commit note - the "
+                     f"controller will schedule them under their own action.")
         if focus == "derived_features":
             parts.append("This strategy means: add at least one NEW derived feature with add_feature "
                          "(inspect_column first); the contract is checked on the code.")
@@ -215,10 +217,10 @@ def tool_code_generator_node(state: MLState) -> MLState:
     snapshots = work_state.get("quick_snapshots") or []
     focus = state.get("change_focus")
     if state.get("enforce_contract") and focus and snapshots:
-        compliant = [sn for sn in snapshots if check_contract(focus, working, sn["code"])[0]]
+        compliant = [sn for sn in snapshots if check_contract(focus, working, sn["code"], strict=True)[0]]
         if compliant:
             best_ok = max(compliant, key=lambda sn: sn["score"])
-            if not check_contract(focus, working, final_code)[0]:
+            if not check_contract(focus, working, final_code, strict=True)[0]:
                 print(f"=== GENERATOR: kod koncowy nie spelnia kontraktu '{focus}'; biore najlepsza "
                       f"migawke, ktora go spelnia ({best_ok['score']:.4f}) ===")
                 final_code = best_ok["code"]

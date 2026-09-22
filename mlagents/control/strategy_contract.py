@@ -233,8 +233,49 @@ HINTS = {
 }
 
 
-def check_contract(strategia: str, kod_przed: str | None, kod_po: str) -> tuple[bool, str]:
-    """Czy żądana strategia znalazła odzwierciedlenie w kodzie."""
+# Kontrakt ścisły: zmienia się TYLKO pole żądanej akcji (plus pola, które z natury jej
+# towarzyszą). Zmierzone na vehicle (it6): pod ALGORITHM_SELECTION weszły też dwie cechy
+# pochodne i nagroda +0,35 poszła na jedno konto za dwie zmiany - posterior akcji przestaje
+# byc jej wlasnoscia. Ze scislym kontraktem kazda obserwacja to pomiar jednego czynnika.
+TRACKED_FIELDS = ("model", "skaler", "koder", "sampler", "selekcja", "cechy", "decyzja", "zespol")
+STRICT_ALLOWED = {
+    "ALGORITHM_SELECTION": {"model"},            # nowy model ma nowe parametry (hp osobno)
+    "ensemble":            {"zespol", "model"},   # zespol z natury zmienia zestaw modeli
+    "decision_rule":       {"decyzja"},
+    "derived_features":    {"cechy"},
+    "scaling_method":      {"skaler"},
+    "class_balancing":     {"sampler"},
+    "feature_selection":   {"selekcja"},
+    "encoding_method":     {"koder"},
+    "HYPERPARAMETERS":     set(),                 # zmiana wartosci, zaden zestaw klas
+}
+
+
+def changed_fields(kod_przed: str | None, kod_po: str) -> set[str]:
+    """Pola odcisku, ktore roznia sie miedzy dwoma kodami."""
+    if not kod_przed:
+        return set()
+    cb, ca = components(kod_przed), components(kod_po)
+    return {f for f in TRACKED_FIELDS if cb.get(f, set()) != ca.get(f, set())}
+
+
+def check_contract(strategia: str, kod_przed: str | None, kod_po: str,
+                   strict: bool = False) -> tuple[bool, str]:
+    """Czy żądana strategia znalazła odzwierciedlenie w kodzie.
+
+    strict=True: dodatkowo zadne inne sledzone pole nie moglo sie zmienic."""
+    ok, powod = _check_requested(strategia, kod_przed, kod_po)
+    if not ok or not strict or strategia not in STRICT_ALLOWED:
+        return ok, powod
+    extra = changed_fields(kod_przed, kod_po) - STRICT_ALLOWED[strategia]
+    if extra:
+        return False, (f"strategia '{strategia}' zostala wykonana, ale zmienily sie TAKZE pola "
+                       f"{sorted(extra)} - w tej iteracji wolno zmienic wylacznie {sorted(STRICT_ALLOWED[strategia]) or 'wartosci parametrow'}; "
+                       f"inne pomysly zanotuj w commit, wroca gdy sterownik je wybierze")
+    return True, ""
+
+
+def _check_requested(strategia: str, kod_przed: str | None, kod_po: str) -> tuple[bool, str]:
     if strategia not in CONTRACT:
         return True, ""
     element, tryb = CONTRACT[strategia]

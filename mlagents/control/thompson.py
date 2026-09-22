@@ -25,6 +25,14 @@ class ThompsonController(StrategyController):
         idx = [i for i, s in enumerate(self.strategies) if allowed is None or s in allowed]
         if not idx:
             idx = list(range(len(self.strategies)))
+        # Pokrycie: akcja bez zadnej obserwacji (ani w przebiegu, ani w priorze - alpha+beta
+        # rowne 2) dostaje jedna gwarantowana probe, zanim posterior zacznie ja omijac.
+        # Zmierzone: przy K=9, T=8 i Beta(1,1) decision_rule nie wylosowano w 24 losowaniach
+        # (P(pominiecia) = (8/9)^8 ~ 39%). Faza inicjalizacji "kazde ramie raz" jest
+        # standardowa w analizach zalu i dodaje staly skladnik +K.
+        untried = [i for i in idx if abs(self.alpha[i] + self.beta[i] - 2.0) < 1e-9]
+        if untried:
+            return self.strategies[untried[int(self.rng.randint(len(untried)))]]
         samples = [self.rng.beta(self.alpha[i], self.beta[i]) for i in idx]
         return self.strategies[idx[int(np.argmax(samples))]]
 
