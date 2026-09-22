@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from datetime import timedelta
 
@@ -66,6 +67,17 @@ def target_agent_node(state: MLState) -> MLState:
         json_str = result
 
     parsed_result = json.loads(json_str)
+    # Prog zatrzymania z celu uzytkownika, gdy model go nie poda. Zmierzone: qwen3.5:4b na
+    # vehicle zwrocil target_value=null i protokol zatrzymania nie dzialal mimo wyniku 0,8393
+    # przy progu 83%. Parsowanie jest deterministyczne, wiec nie zalezy od modelu.
+    if parsed_result.get("target_value") is None:
+        m = re.search(r"(\d{1,3}(?:[.,]\d+)?)\s*%|(0\.\d+)\s*(?:accuracy|acc\b)",
+                      state.get("user_objective", "") or "", re.I)
+        if m:
+            raw = m.group(1) or m.group(2)
+            val = float(str(raw).replace(",", "."))
+            parsed_result["target_value"] = val / 100.0 if val > 1 else val
+            print(f"PROG z celu uzytkownika (model nie podal): {parsed_result['target_value']}")
     optimization_config = {
         "primary_metric": canonical_metric_name(parsed_result.get("primary_metric", "accuracy")),
         "metric_direction": parsed_result.get("metric_direction", "maximize"),
