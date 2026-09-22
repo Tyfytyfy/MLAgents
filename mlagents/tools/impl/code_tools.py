@@ -64,6 +64,8 @@ def edit_section(state, section: str, code: str) -> str:
     m = pattern.search(current)
     if not m:
         return f"brak sekcji {name} w kodzie roboczym"
+    # agent czesto wkleja markery sekcji w tresci - usuwamy je, inaczej sie powielaja
+    code = re.sub(r"^[ \t]*#\s*===\s*\w+_(START|END)\s*===[ \t]*\n?", "", code or "", flags=re.M)
     new_body = code if code.endswith("\n") else code + "\n"
     updated = pattern.sub(lambda mm: mm.group(1) + new_body + mm.group(3), current, count=1)
     try:

@@ -145,7 +145,9 @@ def _prompt(state, working_code: str) -> str:
         parts.append(f"Best result so far (10-fold, selection folds): {best_acc:.4f}")
     else:
         parts.append("No result yet. The working code is the best pipeline from the probe - "
-                     "start from it and improve.")
+                     "start from it and improve. inspect_errors and the y_pred/correct columns of "
+                     "query_data become available after the first full evaluation (next iteration); "
+                     "column_meanings and plain query_data work now.")
     if focus:
         parts.append(f"Strategy chosen by the controller for this iteration: {focus}. "
                      f"The framework checks that this change is actually present in the final code "
