@@ -81,6 +81,9 @@ ARMS = {
     # surrogate_fixed = wartosc komponentow spoza sklearn/imblearn, niezaleznie od tego,
     # kto je napisal (czlowiek czy LLM narzedziem define_component).
     "surrogate_components": ("surrogate", False),
+    # Ablacja: ten sam generator z narzedziami, sterownik losowy. Izoluje wklad SAMEGO
+    # sterownika - roznica wobec thompson_tools to wartosc uczenia sie, a nie narzedzi.
+    "random_tools":    ("random", False),
 }
 
 # Tryb rozszerzania przestrzeni dla kazdego ramienia.
@@ -313,7 +316,7 @@ def main():
                                         controller_prior=args.prior,
                                         validation_mode=args.validation)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
-                             else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))
+                             else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))  # noqa: E501
                     final_state = graph.invoke(state, {"recursion_limit": 400})
                     record = summarize(final_state, cfg, arm, seed)
 
