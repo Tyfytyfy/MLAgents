@@ -26,7 +26,7 @@ from mlagents.agent_utils.code_generator_utils import (create_code_generation_me
                                                       create_code_generation_return_state,
                                                       extract_section)
 from mlagents.codegen.evaluation_template import enforce_evaluation_protocol
-from mlagents.control.strategy_contract import decision_context
+from mlagents.control.strategy_contract import check_contract, decision_context
 from mlagents.agents.code_execution_agent import get_solutions_dir
 from mlagents.llm import describe, get_llm
 from mlagents.state import MLState
@@ -206,8 +206,21 @@ def tool_code_generator_node(state: MLState) -> MLState:
 
     final_code = work_state["working_code"]
     edits = work_state.get("edit_history") or []
-    # bez commit: przyjmij argmax po zmierzonych migawkach, nie ostatni stan roboczy
+    # Wybor koncowy po migawkach quick_eval. Przy wymuszonym kontrakcie argmax liczy sie
+    # tylko po migawkach SPELNIAJACYCH kontrakt - inaczej framework sam lamie kontrakt
+    # (zmierzone: akcja 'ensemble', zespoly gorsze w quick_eval, auto-revert przywrocil kod
+    # bez zespolu i wymusil powtorke - dwa razy z rzedu, 2x20 wywolan za nic).
     snapshots = work_state.get("quick_snapshots") or []
+    focus = state.get("change_focus")
+    if state.get("enforce_contract") and focus and snapshots:
+        compliant = [sn for sn in snapshots if check_contract(focus, working, sn["code"])[0]]
+        if compliant:
+            best_ok = max(compliant, key=lambda sn: sn["score"])
+            if not check_contract(focus, working, final_code)[0]:
+                print(f"=== GENERATOR: kod koncowy nie spelnia kontraktu '{focus}'; biore najlepsza "
+                      f"migawke, ktora go spelnia ({best_ok['score']:.4f}) ===")
+                final_code = best_ok["code"]
+            snapshots = compliant
     if not work_state.get("commit_requested") and snapshots:
         best_snap = max(snapshots, key=lambda sn: sn["score"])
         if best_snap["code"] != final_code:
