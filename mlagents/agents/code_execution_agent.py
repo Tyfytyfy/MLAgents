@@ -166,7 +166,11 @@ def code_executor_agent_node(state: MLState) -> MLState:
     _kody = [d.get("generated_code", "") for d in
              (extract_message_data(m) or {} for m in messages)
              if d and d.get("type") == "code_generation"]
-    poprzedni_kod = _kody[-2] if len(_kody) >= 2 else ""
+    # Punkt odniesienia kontraktu = kod, od ktorego generator WYSZEDL (najlepsze rozwiazanie),
+    # nie kod poprzedniej iteracji. Zmierzone: po gorszej iteracji generator wraca do lidera,
+    # kontrakt widzial "zmiane modelu" i odrzucal poprawna zmiane hiperparametrow.
+    best_code = (state.get("current_best_solution") or {}).get("generated_code")
+    poprzedni_kod = best_code or (_kody[-2] if len(_kody) >= 2 else "")
     max_prob_kontraktu = state.get("max_contract_attempts", 2)
     proby_kontraktu = state.get("contract_attempts", 0)
 

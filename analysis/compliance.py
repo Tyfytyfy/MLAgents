@@ -55,9 +55,19 @@ def analyse(run_dirs):
                 e = json.loads(line)
                 if e.get("selected_strategy"):
                     requested[e["iteration"] + 1] = e["selected_strategy"]
+            # punkt odniesienia = lider (najlepszy udany kod do iteracji t-1), bo od niego
+            # startuje generator; porownanie z poprzednia iteracja mylilo powrot do lidera
+            # ze zmiana modelu
+            acc_of = {}
+            for mf in sol.glob("metrics_iteration_*.json"):
+                m = json.load(open(mf, encoding="utf-8"))
+                if m.get("status") == "success" and (m.get("metrics") or {}).get("accuracy") is not None:
+                    acc_of[int(mf.stem.rsplit("_", 1)[-1])] = m["metrics"]["accuracy"]
             ok = tot = 0
             for it, a in sorted(requested.items()):
-                before, after = last_code(sol, it - 1), last_code(sol, it)
+                done = [k for k in acc_of if k < it]
+                best_it = max(done, key=lambda k: acc_of[k]) if done else it - 1
+                before, after = last_code(sol, best_it), last_code(sol, it)
                 if not before or not after:
                     continue
                 execd = executed_actions(before, after)
