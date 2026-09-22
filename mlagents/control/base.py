@@ -66,7 +66,9 @@ class StrategyController(ABC):
     def to_dict(self) -> dict:
         """Serializuje stan (musi dać się zapisać jako JSON)."""
 
-    @abstractmethod
+    # Celowo NIE abstrakcyjna: sterowniki bez posteriora (random) i kontekstowe (lints)
+    # nie musza jej implementowac. Gdy byla abstrakcyjna, RandomController przestal sie
+    # instancjonowac i ramie ablacyjne padalo w trakcie przebiegu.
     def apply_prior(self, prior: dict) -> None:
         """Prior per akcja (np. z dziennika przebiegow); domyslnie bez efektu."""
         return None
