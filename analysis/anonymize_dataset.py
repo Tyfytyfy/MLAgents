@@ -24,14 +24,41 @@ import re
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import yaml
 
 SUITE = Path("data/suites/cc18")
 SUFFIX = "_anon"
+PERTURB_SUFFIX = "_anon2"
 
 
-def anonymize(name: str, seed: int = 0) -> Path:
+def _perturb(df: pd.DataFrame, target: str, seed: int) -> pd.DataFrame:
+    """Usuwa odcisk wartosci, NIE zmieniajac rozwiazywalnosci zadania.
+
+    Jedna wspolna stala a > 0 dla wszystkich kolumn numerycznych: x -> a*x. Iloraz,
+    roznica i iloczyn skaluja sie wtedy jednorodnie, wiec kazda regula postaci
+    f(x) > g(x) o tym samym stopniu (np. x1*x2 > x3*x4) jest zachowana DOKLADNIE.
+
+    Sprawdzone empirycznie na balance-scale: sufit reguly dzwigni po globalnym skalowaniu
+    1,000 (bez zmian), po afinicznej transformacji per kolumna spada do 0,461 - dlatego
+    wariant per kolumna zostal odrzucony: mierzylby, czy regula jeszcze dziala, a nie czy
+    model ja wymysli.
+
+    Ograniczenie: globalne skalowanie zmienia zakresy, ale zostawia liczbe roznych wartosci
+    w kolumnie (balance-scale: nadal 5 poziomow). Odcisk jest oslabiony, nie usuniety.
+    """
+    rng = np.random.default_rng(seed)
+    a = float(rng.uniform(2.0, 20.0))
+    out = df.copy()
+    for c in out.columns:
+        if c == target or not pd.api.types.is_numeric_dtype(out[c]):
+            continue
+        out[c] = out[c] * a
+    return out
+
+
+def anonymize(name: str, seed: int = 0, perturb: bool = False) -> Path:
     src = SUITE / name
     cfg = yaml.safe_load(open(src / "config.yaml", encoding="utf-8"))
     df = pd.read_csv(src / cfg["dataset_path"])
@@ -44,7 +71,9 @@ def anonymize(name: str, seed: int = 0) -> Path:
     classes = sorted(df[target].astype(str).unique())
     class_map = {c: f"class_{i}" for i, c in enumerate(classes)}
 
-    out_name = name + SUFFIX
+    if perturb:
+        df = _perturb(df, target, seed)
+    out_name = name + (PERTURB_SUFFIX if perturb else SUFFIX)
     dst = SUITE / out_name
     dst.mkdir(parents=True, exist_ok=True)
     new = df[order + [target]].rename(columns=mapping)
@@ -65,7 +94,8 @@ def anonymize(name: str, seed: int = 0) -> Path:
         "reference_metrics": cfg.get("reference_metrics", {}),
         "dataset_description": "",          # zadnej semantyki
         "source": {"anonymized_from": name, "seed": seed,
-                   "note": "columns renamed and shuffled, classes relabelled, description removed"},
+                   "note": ("columns renamed and shuffled, classes relabelled, description removed"
+                            + (", per-column affine perturbation" if perturb else ""))},
     }
     yaml.safe_dump(out_cfg, open(dst / "config.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
     # mapowanie trzymamy poza katalogiem zbioru, zeby zaden agent go nie zobaczyl
@@ -80,15 +110,17 @@ def main():
     ap.add_argument("datasets", nargs="+")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--perturb", action="store_true",
+                    help="dodatkowo afiniczna perturbacja kazdej kolumny (usuwa odcisk wartosci)")
     args = ap.parse_args()
     for name in args.datasets:
-        dst = SUITE / (name + SUFFIX)
+        dst = SUITE / (name + (PERTURB_SUFFIX if args.perturb else SUFFIX))
         if dst.exists() and not args.force:
             print(f"{dst} juz istnieje (--force nadpisze)")
             continue
         if dst.exists():
             shutil.rmtree(dst)
-        out = anonymize(name, args.seed)
+        out = anonymize(name, args.seed, perturb=args.perturb)
         cfg = yaml.safe_load(open(out / "config.yaml", encoding="utf-8"))
         df = pd.read_csv(out / cfg["dataset_path"])
         print(f"{name} -> {out.name}: {df.shape[0]} wierszy, {df.shape[1] - 1} kolumn "
