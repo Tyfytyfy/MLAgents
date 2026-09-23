@@ -95,6 +95,8 @@ def screen(name: str, max_rows: int, with_tabpfn: bool) -> dict:
     best_name = max(probe, key=lambda k: (probe[k] if probe[k] == probe[k] else -1))
     row = {"dataset": name, "rows": n_full, "rows_used": len(X), "features": X.shape[1],
            "classes": int(y.nunique()), "probe_best": round(probe[best_name], 4), "probe_model": best_name,
+           # wyniki WSZYSTKICH modeli sondy - prawda zmierzona do oceny doboru algorytmu
+           **{f"probe_{k}": round(v, 4) for k, v in probe.items()},
            "linear": round(probe["LogisticRegression"], 4),
            "nl_gain": round(max(probe["RandomForest"], probe["HistGB"]) - probe["LogisticRegression"], 4),
            "conflict": round(conflict_rate(X, y), 3)}
@@ -123,8 +125,9 @@ def main():
 
     names = args.datasets or sorted(p.name for p in SUITE.iterdir() if (p / "config.yaml").exists())
     out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["dataset", "rows", "rows_used", "features", "classes", "probe_best", "probe_model", "linear",
-              "nl_gain", "conflict", "tabpfn", "gap", "seconds", "note"]
+    fields = (["dataset", "rows", "rows_used", "features", "classes", "probe_best", "probe_model"]
+              + [f"probe_{k}" for k in PROBE] +
+              ["linear", "nl_gain", "conflict", "tabpfn", "gap", "seconds", "note"])
     done = set()
     if out.exists():
         done = {r["dataset"] for r in csv.DictReader(open(out, encoding="utf-8"))}
