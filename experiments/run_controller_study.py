@@ -220,7 +220,7 @@ def main():
     ap.add_argument("--max-iterations", type=int, default=15)
     ap.add_argument("--validation", choices=["threshold", "llm"], default="threshold",
                     help="threshold = status z progu bez LLM (domyslnie); llm = ocena tekstowa")
-    ap.add_argument("--prior", choices=["flat", "log"], default="flat",
+    ap.add_argument("--prior", choices=["flat", "log", "llm"], default="flat",
                     help="log = Beta-priory per akcja z dziennika przebiegow (mlagents/control/priors.json)")
     ap.add_argument("--enforce-contract", action="store_true",
                     help="kontrakt niespelniony -> informacja zwrotna i ponowna generacja (do 2 prob)")

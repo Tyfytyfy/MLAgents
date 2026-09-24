@@ -121,6 +121,25 @@ def improvement_agent_node(state: MLState) -> MLState:
     print(f"=== KONTROLER: {controller_name} (seed={controller_seed}, kontekstowy={strategy_bandit.contextual}) ===")
     # Prior z dziennika przebiegow (docs/teoria.md, plan A3): tylko przy pierwszym utworzeniu
     # kontrolera w przebiegu (brak zapisanego stanu). Kontekst = rodzina modelu lidera.
+    if not saved_state and state.get("controller_prior") == "llm":
+        # Prior od LLM-a z profilu zbioru: jedno wywolanie na przebieg, tylko przy starcie.
+        # Formalnie to nadal prior Beta, wiec gwarancje sterownika zostaja (docs/teoria.md).
+        try:
+            from mlagents.control.llm_prior import ask_llm_prior
+            from mlagents.meta.profile import dataset_profile
+            prof = dataset_profile(state["data_file_path"],
+                                   (state.get("target_analysis") or {}).get("target_variable")
+                                   or state.get("target_column"),
+                                   state.get("dataset_description", ""))
+            prior, why = ask_llm_prior(prof, list(strategy_bandit.strategies),
+                                       (state.get("current_best_solution") or {}).get("generated_code", ""),
+                                       get_llm("improvement_agent"))
+            strategy_bandit.apply_prior(prior)
+            best3 = sorted(prior, key=lambda a: -prior[a][0])[:3]
+            print(f"=== PRIOR od LLM: najwyzej {best3} — {why} ===")
+        except Exception as exc:
+            print(f"=== PRIOR od LLM pominiety: {type(exc).__name__}: {str(exc)[:110]} ===")
+
     if not saved_state and state.get("controller_prior") == "log":
         try:
             import json as _json
