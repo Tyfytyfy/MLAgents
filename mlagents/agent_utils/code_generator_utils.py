@@ -296,12 +296,13 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
 
    These markers are MANDATORY and enable precise code modifications without regenerating entire scripts.
 
-   Return ONLY a valid JSON object in the following format:
+   Return ONLY a valid JSON object with a SINGLE field:
    {{
-       "generated_code": "A complete Python script that implements the feature engineering requirements with ALL marker sections INCLUDING FEATURE_IMPORTANCE section.",
-       "pipeline_code": "The part of the script that defines the scikit-learn preprocessing pipeline.",
-       "model_code": "The part of the script that trains the model and makes predictions."
+       "generated_code": "A complete Python script that implements the feature engineering requirements with ALL marker sections INCLUDING FEATURE_IMPORTANCE section."
    }}
+   Do not repeat parts of the script in extra fields - the framework extracts the sections from
+   the markers itself. Repeating them wasted a third of the output budget and truncated the
+   answer mid-string, which made the whole iteration unusable.
    """
 
 
@@ -425,13 +426,17 @@ def create_code_generation_message(config: dict, context_text: str) -> CodeGener
     if not code:
         print("!!! GENERATOR: odpowiedz bez pola 'generated_code' — iteracja bedzie oznaczona "
               f"jako nieudana (klucze w odpowiedzi: {sorted(config)[:6]})")
+    # Sekcje wyciagamy z markerow, gdy model ich nie powtorzyl w osobnych polach — prompt
+    # prosi juz tylko o jedno pole, zeby nie marnowac budzetu wyjscia na duplikat kodu.
+    pipeline_code = config.get("pipeline_code") or (extract_section(code, "FEATURE_ENGINEERING") or "")
+    model_code = config.get("model_code") or (extract_section(code, "HYPERPARAMETERS") or "")
     return CodeGenerationMessage(
         role="assistant",
         content=context_text,
         type="code_generation",
         generated_code=code,
-        pipeline_code=config.get("pipeline_code") or "",
-        model_code=config.get("model_code") or "",
+        pipeline_code=pipeline_code,
+        model_code=model_code,
         hyperparameters=extract_hyperparameters_from_code(code) if code else {},
     )
 
@@ -710,10 +715,8 @@ INSTRUCTIONS:
 
 MANDATORY CODE STRUCTURE with all marker sections.
 
-Return ONLY valid JSON:
+Return ONLY valid JSON with a SINGLE field (the framework extracts sections from the markers):
 {{
-    "generated_code": "complete Python script with Optuna",
-    "pipeline_code": "feature engineering section",
-    "model_code": "Optuna optimized {model_type}"
+    "generated_code": "complete Python script with Optuna"
 }}
 """
