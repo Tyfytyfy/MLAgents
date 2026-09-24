@@ -414,14 +414,25 @@ def create_algorithm_selection_prompt(current_code: str, performance_history: li
 
 
 def create_code_generation_message(config: dict, context_text: str) -> CodeGenerationMessage:
+    """Toleruje niekompletna odpowiedz modelu.
+
+    Zmierzone: gdy LLM zwrocil JSON bez pola `generated_code` (obcieta albo niepoprawna
+    odpowiedz), indeksowanie wprost rzucalo KeyError i przerywalo CALY przebieg. Zdarzalo sie
+    to w ok. 1 na 10 przebiegow generatora promptowego. Teraz brakujacy kod daje pusta
+    generacje, ktora odsiew oznaczy jako blad iteracji - debugger dostaje szanse, a przebieg
+    idzie dalej."""
+    code = config.get("generated_code") or ""
+    if not code:
+        print("!!! GENERATOR: odpowiedz bez pola 'generated_code' — iteracja bedzie oznaczona "
+              f"jako nieudana (klucze w odpowiedzi: {sorted(config)[:6]})")
     return CodeGenerationMessage(
         role="assistant",
         content=context_text,
         type="code_generation",
-        generated_code=config["generated_code"],
-        pipeline_code=config["pipeline_code"],
-        model_code=config["model_code"],
-        hyperparameters=extract_hyperparameters_from_code(config['generated_code']),
+        generated_code=code,
+        pipeline_code=config.get("pipeline_code") or "",
+        model_code=config.get("model_code") or "",
+        hyperparameters=extract_hyperparameters_from_code(code) if code else {},
     )
 
 
