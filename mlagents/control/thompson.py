@@ -15,8 +15,12 @@ class ThompsonController(StrategyController):
     name = "thompson"
     contextual = False
 
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: int | None = None, coverage: bool = True):
         super().__init__(seed)
+        # coverage=False: rezygnujemy z gwarantowanej proby kazdej akcji i polegamy na priorze.
+        # Zmierzone: przy 7 dozwolonych akcjach i T=10 pokrycie zjada 7 iteracji, wiec przy
+        # krotkim horyzoncie to najdrozszy element sterowania.
+        self.coverage = coverage
         k = len(self.strategies)
         self.alpha = np.ones(k)
         self.beta = np.ones(k)
@@ -31,7 +35,7 @@ class ThompsonController(StrategyController):
         # (P(pominiecia) = (8/9)^8 ~ 39%). Faza inicjalizacji "kazde ramie raz" jest
         # standardowa w analizach zalu i dodaje staly skladnik +K.
         untried = [i for i in idx if abs(self.alpha[i] + self.beta[i] - 2.0) < 1e-9]
-        if untried:
+        if untried and self.coverage:
             return self.strategies[untried[int(self.rng.randint(len(untried)))]]
         samples = [self.rng.beta(self.alpha[i], self.beta[i]) for i in idx]
         return self.strategies[idx[int(np.argmax(samples))]]

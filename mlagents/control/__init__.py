@@ -17,10 +17,14 @@ CONTROLLERS = {
 }
 
 
-def get_controller(name: str, seed: int | None = None, state: dict | None = None) -> StrategyController:
+def get_controller(name: str, seed: int | None = None, state: dict | None = None,
+                   coverage: bool = True) -> StrategyController:
     if name not in CONTROLLERS:
         raise ValueError(f"Nieznany kontroler '{name}'. Dostępne: {sorted(CONTROLLERS)}")
-    ctrl = CONTROLLERS[name](seed=seed)
+    try:
+        ctrl = CONTROLLERS[name](seed=seed, coverage=coverage)
+    except TypeError:                     # sterowniki bez fazy pokrycia
+        ctrl = CONTROLLERS[name](seed=seed)
     if state:
         ctrl.from_dict(state)
     return ctrl

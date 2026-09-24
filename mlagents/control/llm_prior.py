@@ -19,8 +19,10 @@ PROMPT = """You are choosing where to start improving a machine-learning pipelin
 
 {profile}
 
-The current best pipeline is:
+The pipeline measured so far and its result:
 {best}
+
+{result}
 
 A controller will now pick, in each iteration, ONE aspect of the pipeline to change. These are
 the available actions:
@@ -47,11 +49,39 @@ DESCRIPTIONS = {
 }
 
 
-def ask_llm_prior(profile: str, actions: list[str], best_code: str, llm) -> tuple[dict, str]:
+def result_block(metrics: dict, value: float | None) -> str:
+    """Co juz wiadomo o dzialaniu obecnego pipeline'u — tym samym jezykiem, co profil bledow
+    w prompcie generatora: wynik, klasy najslabsze, pary najczesciej mylone."""
+    if not metrics:
+        return "No measurement yet."
+    out = []
+    acc, auc = metrics.get("accuracy", value), metrics.get("roc_auc")
+    if acc is not None:
+        out.append(f"Measured: accuracy {acc:.4f}" + (f", ROC-AUC {auc:.4f}" if auc else "")
+                   + (" — ranking is much better than labelling, which points at the decision rule"
+                      if (auc and acc and auc - acc > 0.12) else ""))
+    if metrics.get("fold_std") is not None:
+        out.append(f"Spread across folds: {metrics['fold_std']:.4f}")
+    rec = (metrics.get("per_class") or {}).get("recall") or {}
+    sup = (metrics.get("per_class") or {}).get("support") or {}
+    if rec:
+        worst = sorted(rec.items(), key=lambda kv: kv[1])[:3]
+        out.append("Weakest classes (recall, support): "
+                   + ", ".join(f"{k}: {v:.2f} (n={sup.get(k, '?')})" for k, v in worst))
+    conf = metrics.get("confusions") or []
+    if conf:
+        out.append("Most confused pairs (true->pred: count): "
+                   + ", ".join(f"{a}->{b}: {n}" for a, b, n in conf[:4]))
+    return "\n".join(out)
+
+
+def ask_llm_prior(profile: str, actions: list[str], best_code: str, llm,
+                  metrics: dict | None = None, value: float | None = None) -> tuple[dict, str]:
     """{akcja: [alpha, beta]} oraz uzasadnienie. Rzuca wyjatkiem, gdy odpowiedz jest nie do uzycia."""
     listing = "\n".join(f"  {a} — {DESCRIPTIONS.get(a, '')}" for a in actions)
     best = (best_code or "(no pipeline yet)")[:1200]
-    raw = llm.invoke(PROMPT.format(profile=profile, actions=listing, best=best))
+    raw = llm.invoke(PROMPT.format(profile=profile, actions=listing, best=best,
+                                   result=result_block(metrics or {}, value)))
     text = raw.content if isinstance(raw.content, str) else str(raw.content)
     text = re.sub(r"```(?:json)?", "", text)
     parsed = json.loads(text[text.find("{"):text.rfind("}") + 1])

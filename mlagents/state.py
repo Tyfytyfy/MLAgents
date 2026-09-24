@@ -187,5 +187,6 @@ class MLState(TypedDict):
     execution_timeout: Optional[int]      # budżet czasowy na wykonanie kodu (sekundy)
     enforce_contract: Optional[bool]
     controller_prior: Optional[str]
+    action_coverage: Optional[bool]   # False = bez gwarantowanej proby kazdej akcji
     validation_mode: Optional[str]   # 'threshold' = status z progu, bez LLM; 'llm' = ocena tekstowa   # 'log' = Beta-priory z analysis/priors_from_log.py
     prescreen: Optional[bool]
