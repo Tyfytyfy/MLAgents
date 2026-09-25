@@ -101,12 +101,23 @@ def beta_from_hier(mu: float, tau2: float, nu_max: float = 20.0) -> tuple[float,
 
 # --- polityki -----------------------------------------------------------------------------
 
-def run_policy(kind, prior, pools, acts, T, rng):
-    """Jedna symulacja. Zwraca (suma nagrod, max nagroda) w skali [-1,1]."""
+WINDOW = 5      # okno ekstremalne Fialho: kredyt = najlepsza poprawa z W ostatnich
+
+
+def run_policy(kind, prior, pools, acts, T, rng, credit="signed"):
+    """Jedna symulacja. Zwraca (suma r+, max r) - oba w skali wyniku, nie kredytu.
+
+    credit rozdziela to, CZEGO uczy sie sterownik, od tego, CZYM go oceniamy:
+      "signed" - z = (r+1)/2, posterior estymuje (1+E[r])/2       (stan przed zmiana)
+      "unit"   - z = max(r,0), posterior estymuje E[r+]           (paired_ei)
+      "window" - z = max z W ostatnich r+ tej akcji               (Fialho, PPSN 2008)
+    Ocena jest zawsze ta sama: max_t r_t (rekord) i suma r+ (zebrana poprawa).
+    """
     a_ = np.array([prior.get(a, (1.0, 1.0))[0] for a in acts], float)
     b_ = np.array([prior.get(a, (1.0, 1.0))[1] for a in acts], float)
     untried = list(range(len(acts)))
     rng.shuffle(untried)
+    okna = [[] for _ in acts]
     total, best = 0.0, -np.inf
     for t in range(T):
         if kind == "coverage" and untried:
@@ -116,8 +127,14 @@ def run_policy(kind, prior, pools, acts, T, rng):
         else:
             i = int(np.argmax(rng.beta(a_, b_)))
         r = float(rng.choice(pools[acts[i]]))
-        total += r; best = max(best, r)
-        z = (r + 1) / 2
+        total += max(r, 0.0); best = max(best, r)
+        if credit == "unit":
+            z = max(r, 0.0)
+        elif credit == "window":
+            okna[i].append(max(r, 0.0)); okna[i] = okna[i][-WINDOW:]
+            z = max(okna[i])
+        else:
+            z = (r + 1) / 2
         a_[i] += z; b_[i] += 1 - z
     return total, best
 
@@ -156,13 +173,18 @@ def main():
             diag[a] = (mu, tau2, sigma2, len(others))
         rng = np.random.default_rng(abs(hash(ds)) % 2**32)
         row = {"dataset": ds, "n_actions": len(acts)}
-        for name, kind, pr, T in [("coverage_flat", "coverage", {}, 10),
-                                  ("ts_flat", "ts", {}, 10),
-                                  ("ts_hier", "ts", prior, 10),
-                                  ("uniform", "uniform", {}, 10),
-                                  ("ts_flat_T25", "ts", {}, 25),
-                                  ("ts_hier_T25", "ts", prior, 25)]:
-            s = [run_policy(kind, pr, d, acts, T, rng) for _ in range(args.replays)]
+        for name, kind, pr, T, cr in [("coverage_flat", "coverage", {}, 10, "signed"),
+                                      ("ts_flat", "ts", {}, 10, "signed"),
+                                      ("ts_hier", "ts", prior, 10, "signed"),
+                                      ("uniform", "uniform", {}, 10, "signed"),
+                                      ("ts_flat_T25", "ts", {}, 25, "signed"),
+                                      ("ts_hier_T25", "ts", prior, 25, "signed"),
+                                      # P1: ten sam sterownik, inny kredyt
+                                      ("ts_ei_T25", "ts", {}, 25, "unit"),
+                                      ("ts_window_T25", "ts", {}, 25, "window"),
+                                      ("ts_ei_T10", "ts", {}, 10, "unit"),
+                                      ("uniform_T25", "uniform", {}, 25, "signed")]:
+            s = [run_policy(kind, pr, d, acts, T, rng, credit=cr) for _ in range(args.replays)]
             tot = float(np.mean([x[0] for x in s])); mx = float(np.mean([x[1] for x in s]))
             res[name].append((tot, mx)); row[f"{name}_sum"] = round(tot, 3); row[f"{name}_max"] = round(mx, 3)
         per_ds.append(row)
@@ -171,9 +193,10 @@ def main():
               f"(prior dla {len(prior)}/{len(acts)} akcji)", flush=True)
 
     print(f"\n=== srednia po {len(per_ds)} zbiorach (T=10, {args.replays} symulacji na zbior)")
-    print(f"{'polityka':<16}{'suma r':>10}{'max r':>10}{'max vs pokrycie':>18}")
+    print(f"{'polityka':<16}{'suma r+':>10}{'max r':>10}{'max vs pokrycie':>18}")
     base = float(np.mean([x[1] for x in res['coverage_flat']]))
-    for name in ["coverage_flat", "ts_flat", "ts_hier", "uniform", "ts_flat_T25", "ts_hier_T25"]:
+    for name in ["coverage_flat", "ts_flat", "ts_ei_T10", "ts_hier", "uniform",
+                 "uniform_T25", "ts_flat_T25", "ts_ei_T25", "ts_window_T25", "ts_hier_T25"]:
         tot = float(np.mean([x[0] for x in res[name]])); mx = float(np.mean([x[1] for x in res[name]]))
         print(f"{name:<16}{tot:>10.3f}{mx:>10.3f}{mx - base:>+18.3f}")
 

@@ -234,8 +234,10 @@ def main():
                     help="nie licz zbioru z historii iteracji po przebiegu")
     ap.add_argument("--skip-report-eval", action="store_true",
                     help="pomin ocene koncowego pipeline'u na foldach raportowych (tylko do testow)")
-    ap.add_argument("--reward", choices=["headroom", "tanh", "legacy", "paired"], default="headroom",
-                    help="funkcja nagrody kontrolera (tanh: iloraz eta2 2,78 vs 2,16 headroom)")
+    ap.add_argument("--reward", choices=["headroom", "tanh", "legacy", "paired", "paired_ei"],
+                    default="paired_ei",
+                    help="funkcja nagrody kontrolera. paired_ei (domyslna) = sparowana obcieta "
+                         "od dolu, posterior estymuje Expected Improvement - docs/teoria.md §9")
     ap.add_argument("--portfolio", choices=["off", "models", "models_scalers"], default="models",
                     help="sonda portfelowa przed pętlą: wyłączona / 6 modeli / modele x skalery")
     ap.add_argument("--out", default=None, help="katalog wyników (domyślnie z sygnaturą czasu)")

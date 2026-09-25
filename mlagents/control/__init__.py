@@ -18,13 +18,16 @@ CONTROLLERS = {
 
 
 def get_controller(name: str, seed: int | None = None, state: dict | None = None,
-                   coverage: bool = False) -> StrategyController:
+                   coverage: bool = False, reward_scale: str = "signed") -> StrategyController:
     if name not in CONTROLLERS:
         raise ValueError(f"Nieznany kontroler '{name}'. Dostępne: {sorted(CONTROLLERS)}")
-    try:
-        ctrl = CONTROLLERS[name](seed=seed, coverage=coverage)
-    except TypeError:                     # sterowniki bez fazy pokrycia
-        ctrl = CONTROLLERS[name](seed=seed)
+    for kwargs in ({"coverage": coverage, "reward_scale": reward_scale},
+                   {"coverage": coverage}, {}):
+        try:
+            ctrl = CONTROLLERS[name](seed=seed, **kwargs)
+            break
+        except TypeError:                 # sterowniki bez fazy pokrycia / bez skali nagrody
+            continue
     if state:
         ctrl.from_dict(state)
     return ctrl

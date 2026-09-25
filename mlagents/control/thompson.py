@@ -15,8 +15,12 @@ class ThompsonController(StrategyController):
     name = "thompson"
     contextual = False
 
-    def __init__(self, seed: int | None = None, coverage: bool = False):
+    def __init__(self, seed: int | None = None, coverage: bool = False,
+                 reward_scale: str = "signed"):
         super().__init__(seed)
+        # "signed": nagroda w [-1,1], mapowana przez (r+1)/2. "unit": nagroda juz w [0,1]
+        # (paired_ei), mapowanie bylo by bledem - patrz reward.REWARD_SCALE.
+        self.reward_scale = reward_scale
         # coverage=True wymusza po jednym pociagnieciu kazdej akcji. Domyslnie WYLACZONE:
         # ma deterministyczny koszt Sigma(mu*-mu_a) = 3,94 jednostki nagrody przy maksymalnym
         # osiagalnym zysku 3,24 (T=10), a w replayie na zalogowanych nagrodach jest
@@ -46,7 +50,8 @@ class ThompsonController(StrategyController):
         if strategy not in self.strategies:
             return
         i = self.strategies.index(strategy)
-        normalized = (reward + 1) / 2          # [-1,1] -> [0,1]
+        normalized = reward if self.reward_scale == "unit" else (reward + 1) / 2
+        normalized = float(np.clip(normalized, 0.0, 1.0))
         self.alpha[i] += normalized
         self.beta[i] += (1 - normalized)
 

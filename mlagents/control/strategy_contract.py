@@ -182,10 +182,42 @@ def exhausted_reason(strategia: str, trial_log: list | None) -> str | None:
     return None
 
 
+INFEASIBLE_AFTER = 2       # po tylu zazadaniach bez zadnej wartosci pola uznajemy za pusta
+
+
+def infeasible_reason(strategia: str, trial_log: list | None) -> str | None:
+    """Powod blokady wyuczony z dziennika: pole akcji ani razu nie przyjelo wartosci.
+
+    Test deklaratywny (blocking_reason) pyta o wlasnosc ZBIORU - "czy sa kolumny
+    kategoryczne" - i zawodzi otwarciem, gdy metacechy brak. Ten pyta o OSIAGALNOSC:
+    akcja, ktorej pole nie moze sie zmienic, jest z definicji pusta, niezaleznie od tego,
+    czy przewidzielismy jej przypadek.
+
+    Zmierzone: encoding_method dostalo 25 pociagniec na mfeat-morphological (15), steel (7)
+    i cmc (3) - pliki z zerem kolumn tekstowych wsrod cech - i kazde dalo nagrode dokladnie
+    0,000 przy odchyleniu 0,000. To ~3% budzetu na akcji, o ktorej dalo sie z gory orzec,
+    ze nic nie zmieni.
+    """
+    pola = STRICT_ALLOWED.get(strategia) or set()
+    if not pola:                       # HYPERPARAMETERS zmienia wartosci, nie zestaw klas
+        return None
+    zazadane = [e for e in (trial_log or []) if e.get("strategy") == strategia]
+    if len(zazadane) < INFEASIBLE_AFTER:
+        return None
+    for field in pola:
+        if tried_values(trial_log, field) - {"brak", ""}:
+            return None                # pole kiedykolwiek przyjelo wartosc - wykonalna
+    return (f"niewykonalna: {len(zazadane)} zazadan, a pole "
+            f"{'/'.join(sorted(pola))} ani razu nie przyjelo wartosci")
+
+
 def available_strategies(wszystkie: list[str], dataset_meta: dict | None, kod: str | None,
                        kolumny_tekstowe: int | None = None,
                        trial_log: list | None = None) -> tuple[list[str], dict[str, str]]:
     """Dzieli pulę strategii na dopuszczone i zablokowane (z powodami).
+
+    Trzy niezależne testy: deklaratywny (własność zbioru), wyczerpania (wszystkie wartości
+    pola sprawdzone) i niewykonalności (pole nigdy nie przyjęło wartości).
 
     Gdyby warunki odrzuciły wszystko, zwracamy pełną pulę — lepiej wybrać cokolwiek
     niż zatrzymać pętlę.
@@ -194,7 +226,8 @@ def available_strategies(wszystkie: list[str], dataset_meta: dict | None, kod: s
     dozwolone = []
     for s in wszystkie:
         powod = (blocking_reason(s, dataset_meta, kod, kolumny_tekstowe)
-                 or exhausted_reason(s, trial_log))
+                 or exhausted_reason(s, trial_log)
+                 or infeasible_reason(s, trial_log))
         (blokady.__setitem__(s, powod) if powod else dozwolone.append(s))
     return (dozwolone or list(wszystkie)), blokady
 

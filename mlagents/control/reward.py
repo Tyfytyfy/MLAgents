@@ -156,12 +156,64 @@ def paired_reward(current: float, best_before: float, previous: float,
     return reward, {"wariant": "paired", "delta": mean, "sd_paired": sd, "t": t, "n": n}
 
 
+def paired_ei_reward(current: float, best_before: float, previous: float,
+                     metric_direction: str = "maximize", times_used: int = 0,
+                     history: list | None = None, current_folds: list | None = None,
+                     best_folds: list | None = None) -> tuple[float, dict]:
+    """Nagroda sparowana OBCIETA OD DOLU: r+ = max(r, 0). Skala [0,1] (patrz REWARD_SCALE).
+
+    Uzasadnienie 1 - dynamika petli. Lider jest nietykalny: current_best_solution podmienia
+    sie tylko przy ostrej poprawie, a wszystkie galezie generatora buduja od niego, nie od
+    ostatniego kodu. Sprawdzone na 148 przebiegach: 0 spadkow rekordu na 1527 przejsciach,
+    a po wyraznie gorszej iteracji nastepna jest lepsza o +0,026 (wraca w gore w 68%).
+    Czyli nieudana iteracja kosztuje DOKLADNIE jedna iteracje - tyle samo dla kazdej akcji,
+    i jest to juz uwzglednione przez sam fakt pociagniecia. Karanie ponad to liczy podwojnie
+    koszt, ktory nie istnieje: dla V_T = max_t value_t pochodna po pogorszeniu wynosi zero.
+
+    Uzasadnienie 2 - wielkosc, ktora estymujemy. E[r+] = P(r>0) * E[r | r>0], czyli
+    prawdopodobienstwo poprawy razy jej wielkosc = Expected Improvement (Jones, Schonlau,
+    Welch 1998). Posterior Beta zbiega wiec do tego, co petla naprawde maksymalizuje.
+
+    Uzasadnienie 3 - literatura. Adaptive Operator Selection nagradza operator najlepsza
+    poprawa, nie srednia (Fialho, Da Costa, Schoenauer, Sebag: PPSN 2008, LION 2009);
+    MAB ekstremalny bije MAB na sredniej. Nasze akcje sa operatorami mutacji.
+
+    Pomiar na 826 zalogowanych nagrodach: korelacja rangowa E[r] vs E[r+] = 0,23, czyli
+    przestawia cala przestrzen (HYPERPARAMETERS 6->2, ALGORITHM_SELECTION 7->4,
+    encoding_method 2->9). Obecny sterownik rozdziela budzet niemal odwrotnie do wartosci:
+    'ensemble' ma E[r+] = 0,453 i 5,0% pociagniec, 'ALGORITHM_SELECTION' 0,140 i 22,5%.
+    Obciecie ZMNIEJSZA wariancje (sd 0,568 -> 0,381 dla 'ensemble'), wiec uczy sie latwiej:
+    luka lider-drugi 0,261 przy sd 0,224 to ~4,7 pociagniecia na rozroznienie.
+
+    Cena: tracimy informacje, JAK zle akcja zawiodla (feature_selection ma E[r] = -0,517).
+    Jest nieistotna dla V_T dopoki lider jest nietykalny - stad uzasadnienie 1.
+    """
+    r, d = paired_reward(current, best_before, previous, metric_direction, times_used,
+                         history, current_folds, best_folds)
+    d["r_raw"] = r
+    d["wariant"] = "paired_ei" if d.get("wariant") == "paired" else f"{d.get('wariant')}->ei"
+    return max(r, 0.0), d
+
+
 REWARDS = {
     "legacy": legacy_reward,
     "headroom": headroom_reward,
     "tanh": tanh_reward,
     "paired": paired_reward,
+    "paired_ei": paired_ei_reward,
 }
+
+# Skala, w ktorej dana funkcja zwraca nagrode. Kontroler musi wiedziec, czy mapowac
+# [-1,1] -> [0,1], czy wartosc jest juz jednostkowa. Bez tego r+ zostalby przesuniety
+# do [0,5; 1] i posterior estymowalby (1 + E[r+])/2 zamiast E[r+].
+REWARD_SCALE = {
+    "legacy": "signed", "headroom": "signed", "tanh": "signed", "paired": "signed",
+    "paired_ei": "unit",
+}
+
+
+def reward_scale(name: str | None) -> str:
+    return REWARD_SCALE.get(name or DEFAULT_REWARD, "signed")
 
 DEFAULT_REWARD = "headroom"
 

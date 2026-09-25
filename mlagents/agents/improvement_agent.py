@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from mlagents.control import build_context, get_controller
-from mlagents.control.reward import DEFAULT_REWARD, get_reward_fn
+from mlagents.control.reward import DEFAULT_REWARD, get_reward_fn, reward_scale
 from mlagents.control.base import STRATEGIES
 from mlagents.control.strategy_contract import available_strategies
 from mlagents.utils.extract_text import get_generated_code_from_messages
@@ -54,6 +54,26 @@ def compute_run_state(state: MLState, messages: list, solution_history: list,
         "plateau": min(plateau / max_iterations, 1.0),
         "fail_rate": (failures / executions) if executions else 0.0,
     }
+
+
+def _policz_kolumny_tekstowe(state) -> int | None:
+    """Liczba kolumn nienumerycznych wsrod CECH (bez kolumny celu), z pliku danych.
+
+    Potrzebna, gdy dataset_meta nie dotarlo do stanu - patrz wywolanie
+    available_strategies. Zwraca None, gdy pliku nie ma albo nie da sie go odczytac;
+    wtedy maska zachowuje sie jak dotad.
+    """
+    sciezka = state.get("data_file_path")
+    if not sciezka:
+        return None
+    try:
+        import pandas as pd
+        df = pd.read_csv(sciezka, nrows=500)
+    except Exception:
+        return None
+    cel = state.get("target_column") or state.get("target_variable") or df.columns[-1]
+    cechy = [c for c in df.columns if c != cel]
+    return int(sum(1 for c in cechy if df[c].dtype == object))
 
 
 def log_strategy_decision(state: MLState, record: dict) -> None:
@@ -118,7 +138,8 @@ def improvement_agent_node(state: MLState) -> MLState:
     # posteriorze wybór jest identyczny za każdym razem — kontroler przestaje eksplorować.
     _seed = None if controller_seed is None else int(controller_seed) * 10_000 + current_iteration
     strategy_bandit = get_controller(controller_name, seed=_seed, state=saved_state,
-                                     coverage=state.get("action_coverage", False))
+                                     coverage=state.get("action_coverage", False),
+                                     reward_scale=reward_scale(state.get("reward_fn")))
     print(f"=== KONTROLER: {controller_name} (seed={controller_seed}, kontekstowy={strategy_bandit.contextual}) ===")
     # Prior z dziennika przebiegow (docs/teoria.md, plan A3): tylko przy pierwszym utworzeniu
     # kontrolera w przebiegu (brak zapisanego stanu). Kontekst = rodzina modelu lidera.
@@ -193,7 +214,13 @@ def improvement_agent_node(state: MLState) -> MLState:
         _kod = (get_generated_code_from_messages(messages) or {}).get("generated_code", "") or ""
     except Exception:
         _kod = ""
-    dozwolone, blokady = available_strategies(STRATEGIES, _dm, _kod, _dm.get("n_text_columns"),
+    # Maska zawodzila OTWARCIEM: bez metacech n_text_columns jest None, a blocking_reason
+    # spadal na domyslne pct_categorical = 1,0 i przepuszczal encoding_method. Zamiast
+    # zakladac, liczymy te jedna liczbe z pliku (naglowek + probka, ulamek sekundy).
+    _n_text = _dm.get("n_text_columns")
+    if _n_text is None:
+        _n_text = _policz_kolumny_tekstowe(state)
+    dozwolone, blokady = available_strategies(STRATEGIES, _dm, _kod, _n_text,
                                               trial_log=state.get("trial_log"))
     if blokady:
         for _s, _p in blokady.items():
