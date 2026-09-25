@@ -18,7 +18,7 @@ CONTROLLERS = {
 
 
 def get_controller(name: str, seed: int | None = None, state: dict | None = None,
-                   coverage: bool = True) -> StrategyController:
+                   coverage: bool = False) -> StrategyController:
     if name not in CONTROLLERS:
         raise ValueError(f"Nieznany kontroler '{name}'. Dostępne: {sorted(CONTROLLERS)}")
     try:

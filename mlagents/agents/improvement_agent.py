@@ -118,7 +118,7 @@ def improvement_agent_node(state: MLState) -> MLState:
     # posteriorze wybór jest identyczny za każdym razem — kontroler przestaje eksplorować.
     _seed = None if controller_seed is None else int(controller_seed) * 10_000 + current_iteration
     strategy_bandit = get_controller(controller_name, seed=_seed, state=saved_state,
-                                     coverage=state.get("action_coverage", True))
+                                     coverage=state.get("action_coverage", False))
     print(f"=== KONTROLER: {controller_name} (seed={controller_seed}, kontekstowy={strategy_bandit.contextual}) ===")
     # Prior z dziennika przebiegow (docs/teoria.md, plan A3): tylko przy pierwszym utworzeniu
     # kontrolera w przebiegu (brak zapisanego stanu). Kontekst = rodzina modelu lidera.

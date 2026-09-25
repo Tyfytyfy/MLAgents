@@ -106,7 +106,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 enable_portfolio: bool = True, portfolio_with_scalers: bool = False,
                 reward_fn: str = "headroom", expansion_mode: str = "off",
                 enforce_contract: bool = False, controller_prior: str = "flat",
-                validation_mode: str = "threshold", action_coverage: bool = True) -> dict:
+                validation_mode: str = "threshold", action_coverage: bool = False) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
@@ -218,11 +218,12 @@ def main():
     ap.add_argument("--datasets", nargs="+", default=DEFAULT_DATASETS)
     ap.add_argument("--arms", nargs="+", default=["thompson", "lints"], choices=sorted(ARMS))
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
-    ap.add_argument("--max-iterations", type=int, default=15)
+    ap.add_argument("--max-iterations", type=int, default=25)
     ap.add_argument("--validation", choices=["threshold", "llm"], default="threshold",
                     help="threshold = status z progu bez LLM (domyslnie); llm = ocena tekstowa")
-    ap.add_argument("--no-coverage", action="store_true",
-                    help="bez fazy pokrycia (kazda akcja raz) - polegamy na priorze")
+    ap.add_argument("--coverage", action="store_true",
+                    help="wlacz faze pokrycia (kazda akcja raz). Domyslnie wylaczona: "
+                         "koszt deterministyczny, w replayie remis z czystym TS - teoria.md §9")
     ap.add_argument("--prior", choices=["flat", "log", "llm"], default="flat",
                     help="log = Beta-priory per akcja z dziennika przebiegow (mlagents/control/priors.json)")
     ap.add_argument("--enforce-contract", action="store_true",
@@ -318,7 +319,7 @@ def main():
                                         enforce_contract=args.enforce_contract,
                                         controller_prior=args.prior,
                                         validation_mode=args.validation,
-                                        action_coverage=not args.no_coverage)
+                                        action_coverage=args.coverage)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
                              else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))  # noqa: E501
                     final_state = graph.invoke(state, {"recursion_limit": 400})

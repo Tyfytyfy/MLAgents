@@ -33,7 +33,11 @@ import pandas as pd
 import yaml
 from scipy import stats
 
+from dotenv import load_dotenv
+
 from mlagents.llm import describe, get_llm
+
+load_dotenv()          # klucze API jak w experiments/run_controller_study.py
 from mlagents.meta.features import extract_meta_features
 
 warnings.filterwarnings("ignore")

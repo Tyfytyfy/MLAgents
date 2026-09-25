@@ -15,11 +15,13 @@ class ThompsonController(StrategyController):
     name = "thompson"
     contextual = False
 
-    def __init__(self, seed: int | None = None, coverage: bool = True):
+    def __init__(self, seed: int | None = None, coverage: bool = False):
         super().__init__(seed)
-        # coverage=False: rezygnujemy z gwarantowanej proby kazdej akcji i polegamy na priorze.
-        # Zmierzone: przy 7 dozwolonych akcjach i T=10 pokrycie zjada 7 iteracji, wiec przy
-        # krotkim horyzoncie to najdrozszy element sterowania.
+        # coverage=True wymusza po jednym pociagnieciu kazdej akcji. Domyslnie WYLACZONE:
+        # ma deterministyczny koszt Sigma(mu*-mu_a) = 3,94 jednostki nagrody przy maksymalnym
+        # osiagalnym zysku 3,24 (T=10), a w replayie na zalogowanych nagrodach jest
+        # nierozroznialne od czystego TS na kryterium max (0,613 vs 0,608). Wlasciwa odpowiedzia
+        # na T ~ K jest wiekszy budzet, nie wymuszona eksploracja - docs/teoria.md §9.
         self.coverage = coverage
         k = len(self.strategies)
         self.alpha = np.ones(k)
