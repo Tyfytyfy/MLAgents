@@ -76,6 +76,29 @@ def _normalize(tekst: str) -> str:
     return re.sub(r"\s+", "", bez_kom)
 
 
+def element_signature(kod: str, element: str) -> str:
+    """Znormalizowany podpis DEFINICJI elementu, nie tylko zbioru nazw klas.
+
+    Powod: tryb "pojawia_sie" byl zaimplementowany jako "pojawila sie NOWA nazwa klasy"
+    (rozniica zbiorow). Gdy lider ma juz StackingClassifier, zadna zmiana skladu zespolu -
+    inni czlonkowie, inne wagi, inny meta-model - nie przechodzila, bo zbior nazw sie nie
+    zmienial. Zmierzone na przebiegu 20260926_200345 (vehicle, T=25): akcja 'ensemble'
+    zostala odrzucona 21 razy, a KAZDA z 22 odrzuconych generacji zawierala prawdziwy zespol.
+    To byl falszywy negatyw sedziego, ktory zawyzal nasza wlasna miare awarii wykonawcy.
+
+    Podpis sklada sie z: nazw klas elementu, zbioru modeli (bo sklad zespolu to modele)
+    oraz znormalizowanych linii, w ktorych element wystepuje (bo tam siedza parametry).
+    """
+    wzor = COST_PATTERNS.get(element)
+    if not wzor:
+        return ""
+    linie = [l for l in (kod or "").splitlines() if re.search(wzor, l)]
+    e = components(kod)
+    return "|".join([",".join(sorted(e.get(element) or [])),
+                     ",".join(sorted(e.get("model") or [])),
+                     _normalize("\n".join(linie))])
+
+
 def config_fingerprint(kod: str) -> str:
     """Semantyczny odcisk pipeline'u — niewrażliwy na komentarze i nazwy zmiennych.
 
@@ -356,6 +379,15 @@ def _check_requested(strategia: str, kod_przed: str | None, kod_po: str) -> tupl
     if tryb == "pojawia_sie":
         if po - przed:
             return True, ""
+        # Element juz byl u lidera: akcja jest zrealizowana, gdy zmienila sie jego DEFINICJA
+        # (sklad zespolu, parametry selektora, prog decyzyjny). Bez tego akcja staje sie
+        # niespelnialna w chwili, gdy raz zostala wykonana - a sterownik slusznie wraca do
+        # najlepszej akcji, wiec przy dluzszym budzecie uderza w sciane.
+        if po and kod_przed:
+            if element_signature(kod_po, element) != element_signature(kod_przed, element):
+                return True, ""
+            return False, (f"strategia '{strategia}' nie zmieniła elementu typu '{element}' "
+                           f"— zestaw i definicja bez zmian ({sorted(po)})")
         return False, (f"strategia '{strategia}' wymaga wprowadzenia elementu typu '{element}', "
                        f"a w kodzie nie pojawił się żaden nowy "
                        f"(obecne: {sorted(po) or 'brak'})")
