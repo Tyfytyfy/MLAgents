@@ -7,10 +7,15 @@ StrategyController. Reguła aktualizacji i mapowanie nagrody na [0,1] są te sam
 
 import numpy as np
 
-# Podloga eksploracji. eta = 0 przywraca czysty Thompson (bez gwarancji zbieznosci).
-ETA = 0.10
-
 from mlagents.control.base import StrategyController
+
+# Podloga eksploracji: udzial iteracji, w ktorych wybor jest jednostajny zamiast z posteriora.
+# eta = 0 przywraca czysty Thompson - i wtedy dowod zbieznosci sie nie domyka, bo krok 4
+# wymaga P(u_t = k* | H_t) >= delta > 0 jednostajnie po t. Zmierzone: bez podlogi
+# prawdopodobienstwo slabo wygladajacego ramienia po 200 aktualizacjach = 0,0000;
+# przy eta = 0,10 i K = 9 podloga eta/K = 0,0111, obserwowane 0,0112. Koszt w replayie:
+# -0,003 na rekordzie i -1,7% zebranej poprawy (docs/teoria.md §12-§13).
+ETA = 0.10
 
 
 class ThompsonController(StrategyController):

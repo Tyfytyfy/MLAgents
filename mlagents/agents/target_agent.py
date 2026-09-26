@@ -11,6 +11,7 @@ from mlagents.agent_utils.target_agent_utils import target_agent_prompt
 from mlagents.utils.metric_utils import canonical_metric_name
 from mlagents.state import MLState, TargetAnalysisMessage
 from mlagents.utils.data_utils import get_data_for_llm_analysis
+from mlagents.meta.reachability import check_target
 
 load_dotenv()
 
@@ -78,6 +79,14 @@ def target_agent_node(state: MLState) -> MLState:
             val = float(str(raw).replace(",", "."))
             parsed_result["target_value"] = val / 100.0 if val > 1 else val
             print(f"PROG z celu uzytkownika (model nie podal): {parsed_result['target_value']}")
+    # Osiagalnosc celu: zalozenie 2 twierdzenia o zbieznosci postuluje, ze cel da sie
+    # osiagnac. Sprawdzamy to wobec oszacowania sufitu z przesiewu i RAPORTUJEMY; przyciecie
+    # wlacza --cap-target, bo ciche obnizanie celu uzytkownika byloby zla domyslna decyzja.
+    _cel, _kom = check_target(parsed_result.get("target_value"), state.get("dataset_name"),
+                              cap=bool(state.get("cap_target")))
+    if _kom:
+        print(_kom)
+    parsed_result["target_value"] = _cel
     optimization_config = {
         "primary_metric": canonical_metric_name(parsed_result.get("primary_metric", "accuracy")),
         "metric_direction": parsed_result.get("metric_direction", "maximize"),
