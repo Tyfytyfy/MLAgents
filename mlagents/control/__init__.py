@@ -18,11 +18,14 @@ CONTROLLERS = {
 
 
 def get_controller(name: str, seed: int | None = None, state: dict | None = None,
-                   coverage: bool = False, reward_scale: str = "signed") -> StrategyController:
+                   coverage: bool = False, reward_scale: str = "signed",
+                   eta: float | None = None) -> StrategyController:
     if name not in CONTROLLERS:
         raise ValueError(f"Nieznany kontroler '{name}'. Dostępne: {sorted(CONTROLLERS)}")
-    for kwargs in ({"coverage": coverage, "reward_scale": reward_scale},
-                   {"coverage": coverage}, {}):
+    wspolne = {"coverage": coverage, "reward_scale": reward_scale}
+    if eta is not None:
+        wspolne["eta"] = float(eta)
+    for kwargs in (wspolne, {"coverage": coverage}, {}):
         try:
             ctrl = CONTROLLERS[name](seed=seed, **kwargs)
             break

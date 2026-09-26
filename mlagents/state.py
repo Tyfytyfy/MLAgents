@@ -188,5 +188,6 @@ class MLState(TypedDict):
     enforce_contract: Optional[bool]
     controller_prior: Optional[str]
     action_coverage: Optional[bool]   # False = bez gwarantowanej proby kazdej akcji
+    eta: Optional[float]              # podloga eksploracji; None = domyslna ETA
     validation_mode: Optional[str]   # 'threshold' = status z progu, bez LLM; 'llm' = ocena tekstowa   # 'log' = Beta-priory z analysis/priors_from_log.py
     prescreen: Optional[bool]

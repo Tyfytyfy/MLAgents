@@ -106,7 +106,8 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 enable_portfolio: bool = True, portfolio_with_scalers: bool = False,
                 reward_fn: str = "headroom", expansion_mode: str = "off",
                 enforce_contract: bool = False, controller_prior: str = "flat",
-                validation_mode: str = "threshold", action_coverage: bool = False) -> dict:
+                validation_mode: str = "threshold", action_coverage: bool = False,
+                eta: float | None = None) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
@@ -115,6 +116,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "enforce_contract": enforce_contract,
         "controller_prior": controller_prior,
         "action_coverage": action_coverage,
+        "eta": eta,
         "validation_mode": validation_mode,
         "data_summary": create_data_summary_from_string(df.to_csv(index=False)),
         "user_objective": cfg["objective"],
@@ -221,6 +223,10 @@ def main():
     ap.add_argument("--max-iterations", type=int, default=25)
     ap.add_argument("--validation", choices=["threshold", "llm"], default="threshold",
                     help="threshold = status z progu bez LLM (domyslnie); llm = ocena tekstowa")
+    ap.add_argument("--eta", type=float, default=None,
+                    help="podloga eksploracji: z prawdopodobienstwem eta wybor jednostajny "
+                         "z A(D). Domyslnie 0,10 (mlagents/control/thompson.ETA); 0 = czysty "
+                         "Thompson bez gwarancji zbieznosci - docs/teoria.md §12")
     ap.add_argument("--coverage", action="store_true",
                     help="wlacz faze pokrycia (kazda akcja raz). Domyslnie wylaczona: "
                          "koszt deterministyczny, w replayie remis z czystym TS - teoria.md §9")
@@ -321,7 +327,7 @@ def main():
                                         enforce_contract=args.enforce_contract,
                                         controller_prior=args.prior,
                                         validation_mode=args.validation,
-                                        action_coverage=args.coverage)
+                                        action_coverage=args.coverage, eta=args.eta)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
                              else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))  # noqa: E501
                     final_state = graph.invoke(state, {"recursion_limit": 400})

@@ -7,6 +7,9 @@ StrategyController. Reguła aktualizacji i mapowanie nagrody na [0,1] są te sam
 
 import numpy as np
 
+# Podloga eksploracji. eta = 0 przywraca czysty Thompson (bez gwarancji zbieznosci).
+ETA = 0.10
+
 from mlagents.control.base import StrategyController
 
 
@@ -16,7 +19,7 @@ class ThompsonController(StrategyController):
     contextual = False
 
     def __init__(self, seed: int | None = None, coverage: bool = False,
-                 reward_scale: str = "signed"):
+                 reward_scale: str = "signed", eta: float = ETA):
         super().__init__(seed)
         # "signed": nagroda w [-1,1], mapowana przez (r+1)/2. "unit": nagroda juz w [0,1]
         # (paired_ei), mapowanie bylo by bledem - patrz reward.REWARD_SCALE.
@@ -27,6 +30,7 @@ class ThompsonController(StrategyController):
         # nierozroznialne od czystego TS na kryterium max (0,613 vs 0,608). Wlasciwa odpowiedzia
         # na T ~ K jest wiekszy budzet, nie wymuszona eksploracja - docs/teoria.md §9.
         self.coverage = coverage
+        self.eta = float(eta)
         k = len(self.strategies)
         self.alpha = np.ones(k)
         self.beta = np.ones(k)
@@ -43,6 +47,15 @@ class ThompsonController(StrategyController):
         untried = [i for i in idx if abs(self.alpha[i] + self.beta[i] - 2.0) < 1e-9]
         if untried and self.coverage:
             return self.strategies[untried[int(self.rng.randint(len(untried)))]]
+        # Podloga eksploracji: z prawdopodobienstwem eta wybor jednostajny z A(D).
+        # Daje P(u_t = k* | H_t) >= eta / |A(D)| w KAZDEJ chwili. Czysty TS tego nie
+        # spelnia - jego celem jest P -> 0 dla ramion, ktore wygladaja slabo - a bez tej
+        # podlogi krok 4 dowodu zbieznosci nie przechodzi (patrz docs/teoria.md §12).
+        # Koszt zmierzony w replayu: eta = 0,10 to -0,003 na rekordzie i -1,7% zebranej
+        # poprawy. Faza pokrycia "kazda akcja raz" NIE zastepuje tej podlogi: placi caly
+        # koszt eksploracji z gory i po przejsciu nie daje zadnej gwarancji na krok.
+        if self.eta > 0 and self.rng.rand() < self.eta:
+            return self.strategies[idx[int(self.rng.randint(len(idx)))]]
         samples = [self.rng.beta(self.alpha[i], self.beta[i]) for i in idx]
         return self.strategies[idx[int(np.argmax(samples))]]
 
