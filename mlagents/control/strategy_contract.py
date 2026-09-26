@@ -146,10 +146,19 @@ STRATEGY_FIELD = {
 }
 
 # Ile ROZNYCH wartosci pola trzeba wyprobowac, zeby uznac strategie za wyczerpana.
-# Liczby odpowiadaja rdzeniowi przestrzeni z surrogate/space.py (5 skalerow, 4 selekcje,
-# 4 przeprobkowania, 6 modeli); kodowanie nie ma rdzenia, wiec prog umowny.
-EXHAUSTION_THRESHOLD = {"skaler": 5, "sampler": 4, "selekcja": 4, "model": 6, "koder": 3,
-                        "decyzja": 3, "zespol": 3}
+# Wyczerpanie ma sens TYLKO dla pol o malej, skonczonej przestrzeni: nie ma po co prosic
+# o piaty skaler, gdy jest ich piec. Dla pol o przestrzeni nieograniczonej (sklad zespolu,
+# model z calego ekosystemu, prog decyzyjny) wyczerpanie jest bledem - None wylacza regule.
+#
+# Zmierzone na przebiegu 20260926_181734 (vehicle, T=25): progi skalibrowane dla T=10
+# udusily pule. Od 12. wywolania sterownika do konca - czyli przez 14 z 25 iteracji -
+# zostaly TRZY akcje, a wsrod zablokowanych byla 'ensemble', czyli akcja o najwyzszym
+# E[r+] = 0,455. Iteracje 21-25 to same HYPERPARAMETERS, bo nie bylo z czego wybierac.
+# Rekord 0,7742 wobec 0,8366 z wczesniejszych przebiegow na tym zbiorze.
+EXHAUSTION_THRESHOLD = {"skaler": 5, "sampler": 4, "selekcja": 4, "koder": 3,
+                        "model": None,      # portfel otwarty: caly ekosystem, nie szesc klas
+                        "zespol": None,     # sklad, wagi, voting/stacking - kombinatorycznie duze
+                        "decyzja": 8}       # progi i priory klas: ciagle, wiec prog wysoki
 
 
 def tried_values(trial_log: list | None, field: str) -> set[str]:
@@ -175,14 +184,22 @@ def exhausted_reason(strategia: str, trial_log: list | None) -> str | None:
     field = STRATEGY_FIELD.get(strategia)
     if not field:
         return None
-    seen = tried_values(trial_log, field)
     prog = EXHAUSTION_THRESHOLD.get(field, 4)
+    if prog is None:                 # pole o przestrzeni nieograniczonej - nie wyczerpuje sie
+        return None
+    seen = tried_values(trial_log, field)
     if len(seen) >= prog:
         return f"wyczerpane: sprawdzono juz {len(seen)} wartosci pola {field}"
     return None
 
 
-INFEASIBLE_AFTER = 2       # po tylu zazadaniach bez zadnej wartosci pola uznajemy za pusta
+# Po tylu WYKONANYCH probach bez zadnej wartosci pola uznajemy akcje za pusta. Liczymy tylko
+# proby, ktore sie wykonaly i dostaly wynik: gdy kod padl, nie dowiedzielismy sie niczego
+# o wykonalnosci akcji, a jedynie o wykonawcy. Mieszanie tych dwoch rzeczy jest doklanie tym
+# bledem, przed ktorym ostrzega §3 (bandyta z niedoskonalym wykonawca) - i popelnilem go
+# w pierwszej wersji: na przebiegu 20260926_181734 'decision_rule' zostalo uznane za
+# niewykonalne po dwoch probach, z ktorych zadna nie dala wyniku.
+INFEASIBLE_AFTER = 3
 
 
 def infeasible_reason(strategia: str, trial_log: list | None) -> str | None:
@@ -201,13 +218,14 @@ def infeasible_reason(strategia: str, trial_log: list | None) -> str | None:
     pola = STRICT_ALLOWED.get(strategia) or set()
     if not pola:                       # HYPERPARAMETERS zmienia wartosci, nie zestaw klas
         return None
-    zazadane = [e for e in (trial_log or []) if e.get("strategy") == strategia]
-    if len(zazadane) < INFEASIBLE_AFTER:
+    wykonane = [e for e in (trial_log or [])
+                if e.get("strategy") == strategia and e.get("accuracy") is not None]
+    if len(wykonane) < INFEASIBLE_AFTER:
         return None
     for field in pola:
         if tried_values(trial_log, field) - {"brak", ""}:
             return None                # pole kiedykolwiek przyjelo wartosc - wykonalna
-    return (f"niewykonalna: {len(zazadane)} zazadan, a pole "
+    return (f"niewykonalna: {len(wykonane)} wykonanych prob, a pole "
             f"{'/'.join(sorted(pola))} ani razu nie przyjelo wartosci")
 
 
