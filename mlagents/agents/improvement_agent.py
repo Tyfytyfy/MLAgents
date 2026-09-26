@@ -277,8 +277,12 @@ def improvement_agent_node(state: MLState) -> MLState:
             f = ((snap or {}).get("model_metrics") or {}).get("folds") or []
             return [x.get("accuracy") for x in f] if f and all("accuracy" in x for x in f) else None
         best_snap = max(prior_history, key=lambda s: s.get("accuracy", 0)) if prior_history else None
+        # Wektory foldow potrzebuja OBA warianty sparowane. Bez tego paired_ei spada do tanh
+        # i tracimy redukcje wariancji 2 sigma^2 (1-rho)/n, czyli caly powod jego istnienia.
+        # Zmierzone na przebiegach 20260926_181734 i _200345: kazda nagroda miala wariant
+        # 'paired->tanh (brak foldow)->ei', bo warunek sprawdzal tylko "paired".
         reward_kwargs = {}
-        if reward_name == "paired":
+        if reward_name in ("paired", "paired_ei"):
             reward_kwargs = {"current_folds": _folds(solution_history[-1] if solution_history else None),
                              "best_folds": _folds(best_snap)}
         reward, detale = get_reward_fn(reward_name)(
@@ -295,9 +299,23 @@ def improvement_agent_node(state: MLState) -> MLState:
 
         prev_context = state.get("last_context")
         prev_context = np.array(prev_context, dtype=float) if prev_context else context_now
-        if not metrics_missing:
+        # Zgodnosc wykonania: kontrakt z ostatniego wpisu dziennika prob. Gdy akcja NIE zostala
+        # zrealizowana, o jej jakosci nie dowiedzielismy sie niczego - dowiedzielismy sie
+        # o wykonawcy (docs/teoria.md §3, §15). Karanie jakosci za awarie wykonawcy zaniza
+        # posterior najlepszej akcji: zmierzone 7 x beta+=1 dla 'ensemble' na przebiegu
+        # 20260926_200345, srednia posteriora 0,25 zamiast 0,87.
+        _ostatni = (state.get("trial_log") or [{}])[-1]
+        _contract_ok = _ostatni.get("contract_ok")
+        _zrealizowana = _contract_ok is not False          # None = brak kontraktu dla tej akcji
+        if hasattr(strategy_bandit, "update_compliance"):
+            strategy_bandit.update_compliance(executed_strategy, _zrealizowana)
+        if not metrics_missing and _zrealizowana:
             strategy_bandit.update(executed_strategy, reward, prev_context)
             print(f"Zaktualizowano kontroler: {executed_strategy} nagrodą {reward:.3f}")
+        elif not metrics_missing:
+            print(f"POMIJAM uczenie jakości: kontrakt dla {executed_strategy} niespełniony — "
+                  f"nagroda {reward:+.3f} nie jest jej przypisywana, rośnie tylko licznik "
+                  f"niezgodności wykonania")
 
         state["no_op_notes"] = no_op_notes
 

@@ -39,6 +39,14 @@ class ThompsonController(StrategyController):
         k = len(self.strategies)
         self.alpha = np.ones(k)
         self.beta = np.ones(k)
+        # Osobny posterior ZGODNOSCI WYKONANIA (epsilon_a z docs/teoria.md §3). Gdy kontrakt
+        # nie zostal spelniony, o jakosci akcji nie dowiedzielismy sie NICZEGO - dowiedzielismy
+        # sie o wykonawcy. Mieszanie tych dwoch rzeczy karalo najlepsza akcje za cudza porazke:
+        # na przebiegu 20260926_200345 'ensemble' dostalo 7 x beta+=1 za iteracje, w ktorych
+        # generator odtworzyl ten sam zespol, wiec srednia posteriora spadla z ~0,87 do ~0,25.
+        # Wybor uzywa iloczynu theta~ * eps~, czyli wartosci efektywnej mu~_a z Lematu 3.1.
+        self.eps_alpha = np.ones(k)
+        self.eps_beta = np.ones(k)
 
     def select(self, context=None, allowed=None) -> str:
         idx = [i for i, s in enumerate(self.strategies) if allowed is None or s in allowed]
@@ -61,7 +69,11 @@ class ThompsonController(StrategyController):
         # koszt eksploracji z gory i po przejsciu nie daje zadnej gwarancji na krok.
         if self.eta > 0 and self.rng.rand() < self.eta:
             return self.strategies[idx[int(self.rng.randint(len(idx)))]]
-        samples = [self.rng.beta(self.alpha[i], self.beta[i]) for i in idx]
+        # Thompson na wartosci EFEKTYWNEJ: jakosc akcji razy prawdopodobienstwo, ze wykonawca
+        # ja zrealizuje. Akcja swietna, ale niewykonalna przez generatora, przestaje wygrywac
+        # losowania - i to bez zadnej staloj z reki, bo oba czynniki sa uczone z danych.
+        samples = [self.rng.beta(self.alpha[i], self.beta[i])
+                   * self.rng.beta(self.eps_alpha[i], self.eps_beta[i]) for i in idx]
         return self.strategies[idx[int(np.argmax(samples))]]
 
     def update(self, strategy: str, reward: float, context=None) -> None:
@@ -73,8 +85,19 @@ class ThompsonController(StrategyController):
         self.alpha[i] += normalized
         self.beta[i] += (1 - normalized)
 
+    def update_compliance(self, strategy: str, ok: bool) -> None:
+        """Uczy posterior zgodnosci wykonania. ok=False nie dotyka posteriora jakosci."""
+        if strategy not in self.strategies:
+            return
+        i = self.strategies.index(strategy)
+        if ok:
+            self.eps_alpha[i] += 1.0
+        else:
+            self.eps_beta[i] += 1.0
+
     def to_dict(self) -> dict:
-        return {"controller": self.name, "alpha": self.alpha.tolist(), "beta": self.beta.tolist()}
+        return {"controller": self.name, "alpha": self.alpha.tolist(), "beta": self.beta.tolist(),
+                "eps_alpha": self.eps_alpha.tolist(), "eps_beta": self.eps_beta.tolist()}
 
     def apply_prior(self, prior: dict) -> None:
         """prior: {akcja: [alpha, beta]} - z analysis/priors_from_log.py. Nadpisuje Beta(1,1)
@@ -87,7 +110,7 @@ class ThompsonController(StrategyController):
     def from_dict(self, d: dict) -> None:
         # stan zapisany przy innej liczbie akcji (np. sprzed dodania derived_features /
         # decision_rule): przenosimy wspolny prefiks, nowe akcje zostaja z priorem
-        for key in ("alpha", "beta"):
+        for key in ("alpha", "beta", "eps_alpha", "eps_beta"):
             if key in d:
                 saved = np.array(d[key], dtype=float)
                 cur = getattr(self, key)
