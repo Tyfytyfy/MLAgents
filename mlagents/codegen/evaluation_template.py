@@ -23,6 +23,19 @@ import re
 N_SPLITS = 10
 RANDOM_SEED = 42
 
+# Protokol 6:2:2 - zbior testowy odlozony raz, dotykany raz. Uzywany w plan_porownania.md,
+# zeby porownanie z SELA i z Agentic Search Spaces szlo po tym samym podziale co u nich.
+#
+# Uwaga projektowa: sam pojedynczy podzial dev odebralby nam wektory foldow, a na nich opiera
+# sie nagroda sparowana (docs/teoria.md §2: wariancja 2 sigma^2 (1-rho)/n zamiast 2 sigma^2/n).
+# Dlatego wewnatrz czesci train+dev (80%) nadal dziala walidacja krzyzowa: daje sygnal do
+# WYBORU i wektory foldow, a zbior testowy zostaje nietkniety do konca przebiegu. Jest to
+# bogatsza procedura selekcji niz jednorazowy dev i tak trzeba to raportowac - nie ukrywac.
+TEST_FRACTION = 0.2
+N_SPLITS_INNER = 4          # 4 foldy po 80% zbioru = po 20% calosci, czyli skala jak dev
+PROTOCOL_CV10 = "cv10"
+PROTOCOL_622 = "holdout622"
+
 # Sekcje odbierane generatorowi — ich treść jest zawsze zastępowana.
 MANAGED_SECTIONS = ("DATA_SPLITTING", "MODEL_TRAINING", "PREDICTION")
 
@@ -130,6 +143,128 @@ except Exception as _exc:
 """
 
 
+TEST_HOLDOUT_BODY = """# --- FIXED EVALUATION PROTOCOL 6:2:2 - generated, not written by the model ---
+# Zbior testowy (20%) odlozony PRZED czymkolwiek i dotykany RAZ, na samym koncu.
+# Sygnal do wyboru pochodzi z walidacji krzyzowej po pozostalych 80% - stad wektory foldow,
+# ktorych potrzebuje nagroda sparowana. `model` musi byc NIEWYTRENOWANY.
+from sklearn.base import clone as _clone
+from sklearn.model_selection import StratifiedKFold as _StratifiedKFold
+from sklearn.model_selection import train_test_split as _tts
+import json as _json
+from sklearn.metrics import (
+    confusion_matrix as _confusion_matrix,
+    accuracy_score as _accuracy_score,
+    precision_score as _precision_score,
+    recall_score as _recall_score,
+    f1_score as _f1_score,
+    roc_auc_score as _roc_auc_score,
+)
+import numpy as _np
+import pandas as _pd
+
+_X_all, _y_all = X, y
+_idx_all = _np.arange(len(_y_all))
+_idx_sel, _idx_test = _tts(_idx_all, test_size={test_fraction}, random_state={split_seed},
+                           stratify=_np.asarray(_y_all))
+_take = lambda _D, _i: (_D.iloc[_i] if hasattr(_D, "iloc") else _D[_i])
+_X_sel, _y_sel = _take(_X_all, _idx_sel), _take(_y_all, _idx_sel)
+_X_test, _y_test = _take(_X_all, _idx_test), _take(_y_all, _idx_test)
+print(f"PROTOCOL 6:2:2 - wybor na {{len(_idx_sel)}} wierszach, test odlozony {{len(_idx_test)}}")
+
+_cv = _StratifiedKFold(n_splits={n_splits}, shuffle=True, random_state={seed})
+_fold_scores = []
+_true_parts, _pred_parts, _idx_parts = [], [], []
+
+for _fold, (_tr, _te) in enumerate(_cv.split(_X_sel, _y_sel), 1):
+    _X_tr, _X_te = _take(_X_sel, _tr), _take(_X_sel, _te)
+    _y_tr, _y_te = _take(_y_sel, _tr), _take(_y_sel, _te)
+
+    _est = _clone(model)
+    _est.fit(_X_tr, _y_tr)
+    _pred = _est.predict(_X_te)
+
+    _acc = _accuracy_score(_y_te, _pred)
+    _prec = _precision_score(_y_te, _pred, average="weighted", zero_division=0)
+    _rec = _recall_score(_y_te, _pred, average="weighted", zero_division=0)
+    _f1 = _f1_score(_y_te, _pred, average="weighted", zero_division=0)
+    try:
+        _proba = _est.predict_proba(_X_te)
+        _auc = (_roc_auc_score(_y_te, _proba[:, 1]) if _proba.shape[1] == 2
+                else _roc_auc_score(_y_te, _proba, multi_class="ovr", average="weighted"))
+    except Exception:
+        _auc = 0.0
+
+    _fold_scores.append((_acc, _prec, _rec, _f1, _auc))
+    _true_parts.append(_np.asarray(_y_te))
+    _pred_parts.append(_np.asarray(_pred))
+    _idx_parts.append(_np.asarray(_idx_sel)[_te])
+    print(f"Fold {{_fold}} Accuracy: {{_acc}}")
+    print(f"Fold {{_fold}} Precision: {{_prec}}")
+    print(f"Fold {{_fold}} Recall: {{_rec}}")
+    print(f"Fold {{_fold}} F1 Score: {{_f1}}")
+    print(f"Fold {{_fold}} ROC AUC: {{_auc}}")
+
+_means = _np.array(_fold_scores).mean(axis=0)
+print(f"Accuracy: {{_means[0]}}")
+print(f"Precision: {{_means[1]}}")
+print(f"Recall: {{_means[2]}}")
+print(f"F1 Score: {{_means[3]}}")
+print(f"ROC AUC: {{_means[4]}}")
+print(f"Fold std: {{_np.array(_fold_scores)[:, 0].std()}}")
+
+_all_true = _np.concatenate(_true_parts)
+_all_pred = _np.concatenate(_pred_parts)
+_labels = sorted(set(_all_true.tolist()))
+_rec_pc = _recall_score(_all_true, _all_pred, labels=_labels, average=None, zero_division=0)
+print("PER_CLASS_JSON: " + _json.dumps({{
+    "recall": {{str(_l): round(float(_r), 4) for _l, _r in zip(_labels, _rec_pc)}},
+    "support": {{str(_l): int((_all_true == _l).sum()) for _l in _labels}},
+}}))
+_cm = _confusion_matrix(_all_true, _all_pred, labels=_labels)
+_conf = [[str(_a), str(_b), int(_cm[_i][_j])]
+         for _i, _a in enumerate(_labels) for _j, _b in enumerate(_labels)
+         if _i != _j and _cm[_i][_j] > 0]
+_conf.sort(key=lambda _r: -_r[2])
+print("CONFUSION_JSON: " + _json.dumps(_conf[:5]))
+try:
+    _oof = _pd.DataFrame({{"row": _np.concatenate(_idx_parts),
+                          "y_true": _all_true, "y_pred": _all_pred}}).sort_values("row")
+    _oof.to_csv("oof_predictions.csv", index=False)
+except Exception as _exc:
+    print(f"OOF not saved: {{_exc}}")
+
+# --- ZBIOR TESTOWY: jedno dopasowanie na calych 80%, jedna ocena. Wypisywany jako JSON,
+# zeby parser metryk glownych go NIE przechwycil - petla nie moze optymalizowac pod test.
+try:
+    _final = _clone(model)
+    _final.fit(_X_sel, _y_sel)
+    _tp = _final.predict(_X_test)
+    _t_acc = float(_accuracy_score(_y_test, _tp))
+    _t_f1w = float(_f1_score(_y_test, _tp, average="weighted", zero_division=0))
+    _t_f1b = float(_f1_score(_y_test, _tp, average="binary", zero_division=0)) if len(_labels) == 2 else None
+    try:
+        _pr = _final.predict_proba(_X_test)
+        _t_auc = float(_roc_auc_score(_y_test, _pr[:, 1]) if _pr.shape[1] == 2
+                       else _roc_auc_score(_y_test, _pr, multi_class="ovr", average="weighted"))
+        # ECE: kalibracja, 10 kubelkow na pewnosci predykcji
+        _conf_max = _pr.max(axis=1)
+        _ok = (_np.asarray(_tp) == _np.asarray(_y_test)).astype(float)
+        _bins = _np.clip((_conf_max * 10).astype(int), 0, 9)
+        _ece = float(sum(abs(_ok[_bins == _b].mean() - _conf_max[_bins == _b].mean())
+                         * (_bins == _b).sum() / len(_bins)
+                         for _b in range(10) if (_bins == _b).sum() > 0))
+    except Exception:
+        _t_auc, _ece = None, None
+    print("TEST_JSON: " + _json.dumps({{"n_test": int(len(_idx_test)), "accuracy": _t_acc,
+                                       "f1_weighted": _t_f1w, "f1_binary": _t_f1b,
+                                       "roc_auc": _t_auc, "ece": _ece}}))
+    _pd.DataFrame({{"row": _idx_test, "y_true": _np.asarray(_y_test),
+                   "y_pred": _np.asarray(_tp)}}).to_csv("test_predictions.csv", index=False)
+except Exception as _exc:
+    print(f"TEST_JSON: {{_json.dumps({{'error': str(_exc)[:200]}})}}")
+"""
+
+
 def _section_pattern(name: str) -> re.Pattern:
     return re.compile(
         rf"(^[ \t]*#\s*===\s*{name}_START\s*===[ \t]*\n)(.*?)(^[ \t]*#\s*===\s*{name}_END\s*===)",
@@ -137,23 +272,30 @@ def _section_pattern(name: str) -> re.Pattern:
     )
 
 
-def canonical_bodies(n_splits: int = N_SPLITS, seed: int = RANDOM_SEED) -> dict[str, str]:
+def canonical_bodies(n_splits: int = N_SPLITS, seed: int = RANDOM_SEED,
+                    protocol: str = PROTOCOL_CV10, split_seed: int = RANDOM_SEED) -> dict[str, str]:
+    if protocol == PROTOCOL_622:
+        pred = TEST_HOLDOUT_BODY.format(n_splits=N_SPLITS_INNER, seed=seed,
+                                        test_fraction=TEST_FRACTION, split_seed=split_seed)
+    else:
+        pred = PREDICTION_BODY.format(n_splits=n_splits, seed=seed)
     return {
         "DATA_SPLITTING": DATA_SPLITTING_BODY,
         "MODEL_TRAINING": MODEL_TRAINING_BODY,
-        "PREDICTION": PREDICTION_BODY.format(n_splits=n_splits, seed=seed),
+        "PREDICTION": pred,
     }
 
 
 def enforce_evaluation_protocol(code: str, n_splits: int = N_SPLITS,
-                                seed: int = RANDOM_SEED) -> tuple[str, list[str]]:
+                                seed: int = RANDOM_SEED, protocol: str = PROTOCOL_CV10,
+                                split_seed: int = RANDOM_SEED) -> tuple[str, list[str]]:
     """Zastępuje sekcje ewaluacyjne treścią kanoniczną.
 
     Zwraca (kod_po_podmianie, lista_podmienionych_sekcji). Sekcje nieobecne w kodzie
     są zgłaszane jako brakujące przez `missing_sections`.
     """
     replaced = []
-    for name, body in canonical_bodies(n_splits, seed).items():
+    for name, body in canonical_bodies(n_splits, seed, protocol, split_seed).items():
         pattern = _section_pattern(name)
         if not pattern.search(code):
             continue

@@ -19,7 +19,7 @@ from mlagents.control.strategy_contract import (STRATEGY_SECTION, contract_feedb
                                                  config_fingerprint, check_contract,
                                                  extract_section_body)
 from mlagents.state import MLState, CodeExecutionMessage
-from mlagents.codegen.evaluation_template import (enforce_evaluation_protocol,
+from mlagents.codegen.evaluation_template import (PROTOCOL_CV10, enforce_evaluation_protocol,
                                                   missing_sections)
 from mlagents.utils.smoke_run import smoke_run
 from mlagents.utils.static_check import check_code as check_code_statically
@@ -97,7 +97,9 @@ def code_executor_agent_node(state: MLState) -> MLState:
     # wygenerowanych plików raportowało liczbę obciążoną, a trzy różne protokoły
     # współistniały w jednym przebiegu (przebieg 20260828_212631, 116 plików).
     if state.get("enforce_protocol", True):
-        generated_code, replaced = enforce_evaluation_protocol(generated_code)
+        generated_code, replaced = enforce_evaluation_protocol(
+            generated_code, protocol=state.get("protocol") or PROTOCOL_CV10,
+            split_seed=int(state.get("split_seed") or 42))
         missing = missing_sections(generated_code)
         if replaced:
             print(f"=== PROTOKÓŁ NARZUCONY: {', '.join(replaced)} ===")
@@ -650,6 +652,10 @@ def extract_metrics_from_output(output: str) -> dict:
                 metrics["per_class"] = _json.loads(_line.split(":", 1)[1].strip())
             elif _line.startswith("CONFUSION_JSON:"):
                 metrics["confusions"] = _json.loads(_line.split(":", 1)[1].strip())
+            elif _line.startswith("TEST_JSON:"):
+                # Protokol 6:2:2: wynik na zbiorze testowym, dotknietym RAZ. Czytany osobno
+                # i NIE trafia do metryki glownej - inaczej petla optymalizowalaby pod test.
+                metrics["test"] = _json.loads(_line.split(":", 1)[1].strip())
             elif _line.lower().startswith("fold std:"):
                 metrics["fold_std"] = float(_line.split(":", 1)[1].strip())
         except Exception:

@@ -107,7 +107,8 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 reward_fn: str = "headroom", expansion_mode: str = "off",
                 enforce_contract: bool = False, controller_prior: str = "flat",
                 validation_mode: str = "threshold", action_coverage: bool = False,
-                eta: float | None = None, cap_target: bool = False) -> dict:
+                eta: float | None = None, cap_target: bool = False,
+                protocol: str = "cv10", split_seed: int = 42) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
@@ -118,6 +119,8 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "action_coverage": action_coverage,
         "eta": eta,
         "cap_target": cap_target,
+        "protocol": protocol,
+        "split_seed": split_seed,
         "validation_mode": validation_mode,
         "data_summary": create_data_summary_from_string(df.to_csv(index=False)),
         "user_objective": cfg["objective"],
@@ -206,6 +209,18 @@ def summarize(final_state: dict, cfg: dict, arm: str, seed: int) -> dict:
         "recall": metrics.get("recall"),
         "f1_score": metrics.get("f1_score"),
         "roc_auc": metrics.get("roc_auc"),
+        # Protokol 6:2:2: wynik na zbiorze testowym, dotknietym raz. Trzymany osobno od
+        # metryk selekcji, zeby nie dalo sie ich pomylic w analizie. ECE liczone w szablonie.
+        "test_accuracy": (metrics.get("test") or {}).get("accuracy"),
+        "test_f1_weighted": (metrics.get("test") or {}).get("f1_weighted"),
+        "test_f1_binary": (metrics.get("test") or {}).get("f1_binary"),
+        "test_roc_auc": (metrics.get("test") or {}).get("roc_auc"),
+        "test_ece": (metrics.get("test") or {}).get("ece"),
+        "test_n": (metrics.get("test") or {}).get("n_test"),
+        "selection_minus_test": (
+            round(metrics["accuracy"] - metrics["test"]["accuracy"], 6)
+            if metrics.get("accuracy") is not None
+            and (metrics.get("test") or {}).get("accuracy") is not None else None),
         "iterations": final_state.get("iteration_count", 0),
         "successful_executions": successes,
         "failed_executions": failures,
@@ -224,6 +239,13 @@ def main():
     ap.add_argument("--max-iterations", type=int, default=25)
     ap.add_argument("--validation", choices=["threshold", "llm"], default="threshold",
                     help="threshold = status z progu bez LLM (domyslnie); llm = ocena tekstowa")
+    ap.add_argument("--protocol", choices=["cv10", "holdout622"], default="cv10",
+                    help="cv10 = 10-fold po calym zbiorze (domyslny). holdout622 = zbior "
+                         "testowy 20%% odlozony i dotykany raz, wybor przez 4-fold po "
+                         "pozostalych 80%% - protokol z plan_porownania.md rozdz. 3")
+    ap.add_argument("--split-seed", type=int, default=42,
+                    help="ziarno podzialu na zbior testowy w protokole holdout622; "
+                         "ROZNE od ziarna sterownika, bo to osobne zrodlo zmiennosci")
     ap.add_argument("--cap-target", action="store_true",
                     help="przytnij cel do oszacowania sufitu zbioru (przesiew + margines), "
                          "gdy go przekracza. Domyslnie tylko raport - docs/teoria.md §13")
@@ -332,7 +354,8 @@ def main():
                                         controller_prior=args.prior,
                                         validation_mode=args.validation,
                                         action_coverage=args.coverage, eta=args.eta,
-                                        cap_target=args.cap_target)
+                                        cap_target=args.cap_target, protocol=args.protocol,
+                                        split_seed=args.split_seed)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
                              else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))  # noqa: E501
                     final_state = graph.invoke(state, {"recursion_limit": 400})

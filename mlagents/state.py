@@ -190,5 +190,7 @@ class MLState(TypedDict):
     action_coverage: Optional[bool]   # False = bez gwarantowanej proby kazdej akcji
     eta: Optional[float]              # podloga eksploracji; None = domyslna ETA
     cap_target: Optional[bool]        # przytnij cel do sufitu zbioru
+    protocol: Optional[str]           # "cv10" (domyslny) albo "holdout622"
+    split_seed: Optional[int]         # ziarno podzialu na test (protokol 6:2:2)
     validation_mode: Optional[str]   # 'threshold' = status z progu, bez LLM; 'llm' = ocena tekstowa   # 'log' = Beta-priory z analysis/priors_from_log.py
     prescreen: Optional[bool]
