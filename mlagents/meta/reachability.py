@@ -1,11 +1,11 @@
 """Czy cel uzytkownika jest w ogole osiagalny na tym zbiorze.
 
-Zalozenie 2 twierdzenia o zbieznosci (docs/teoria.md §12) mowi, ze dopoki cel nie jest
+Zalozenie 2 twierdzenia o zbieznosci (docs/czytaj/08_teoria.md §12) mowi, ze dopoki cel nie jest
 osiagniety, istnieje akcja poprawiajaca wynik. To zalozenie POSTULUJE osiagalnosc celu:
 jesli uzytkownik zada 99% na zbiorze, ktorego sufit jest okolo 88%, jest ono falszywe,
 a petla przepala caly budzet na cel, ktorego nie da sie dosiegnac.
 
-Zmierzone (docs/teoria.md §13): prawdopodobienstwo p, ze najlepsza akcja poprawi rekord,
+Zmierzone (docs/czytaj/08_teoria.md §13): prawdopodobienstwo p, ze najlepsza akcja poprawi rekord,
 jest niemal liniowa funkcja zapasu do sufitu - korelacja Pearsona 0,975 na czterech zbiorach
 (cmc 0,009 -> p 0,255; vehicle 0,091 -> p 0,714). Zapas nie jest wiec ciekawostka
 organizacyjna, tylko wielkoscia, od ktorej zalezy sama teza.
@@ -62,7 +62,7 @@ def check_target(target: float | None, dataset: str | None,
                         f"+ margines {MARGIN:.2f} = {gorny:.3f}; zapas {zapas:+.3f}")
     kom = (f"OSIAGALNOSC: cel {target:.3f} PRZEKRACZA sufit {sufit:.3f} ({zrodlo}) "
            f"+ margines {MARGIN:.2f} = {gorny:.3f} o {-zapas:.3f}. Zalozenie 2 twierdzenia "
-           f"o zbieznosci jest tu falszywe (docs/teoria.md §12)")
+           f"o zbieznosci jest tu falszywe (docs/czytaj/08_teoria.md §12)")
     if cap:
         return gorny, kom + f" - przycinam cel do {gorny:.3f} (--cap-target)"
     return target, kom + " - nie przycinam; wlacz --cap-target, zeby przyciac"

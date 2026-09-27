@@ -2,7 +2,7 @@
 
 Formalnie: to jest wylacznie prior Beta na ramionach. Thompson z informatywnym priorem ma te
 same gwarancje co z Beta(1,1) — prior przesuwa punkt startu, nie zmienia reguly decyzyjnej ani
-dowodu (docs/teoria.md §3, §4). To rozni sie zasadniczo od pomyslu "LLM daje nagrode":
+dowodu (docs/czytaj/08_teoria.md §3, §4). To rozni sie zasadniczo od pomyslu "LLM daje nagrode":
 nagroda jest sygnalem uczacym i musi byc odtwarzalna oraz ograniczona, prior nie musi.
 
 Zmierzone tlo: prior policzony z dziennika przebiegow na zbiorach BEZ zapasu zaszkodzil

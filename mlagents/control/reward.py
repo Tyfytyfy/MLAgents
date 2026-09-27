@@ -131,7 +131,7 @@ def paired_reward(current: float, best_before: float, previous: float,
                   metric_direction: str = "maximize", times_used: int = 0,
                   history: list | None = None, current_folds: list | None = None,
                   best_folds: list | None = None) -> tuple[float, dict]:
-    """Przyrost wobec lidera liczony PER FOLD, na tych samych foldach (docs/teoria.md §2).
+    """Przyrost wobec lidera liczony PER FOLD, na tych samych foldach (docs/czytaj/08_teoria.md §2).
 
     Zmierzone: headroom za +0,005 daje 0,026 -> po mapowaniu na [0,1] 0,513, a za brak
     zmiany 0,500 - Thompson nie odroznia poprawy od powtorki. Roznice sparowane maja

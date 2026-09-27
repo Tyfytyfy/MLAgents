@@ -27,7 +27,7 @@ RANDOM_SEED = 42
 # zeby porownanie z SELA i z Agentic Search Spaces szlo po tym samym podziale co u nich.
 #
 # Uwaga projektowa: sam pojedynczy podzial dev odebralby nam wektory foldow, a na nich opiera
-# sie nagroda sparowana (docs/teoria.md §2: wariancja 2 sigma^2 (1-rho)/n zamiast 2 sigma^2/n).
+# sie nagroda sparowana (docs/czytaj/08_teoria.md §2: wariancja 2 sigma^2 (1-rho)/n zamiast 2 sigma^2/n).
 # Dlatego wewnatrz czesci train+dev (80%) nadal dziala walidacja krzyzowa: daje sygnal do
 # WYBORU i wektory foldow, a zbior testowy zostaje nietkniety do konca przebiegu. Jest to
 # bogatsza procedura selekcji niz jednorazowy dev i tak trzeba to raportowac - nie ukrywac.

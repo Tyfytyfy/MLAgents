@@ -1,4 +1,4 @@
-"""Executed vs requested action - the empirical side of docs/teoria.md §3.
+"""Executed vs requested action - the empirical side of docs/czytaj/08_teoria.md §3.
 
 For every study run on disk: the controller's requested action a_t (strategy_log.jsonl,
 entry of iteration t-1 selects the action executed at iteration t) versus what actually

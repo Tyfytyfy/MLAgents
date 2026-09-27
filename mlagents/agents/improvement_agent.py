@@ -142,11 +142,11 @@ def improvement_agent_node(state: MLState) -> MLState:
                                      reward_scale=reward_scale(state.get("reward_fn")),
                                      eta=state.get("eta"))
     print(f"=== KONTROLER: {controller_name} (seed={controller_seed}, kontekstowy={strategy_bandit.contextual}) ===")
-    # Prior z dziennika przebiegow (docs/teoria.md, plan A3): tylko przy pierwszym utworzeniu
+    # Prior z dziennika przebiegow (docs/czytaj/08_teoria.md, plan A3): tylko przy pierwszym utworzeniu
     # kontrolera w przebiegu (brak zapisanego stanu). Kontekst = rodzina modelu lidera.
     if not saved_state and state.get("controller_prior") == "llm":
         # Prior od LLM-a z profilu zbioru: jedno wywolanie na przebieg, tylko przy starcie.
-        # Formalnie to nadal prior Beta, wiec gwarancje sterownika zostaja (docs/teoria.md).
+        # Formalnie to nadal prior Beta, wiec gwarancje sterownika zostaja (docs/czytaj/08_teoria.md).
         try:
             from mlagents.control.llm_prior import ask_llm_prior
             from mlagents.meta.profile import dataset_profile
@@ -301,7 +301,7 @@ def improvement_agent_node(state: MLState) -> MLState:
         prev_context = np.array(prev_context, dtype=float) if prev_context else context_now
         # Zgodnosc wykonania: kontrakt z ostatniego wpisu dziennika prob. Gdy akcja NIE zostala
         # zrealizowana, o jej jakosci nie dowiedzielismy sie niczego - dowiedzielismy sie
-        # o wykonawcy (docs/teoria.md §3, §15). Karanie jakosci za awarie wykonawcy zaniza
+        # o wykonawcy (docs/czytaj/08_teoria.md §3, §15). Karanie jakosci za awarie wykonawcy zaniza
         # posterior najlepszej akcji: zmierzone 7 x beta+=1 dla 'ensemble' na przebiegu
         # 20260926_200345, srednia posteriora 0,25 zamiast 0,87.
         _ostatni = (state.get("trial_log") or [{}])[-1]

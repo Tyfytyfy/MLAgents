@@ -248,11 +248,11 @@ def main():
                          "ROZNE od ziarna sterownika, bo to osobne zrodlo zmiennosci")
     ap.add_argument("--cap-target", action="store_true",
                     help="przytnij cel do oszacowania sufitu zbioru (przesiew + margines), "
-                         "gdy go przekracza. Domyslnie tylko raport - docs/teoria.md §13")
+                         "gdy go przekracza. Domyslnie tylko raport - docs/czytaj/08_teoria.md §13")
     ap.add_argument("--eta", type=float, default=None,
                     help="podloga eksploracji: z prawdopodobienstwem eta wybor jednostajny "
                          "z A(D). Domyslnie 0,10 (mlagents/control/thompson.ETA); 0 = czysty "
-                         "Thompson bez gwarancji zbieznosci - docs/teoria.md §12")
+                         "Thompson bez gwarancji zbieznosci - docs/czytaj/08_teoria.md §12")
     ap.add_argument("--coverage", action="store_true",
                     help="wlacz faze pokrycia (kazda akcja raz). Domyslnie wylaczona: "
                          "koszt deterministyczny, w replayie remis z czystym TS - teoria.md §9")
@@ -269,7 +269,7 @@ def main():
     ap.add_argument("--reward", choices=["headroom", "tanh", "legacy", "paired", "paired_ei"],
                     default="paired_ei",
                     help="funkcja nagrody kontrolera. paired_ei (domyslna) = sparowana obcieta "
-                         "od dolu, posterior estymuje Expected Improvement - docs/teoria.md §9")
+                         "od dolu, posterior estymuje Expected Improvement - docs/czytaj/08_teoria.md §9")
     ap.add_argument("--portfolio", choices=["off", "models", "models_scalers"], default="models",
                     help="sonda portfelowa przed pętlą: wyłączona / 6 modeli / modele x skalery")
     ap.add_argument("--out", default=None, help="katalog wyników (domyślnie z sygnaturą czasu)")

@@ -1,7 +1,7 @@
 """Empirical Beta priors per controller action from every study run on disk.
 
 For each successful iteration: requested action (strategy_log.jsonl), paired per-fold reward
-against the incumbent (docs/teoria.md §2), and a one-bit context - whether the incumbent's
+against the incumbent (docs/czytaj/08_teoria.md §2), and a one-bit context - whether the incumbent's
 model is tree-based (scaling/encoding then cannot matter) or scale-sensitive. Rewards are
 mapped to [0,1] as Thompson does and a Beta prior is fitted per (context, action) by the
 method of moments, shrunk toward Beta(1,1) by an effective sample size cap so the prior

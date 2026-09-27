@@ -8,7 +8,7 @@ przewidywanie, jaką niepewność i co faktycznie dostaje.
 Domyślnie pokazuje przebieg MEDIANOWY spośród --seeds uruchomień — żeby przykład
 w dokumentacji nie był ani najlepszym, ani najgorszym przypadkiem.
 
-Wynik trafia do docs/architektura_model_zastepczy.md § 7.
+Wynik trafia do docs/archiwum/architektura_model_zastepczy.md § 7.
 
 Użycie:
     python -m analysis.surrogate_trace

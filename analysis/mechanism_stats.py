@@ -1,4 +1,4 @@
-"""Wszystkie liczby mechanizmu z docs/teoria.md §9-§13, jedna komenda, jedno zrodlo.
+"""Wszystkie liczby mechanizmu z docs/czytaj/08_teoria.md §9-§13, jedna komenda, jedno zrodlo.
 
 Powod istnienia: czesc liczb cytowanych w teoria.md i notatce byla policzona jednorazowymi
 komendami w powloce. Nieodtwarzalna liczba w pracy doktorskiej jest bezuzyteczna, nawet gdy

@@ -14,7 +14,7 @@ from mlagents.control.base import StrategyController
 # wymaga P(u_t = k* | H_t) >= delta > 0 jednostajnie po t. Zmierzone: bez podlogi
 # prawdopodobienstwo slabo wygladajacego ramienia po 200 aktualizacjach = 0,0000;
 # przy eta = 0,10 i K = 9 podloga eta/K = 0,0111, obserwowane 0,0112. Koszt w replayie:
-# -0,003 na rekordzie i -1,7% zebranej poprawy (docs/teoria.md §12-§13).
+# -0,003 na rekordzie i -1,7% zebranej poprawy (docs/czytaj/08_teoria.md §12-§13).
 ETA = 0.10
 
 
@@ -33,13 +33,13 @@ class ThompsonController(StrategyController):
         # ma deterministyczny koszt Sigma(mu*-mu_a) = 3,94 jednostki nagrody przy maksymalnym
         # osiagalnym zysku 3,24 (T=10), a w replayie na zalogowanych nagrodach jest
         # nierozroznialne od czystego TS na kryterium max (0,613 vs 0,608). Wlasciwa odpowiedzia
-        # na T ~ K jest wiekszy budzet, nie wymuszona eksploracja - docs/teoria.md §9.
+        # na T ~ K jest wiekszy budzet, nie wymuszona eksploracja - docs/czytaj/08_teoria.md §9.
         self.coverage = coverage
         self.eta = float(eta)
         k = len(self.strategies)
         self.alpha = np.ones(k)
         self.beta = np.ones(k)
-        # Osobny posterior ZGODNOSCI WYKONANIA (epsilon_a z docs/teoria.md §3). Gdy kontrakt
+        # Osobny posterior ZGODNOSCI WYKONANIA (epsilon_a z docs/czytaj/08_teoria.md §3). Gdy kontrakt
         # nie zostal spelniony, o jakosci akcji nie dowiedzielismy sie NICZEGO - dowiedzielismy
         # sie o wykonawcy. Mieszanie tych dwoch rzeczy karalo najlepsza akcje za cudza porazke:
         # na przebiegu 20260926_200345 'ensemble' dostalo 7 x beta+=1 za iteracje, w ktorych
@@ -63,7 +63,7 @@ class ThompsonController(StrategyController):
         # Podloga eksploracji: z prawdopodobienstwem eta wybor jednostajny z A(D).
         # Daje P(u_t = k* | H_t) >= eta / |A(D)| w KAZDEJ chwili. Czysty TS tego nie
         # spelnia - jego celem jest P -> 0 dla ramion, ktore wygladaja slabo - a bez tej
-        # podlogi krok 4 dowodu zbieznosci nie przechodzi (patrz docs/teoria.md §12).
+        # podlogi krok 4 dowodu zbieznosci nie przechodzi (patrz docs/czytaj/08_teoria.md §12).
         # Koszt zmierzony w replayu: eta = 0,10 to -0,003 na rekordzie i -1,7% zebranej
         # poprawy. Faza pokrycia "kazda akcja raz" NIE zastepuje tej podlogi: placi caly
         # koszt eksploracji z gory i po przejsciu nie daje zadnej gwarancji na krok.

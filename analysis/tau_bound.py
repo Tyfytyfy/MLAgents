@@ -1,6 +1,6 @@
 """Oszacowanie Delta_min i p z dziennikow, granica na E[tau] i jej sprawdzenie na przebiegach.
 
-Twierdzenie (docs/teoria.md §12, postac po recenzji slajdow 25-28): przy podlodze eksploracji
+Twierdzenie (docs/czytaj/08_teoria.md §12, postac po recenzji slajdow 25-28): przy podlodze eksploracji
 eta i zalozeniu, ze dla kazdej historii z e_t > 0 zachodzi
     P(y_{t+1} >= y_t + dmin | u_t = k*, H_t) >= p,
 kazdy krok konczy sie sukcesem z prawdopodobienstwem co najmniej q = eta * p / |A(D)|, wiec
@@ -48,7 +48,7 @@ def wilson_lcb(k: float, n: int, alpha: float) -> float:
     """Dolna granica ufnosci Wilsona dla proporcji. p w twierdzeniu ma byc ograniczeniem
     DOLNYM, wiec estymator punktowy nie wystarcza. Dodatkowo p = max po akcjach jest
     wybierane po fakcie z |A| kandydatow, wiec poziom dzielimy Bonferronim - to ten sam
-    winner's curse, ktory zarzucamy slajdom (docs/teoria.md §1)."""
+    winner's curse, ktory zarzucamy slajdom (docs/czytaj/08_teoria.md §1)."""
     from scipy.stats import norm
     if n <= 0:
         return 0.0
