@@ -1,9 +1,18 @@
 """Struktura epsilon: czy to rotting, czy recovering? (do docs/czytaj/12)
 
 Zgodnosc epsilon = czy akcja ZAMOWIONA w iteracji t-1 faktycznie zmienila odcisk
-konfiguracji kodu miedzy t-1 i t (analysis/compliance.py). UWAGA: pole
-`executed_strategy` w strategy_log.jsonl jest ECHEM `selected_strategy` - zgodnosc
-liczona z niego wychodzi 1,000 na 1507 parach i nic nie mierzy.
+konfiguracji kodu. UWAGA 1: pole `executed_strategy` w strategy_log.jsonl jest ECHEM
+`selected_strategy` - zgodnosc liczona z niego wychodzi 1,000 na 1507 parach i nic nie mierzy.
+
+UWAGA 2 [poprawka po recenzji]: punktem odniesienia jest LIDER (najlepszy udany kod do
+iteracji t-1), nie iteracja poprzednia - bo od lidera startuje generator. Pierwsza wersja
+tego skryptu porownywala z iteracja poprzednia i mylila POWROT DO LIDERA z brakiem zmiany,
+co zanizalo epsilon z 0,771 na 0,664 i ZAWYZALO oba efekty ponizej. analysis/compliance.py
+dokumentuje ten wybor od poczatku; ten skrypt go wtedy zignorowal.
+
+UWAGA 3: wartosci p ponizej sa ZAWYZONE. Iteracje sa zgrupowane w przebiegi i dodatkowo
+dobrane przez polityke (Thompson zamawia akcje czesciej wtedy, gdy jest dobra). Nie wolno
+ich podawac jako istotnosci bez testu permutacyjnego wewnatrz przebiegu.
 
 Dwa modele z literatury, oba przewiduja spadek epsilon, ale z innej przyczyny:
 
@@ -29,39 +38,59 @@ from pathlib import Path
 import numpy as np
 from scipy import stats
 
-from analysis.compliance import executed_actions, last_code
+from analysis.compliance import FIELD_TO_STRATEGY, executed_actions, last_code
+from mlagents.control.strategy_contract import components
+
+STRAT_TO_FIELD = {v: k for k, v in FIELD_TO_STRATEGY.items()}
 
 KUBELKI_HISTORIA = [(0, 0), (1, 1), (2, 2), (3, 4), (5, 99)]
 KUBELKI_PRZERWA = [(1, 1), (2, 2), (3, 3), (4, 5), (6, 99)]
 
 
 def obserwacje():
-    """(przebieg, iteracja, akcja_zamowiona, zgodna, ile_wczesniej, przerwa_lub_None)."""
+    """(przebieg, iteracja, akcja, zgodna, ile_wczesniej, przerwa_lub_None, pole_juz)."""
     rows = []
     for run in sorted(glob.glob("results/controller_study/2026*")):
-        for sol in Path(run).glob("solutions/*/*/"):
+        for sol in sorted(Path(run).glob("solutions/*/*/")):
             log = sol / "strategy_log.jsonl"
             if not log.exists():
                 continue
-            sel = {}
+            req = {}
             for line in open(log, encoding="utf-8"):
                 e = json.loads(line)
                 if e.get("selected_strategy"):
-                    sel[e["iteration"]] = e["selected_strategy"]
+                    req[e["iteration"] + 1] = e["selected_strategy"]
+            acc = {}
+            for mf in sol.glob("metrics_iteration_*.json"):
+                m = json.load(open(mf, encoding="utf-8"))
+                a = (m.get("metrics") or {}).get("accuracy")
+                if m.get("status") == "success" and a is not None:
+                    acc[int(mf.stem.rsplit("_", 1)[-1])] = float(a)
             ile, ostatnia = collections.Counter(), {}
-            for i in sorted(sel):
-                before, after = last_code(sol, i), last_code(sol, i + 1)
+            for it, akcja in sorted(req.items()):
+                # punkt odniesienia: lider, nie iteracja poprzednia (UWAGA 2)
+                done = [k for k in acc if k < it]
+                best = max(done, key=lambda k: acc[k]) if done else it - 1
+                before, after = last_code(sol, best), last_code(sol, it)
                 if before is None or after is None:
                     continue
-                akcja = sel[i]
                 try:
                     wykonane = executed_actions(before, after)
                 except Exception:
                     continue
-                rows.append((f"{Path(run).name}/{sol.name}", i, akcja, akcja in wykonane,
-                             ile[akcja], (i - ostatnia[akcja]) if akcja in ostatnia else None))
+                # hipoteza alternatywna: czy pole, ktore ta akcja zmienia, JUZ jest ustawione
+                pole = STRAT_TO_FIELD.get(akcja)
+                juz = None
+                if pole is not None:
+                    try:
+                        juz = bool(components(before).get(pole))
+                    except Exception:
+                        juz = None
+                rows.append((f"{Path(run).name}/{sol.name}", it, akcja, akcja in wykonane,
+                             ile[akcja], (it - 1 - ostatnia[akcja]) if akcja in ostatnia else None,
+                             juz))
                 ile[akcja] += 1
-                ostatnia[akcja] = i
+                ostatnia[akcja] = it - 1
     return rows
 
 
@@ -117,10 +146,35 @@ def main():
                                    "n1": len(a), "eps_przerwa2plus": round(float(np.mean(b)), 4),
                                    "n2": len(b), "p_value": float(p)})
 
-    print("\nWniosek: skladnik rotting (spadek z liczba zamowien) ORAZ skladnik recovering")
-    print("(powrot po przerwie) sa oba obecne; zadna z dwoch linii literatury nie opisuje")
-    print("obu naraz, a epsilon jest u nas dodatkowo ENDOGENICZNE - przerwa jest wyznaczana")
-    print("przez polityke sterownika.")
+    # --- hipoteza alternatywna: "zmiana juz jest w potoku" (zarzut z recenzji) ----------
+    print("\n=== HIPOTEZA ALTERNATYWNA: czy pole, ktore akcja zmienia, JUZ jest ustawione")
+    mp = [r for r in rows if r[6] is not None]
+    A = [r[3] for r in mp if r[6]]
+    B = [r[3] for r in mp if not r[6]]
+    wynik["hipoteza_stanu"] = {}
+    if len(A) >= 10 and len(B) >= 10:
+        pf = stats.fisher_exact([[sum(A), len(A) - sum(A)], [sum(B), len(B) - sum(B)]],
+                                alternative="less")[1]
+        print(f"  pole JUZ ustawione: n={len(A):>5}  eps={np.mean(A):.3f}")
+        print(f"  pole PUSTE:         n={len(B):>5}  eps={np.mean(B):.3f}")
+        print(f"  Fisher jednostronny ('juz ustawione gorzej') p = {pf:.3g}")
+        wynik["hipoteza_stanu"] = {"eps_juz": round(float(np.mean(A)), 4), "n_juz": len(A),
+                                   "eps_puste": round(float(np.mean(B)), 4), "n_puste": len(B),
+                                   "p_value": float(pf)}
+        print("  czy rotting przezywa warunkowanie na stan pola:")
+        for juz in (True, False):
+            s = [r for r in mp if r[6] is juz]
+            if len(s) < 30:
+                continue
+            sp = stats.spearmanr([r[4] for r in s], [r[3] for r in s])
+            print(f"    pole {'ustawione' if juz else 'puste':>9}: n={len(s):>5}  "
+                  f"rho = {sp.statistic:+.3f} (p = {sp.pvalue:.3g})")
+
+    print("\nWniosek [po recenzji, OSLABIONY]: oba skladniki przezywaja poprawke punktu")
+    print("odniesienia, ale slabiej (rotting -0,243 wobec -0,335; recovering +0,114 wobec")
+    print("+0,305). Czesc efektu wyjasnia STAN POTOKU, nie pamiec kanalu: gdy pole jest juz")
+    print("ustawione, eps = 0,713 wobec 0,802 dla pola pustego. Warunkowanie na stan pola")
+    print("jest jednak warunkowaniem na zmienna pozabiegowa, wiec nie rozstrzyga.")
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
