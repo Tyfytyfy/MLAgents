@@ -28,14 +28,30 @@ COST_PATTERNS = {
     "koder": r"\b(OneHotEncoder|OrdinalEncoder|TargetEncoder|get_dummies|BinaryEncoder)\b",
     "sampler": r"\b(SMOTE|SMOTENC|ADASYN|RandomOverSampler|RandomUnderSampler|"
                r"class_weight|compute_sample_weight)\b",
-    "selekcja": r"\b(SelectKBest|RFE|RFECV|VarianceThreshold|SelectFromModel|PCA)\b",
+    # Poszerzone 2026-10-27: wzorzec lapal tylko szesc klas sklearn, a generator czesto
+    # selekcjonuje RECZNIE przez X.drop(columns=[...]). Na 14 niezgodnosciach akcji
+    # feature_selection 10 mialo pole 'selekcja' puste przed I po, czyli sprawdzenie nie
+    # moglo wypasc pozytywnie; inspekcja 4 z nich pokazala 3 prawdziwe selekcje recznie.
+    # Lista odrzuconych kolumn wchodzi do dopasowania, zeby zmiana skladu byla widoczna.
+    "selekcja": r"(?:\b(?:SelectKBest|RFE|RFECV|VarianceThreshold|SelectFromModel|PCA|"
+                r"SelectPercentile|SequentialFeatureSelector|mutual_info_classif)\b"
+                r"|drop\(columns\s*=\s*(?:\[[^\]]{0,200}\]|\w+))",
     "imputer": r"\b(KNNImputer|SimpleImputer|IterativeImputer)\b",
     "tuning": r"\b(optuna|GridSearchCV|RandomizedSearchCV)\b",
     # cechy pochodne: nowe przypisania kolumn w ramce X
     "cechy": r"X\[['\"](\w+)['\"]\]\s*=(?!=)",
     # komponenty z rejestru sa oznaczone markerem; pole odczytujemy z rejestru w components()
     "komponent": r"# component: (\w+)",
-    "decyzja": r"\b(CalibratedClassifierCV)\b",
+    # Poszerzone 2026-10-27: wzorzec lapal TYLKO CalibratedClassifierCV, wiec kazda inna
+    # regula decyzyjna byla niewidoczna. Na 49 niezgodnosciach akcji decision_rule
+    # WSZYSTKIE 49 mialy pole 'decyzja' puste przed I po. Inspekcja 4 z nich: generator
+    # pisal klase opakowujaca z predict_proba i wagami per klasa mnozonymi przed argmax,
+    # dopasowanymi przez cross_val_predict out-of-fold - czyli prawdziwa regule decyzyjna.
+    # Przed zmiana argmax nie wystepowal wcale, wiec jego pojawienie sie jest sygnalem.
+    # ZNANE OGRANICZENIE: zbior {argmax} nie rozroznia ZMIANY wag przy tej samej regule -
+    # ten sam problem, ktory dla zespolu rozwiazuje element_signature().
+    "decyzja": r"\b(?:CalibratedClassifierCV|TunedThresholdClassifierCV|"
+               r"FixedThresholdClassifier|argmax)\b",
     "zespol": r"\b(VotingClassifier|StackingClassifier|BaggingClassifier)\b",
 }
 
