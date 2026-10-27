@@ -4,18 +4,19 @@ Twierdzenie 2 (gorna):  q = eta*eps*p/K,  E[tau] <= m/q,  P(tau<=T) >= P(Bin(T,q
 Twierdzenie 3 (dolna):  c = kappa*p/K,    E[tau] >= m * sum_s (1 - c*s)_+ >= m*K/(2*kappa*p),
                         P(tau<=T) <= (c*T)^m / m!   (dla c*T <= 1; zdominowanie Irwina-Halla)
     (wersja w dok. 11 rozdz. 5.1 uzywala T*P(tau>T) i dawala K/(4 kappa p) - o czynnik 2 slabiej)
-Twierdzenie 4 (dychotomia, m = 1):
-    kanal marnujacy (F0):          Theta(K/(eps*p))
-    kanal powtarzajacy, swieza proba (F1):  Theta(K*(1/p + 1/eps))
+Twierdzenie 4 (dychotomia, m = 1, stale eps), z jawnymi stalymi:
+    F0:  K/(2 eps p) <= E[tau]* <= K/(eps p)
+    F1:  K*max(1/(2p), 1/(2 eps)) <= E[tau]* <= e/(e-1) * K * (1/p + 1/eps + 1)
     dolna granica F1: E[tau] >= max(K/(2p), K/(2*eps_max)) >= (K/4)(1/p + 1/eps_max)
 
-Parametry sa CERTYFIKATAMI (dolnymi granicami ufnosci), bo dolna granica jest wypowiedzia
-o klasie instancji zgodnych z certyfikatem - patrz rozdz. 6.3 dokumentu.
+Parametry sa ILUSTRACJAMI rzedu zmierzonych, NIE certyfikatami: (Z2) i (Z3) wymagaja
+ograniczen dla kazdej historii, a eps_min i p to dolne granice ufnosci SREDNICH
+(dokument 14, rozdz. 6.5).
 
 Uzycie: python -m analysis.convergence_bounds
 """
 
-from math import factorial
+from math import e as E_NUM, factorial
 
 from scipy import stats
 
@@ -67,13 +68,25 @@ def main():
     _, d, suf = dolna(KAPPA, p, 1)
     print(f"  E[tau] >= {d:.1f},  sufit P(tau<=25) <= {suf:.4f}")
 
-    print("\n=== Tw. 4: dychotomia (m = 1, Delta = 0,005), czynniki przy K")
-    for eps in (EPS_MIN, 0.807, 0.3, 0.1):
-        f0 = 1 / (eps * p)
-        f1 = 1 / p + 1 / eps
-        print(f"  eps={eps:.3f}:  F0 K/(eps p) = {f0:6.2f}K   F1 K(1/p+1/eps) = {f1:6.2f}K   "
-              f"stosunek F0/F1 = {f0 / f1:.2f}")
-    print(f"  dolna F1: max(K/(2p), K/(2 eps_max)) = max({K / (2 * p):.1f}, {K / (2 * EPS_MAX):.1f})")
+    print("\n=== Tw. 4: przedzialy z JAWNYMI stalymi (m = 1, stale eps), czynnik przy K")
+    print("  F0: [1/(2 eps p), 1/(eps p)]")
+    print("  F1: [max(1/(2p), 1/(2 eps)), e/(e-1) * (1/p + 1/eps + 1)]")
+    p = P_LCB[0.005]
+    c = E_NUM / (E_NUM - 1)
+    print(f"{'eps':>8}{'F0 dol':>9}{'F0 gor':>9}{'F1 dol':>9}{'F1 gor':>9}  rozdzielone?")
+    for eps in (0.807, EPS_MIN, 0.3, 0.1, 0.08, 0.05, 0.02):
+        f0d, f0g = 1 / (2 * eps * p), 1 / (eps * p)
+        f1d, f1g = max(1 / (2 * p), 1 / (2 * eps)), c * (1 / p + 1 / eps + 1)
+        roz = "TAK (F0 > F1)" if f0d > f1g else "nie - przedzialy sie nakladaja"
+        print(f"{eps:>8.3f}{f0d:>9.2f}{f0g:>9.2f}{f1d:>9.2f}{f1g:>9.2f}  {roz}")
+    # prog rozdzielenia: 1/(2 eps p) > c(1/eps + 1/p + 1)  <=>  eps < (1/(2p) - c) / (c (1/p + 1))
+    prog = (1 / (2 * p) - c) / (c * (1 / p + 1))
+    print(f"  dowodliwe rozdzielenie przy tych stalych dla eps < {prog:.3f}")
+
+    print("\n=== luka dla RZECZYWISTEGO kanalu z podstawieniami (m = 1, eta = 1)")
+    _, g1, _ = gorna(1.0, EPS_MIN, P_LCB[0.005], 1)
+    _, dk, _ = dolna(KAPPA, P_LCB[0.005], 1)
+    print(f"  gorna z eps_min: {g1:.1f}   dolna z kappa: {dk:.1f}   luka: {g1 / dk:.2f}")
 
     print("\n=== luka gorna/dolna")
     p = P_LCB[0.005]
