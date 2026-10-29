@@ -191,6 +191,7 @@ class MLState(TypedDict):
     eta: Optional[float]              # podloga eksploracji; None = domyslna ETA
     bernoulli_updates: Optional[bool] # aktualizacje Thompsona jako proby 0/1 (zadanie 0.4)
     mask_mode: Optional[str]          # full | feasibility_only | off (zadanie 0.3)
+    generator_temperature: Optional[float]  # temperatura generatora kodu (zadanie 0.7, K1a)
     cap_target: Optional[bool]        # przytnij cel do sufitu zbioru
     protocol: Optional[str]           # "cv10" (domyslny) albo "holdout622"
     split_seed: Optional[int]         # ziarno podzialu na test (protokol 6:2:2)

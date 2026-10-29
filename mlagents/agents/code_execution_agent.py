@@ -15,6 +15,7 @@ from mlagents.llm import get_llm
 
 from mlagents.agents.debugger_agent import extract_message_data
 from mlagents.paths import AGENT_SOLUTIONS_DIR, RESULTS_DIR
+from mlagents.control.compliance_log import LOG_NAME as COMPLIANCE_LOG, log_generation
 from mlagents.control.strategy_contract import (STRATEGY_SECTION, contract_feedback,
                                                  config_fingerprint, check_contract,
                                                  extract_section_body)
@@ -50,6 +51,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
         for old_file in Path(SOLUTIONS_DIR).glob("code_*.py"):
             old_file.unlink()
             print(f"Cleaned old code: {old_file.name}")
+        # w iteracji 0 nie ma zamowionej akcji, wiec log zgodnosci jest jeszcze pusty
+        Path(SOLUTIONS_DIR, COMPLIANCE_LOG).unlink(missing_ok=True)
 
     code_gen_messages_count = 0
     for m in messages:
@@ -128,6 +131,11 @@ def code_executor_agent_node(state: MLState) -> MLState:
 
     max_duplicates = state.get("max_duplicate_attempts", 3)
     duplicate_count = state.get("duplicate_count", 0)
+
+    # Log zgodnosci (zadanie 0.1): kazda zapisana generacja z zamowiona akcja, takze duplikat,
+    # bo dla epsilon duplikat to "nic sie nie zmienilo", a nie brak obserwacji.
+    log_generation(state, SOLUTIONS_DIR, current_iteration, revision, generated_code,
+                   duplicate=code_hash in seen_hashes)
 
     if code_hash in seen_hashes:
         duplicate_count += 1

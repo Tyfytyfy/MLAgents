@@ -108,6 +108,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 enforce_contract: bool = False, controller_prior: str = "flat",
                 validation_mode: str = "threshold", action_coverage: bool = False,
                 eta: float | None = None, bernoulli: bool = False, mask_mode: str = "full",
+                generator_temperature: float = 0.0,
                 cap_target: bool = False,
                 protocol: str = "cv10", split_seed: int = 42) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
@@ -121,6 +122,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "eta": eta,
         "bernoulli_updates": bernoulli,
         "mask_mode": mask_mode,
+        "generator_temperature": generator_temperature,
         "cap_target": cap_target,
         "protocol": protocol,
         "split_seed": split_seed,
@@ -260,6 +262,9 @@ def main():
                     help="maska akcji: full = wszystkie reguly (domyslnie); feasibility_only = "
                          "tylko wlasnosc zbioru i modelu, bez regul z dziennika, ktore lamaly (Z1) - "
                          "tryb badan zbieznosci; off = bez maski. docs/czytaj/15, zadanie 0.3")
+    ap.add_argument("--generator-temperature", type=float, default=0.0,
+                    help="temperatura generatora kodu; domyslnie 0,0 jak dotad. Parametr badania "
+                         "K1a: typ kanalu F0 moze byc artefaktem dekodowania zachlannego (dok. 14 §8)")
     ap.add_argument("--bernoulli", action="store_true",
                     help="aktualizacje Thompsona jako proby Bernoulliego z nagrody w [0,1] - "
                          "zalozenie cytowanej teorii (Agrawal-Goyal); docs/czytaj/15, zadanie 0.4")
@@ -365,6 +370,7 @@ def main():
                                         validation_mode=args.validation,
                                         action_coverage=args.coverage, eta=args.eta,
                                         bernoulli=args.bernoulli, mask_mode=args.mask,
+                                        generator_temperature=args.generator_temperature,
                                         cap_target=args.cap_target, protocol=args.protocol,
                                         split_seed=args.split_seed)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")

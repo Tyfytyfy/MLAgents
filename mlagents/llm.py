@@ -96,6 +96,19 @@ def get_llm(role: str | None = None, temperature: float = 0.0):
     return ChatOpenAI(model=model or DEFAULT_MODEL, temperature=temperature)
 
 
+def generator_temperature(state: dict) -> float:
+    """Temperatura generatora kodu ze stanu przebiegu; domyslnie 0,0 jak dotad.
+
+    Typ kanalu (F0 czy F1, docs/czytaj/14 §8) moze byc artefaktem dekodowania zachlannego,
+    wiec temperatura jest parametrem badania K1a i trafia do logu zgodnosci.
+    """
+    t = state.get("generator_temperature")
+    t = 0.0 if t is None else float(t)
+    if t < 0:
+        raise ValueError(f"Temperatura generatora nie moze byc ujemna: {t}")
+    return t
+
+
 def describe(role: str | None = None) -> str:
     provider, model = _provider_and_model(role)
     gdzie = {"ollama": "lokalnie", "anthropic": "Anthropic", "openai": "OpenAI"}

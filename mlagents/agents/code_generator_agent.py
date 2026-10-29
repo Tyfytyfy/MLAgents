@@ -2,7 +2,7 @@ import time
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
-from mlagents.llm import get_llm
+from mlagents.llm import generator_temperature, get_llm
 
 from mlagents.agent_utils.code_generator_utils import (
     create_no_change_focus_generator_prompt,
@@ -122,7 +122,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
     print(state.get('execution_time'))
     print(state.get('total_tokens'))
     start = time.time()
-    llm = get_llm("code_generator_agent")
+    llm = get_llm("code_generator_agent", temperature=generator_temperature(state))
 
     data_analysis = state.get("data_analysis", {})
     target_analysis = state.get("target_analysis", {})

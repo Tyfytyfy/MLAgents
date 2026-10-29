@@ -366,6 +366,27 @@ STRICT_ALLOWED = {
 }
 
 
+# Pole odcisku -> akcja, ktorej zmiana tego pola jest wykonaniem. Wspolne dla logu zgodnosci
+# w przebiegu (mlagents/control/compliance_log.py) i analizy (analysis/compliance.py).
+FIELD_TO_STRATEGY = {"skaler": "scaling_method", "sampler": "class_balancing", "selekcja": "feature_selection",
+                     "koder": "encoding_method", "model": "ALGORITHM_SELECTION", "cechy": "derived_features",
+                     "decyzja": "decision_rule", "zespol": "ensemble"}
+
+
+def executed_actions(before: str, after: str) -> set[str]:
+    """Akcje faktycznie wykonane miedzy kodem `before` (lider) a `after`."""
+    cb, ca = components(before), components(after)
+    out = set()
+    for field, strat in FIELD_TO_STRATEGY.items():
+        if cb.get(field, set()) != ca.get(field, set()):
+            out.add(strat)
+    hp_b = _normalize(extract_section_body(before, "HYPERPARAMETERS") + extract_section_body(before, "ALGORITHM_SELECTION"))
+    hp_a = _normalize(extract_section_body(after, "HYPERPARAMETERS") + extract_section_body(after, "ALGORITHM_SELECTION"))
+    if hp_b != hp_a and cb.get("model") == ca.get("model") and "ensemble" not in out and "decision_rule" not in out:
+        out.add("HYPERPARAMETERS")
+    return out
+
+
 def changed_fields(kod_przed: str | None, kod_po: str) -> set[str]:
     """Pola odcisku, ktore roznia sie miedzy dwoma kodami."""
     if not kod_przed:

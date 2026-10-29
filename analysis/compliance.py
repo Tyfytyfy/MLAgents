@@ -15,29 +15,14 @@ import glob
 import json
 from pathlib import Path
 
-from mlagents.control.strategy_contract import components, extract_section_body, _normalize
-
-FIELD_TO_STRATEGY = {"skaler": "scaling_method", "sampler": "class_balancing", "selekcja": "feature_selection",
-                     "koder": "encoding_method", "model": "ALGORITHM_SELECTION", "cechy": "derived_features",
-                     "decyzja": "decision_rule", "zespol": "ensemble"}
+# executed_actions i FIELD_TO_STRATEGY mieszkaja w mlagents: ta sama funkcja liczy zgodnosc
+# w logu przebiegu (mlagents/control/compliance_log.py) i tutaj, wiec nie moga sie rozjechac
+from mlagents.control.strategy_contract import FIELD_TO_STRATEGY, executed_actions  # noqa: F401
 
 
 def last_code(sol_dir: Path, it: int) -> str | None:
     codes = sorted(sol_dir.glob(f"code_{it}_*.py"), key=lambda p: int(p.stem.split("_")[-1]))
     return codes[-1].read_text(encoding="utf-8") if codes else None
-
-
-def executed_actions(before: str, after: str) -> set[str]:
-    cb, ca = components(before), components(after)
-    out = set()
-    for field, strat in FIELD_TO_STRATEGY.items():
-        if cb.get(field, set()) != ca.get(field, set()):
-            out.add(strat)
-    hp_b = _normalize(extract_section_body(before, "HYPERPARAMETERS") + extract_section_body(before, "ALGORITHM_SELECTION"))
-    hp_a = _normalize(extract_section_body(after, "HYPERPARAMETERS") + extract_section_body(after, "ALGORITHM_SELECTION"))
-    if hp_b != hp_a and cb.get("model") == ca.get("model") and "ensemble" not in out and "decision_rule" not in out:
-        out.add("HYPERPARAMETERS")
-    return out
 
 
 def analyse(run_dirs):
