@@ -268,23 +268,38 @@ def infeasible_reason(strategia: str, trial_log: list | None) -> str | None:
             f"{'/'.join(sorted(pola))} ani razu nie przyjelo wartosci")
 
 
+# Tryby maski. 'full' - wszystkie trzy testy (zachowanie dotychczasowe).
+# 'feasibility_only' - tylko test deklaratywny; tryb badan zbieznosci, bo reguly wyuczone
+# z dziennika lamaly (Z1): na 1375 decyzjach wyczerpanie zablokowalo 'ensemble' 64 razy,
+# a niewykonalnosc uznala 'decision_rule' za pusta 29 razy przez slepa plame kontraktu
+# (docs/czytaj/14_teoria_zbieznosci.md §10 pkt 6). 'off' - bez maski, A(D) = cala pula.
+MASK_MODES = ("full", "feasibility_only", "off")
+
+
 def available_strategies(wszystkie: list[str], dataset_meta: dict | None, kod: str | None,
                        kolumny_tekstowe: int | None = None,
-                       trial_log: list | None = None) -> tuple[list[str], dict[str, str]]:
+                       trial_log: list | None = None,
+                       mask: str = "full") -> tuple[list[str], dict[str, str]]:
     """Dzieli pulę strategii na dopuszczone i zablokowane (z powodami).
 
     Trzy niezależne testy: deklaratywny (własność zbioru), wyczerpania (wszystkie wartości
-    pola sprawdzone) i niewykonalności (pole nigdy nie przyjęło wartości).
+    pola sprawdzone) i niewykonalności (pole nigdy nie przyjęło wartości). Które z nich
+    działają, wybiera `mask` (patrz MASK_MODES).
 
     Gdyby warunki odrzuciły wszystko, zwracamy pełną pulę — lepiej wybrać cokolwiek
     niż zatrzymać pętlę.
     """
+    if mask not in MASK_MODES:
+        raise ValueError(f"Nieznany tryb maski '{mask}'. Dostępne: {MASK_MODES}")
+    if mask == "off":
+        return list(wszystkie), {}
+    z_dziennika = mask == "full"
     blokady = {}
     dozwolone = []
     for s in wszystkie:
         powod = (blocking_reason(s, dataset_meta, kod, kolumny_tekstowe)
-                 or exhausted_reason(s, trial_log)
-                 or infeasible_reason(s, trial_log))
+                 or (z_dziennika and exhausted_reason(s, trial_log))
+                 or (z_dziennika and infeasible_reason(s, trial_log)))
         (blokady.__setitem__(s, powod) if powod else dozwolone.append(s))
     return (dozwolone or list(wszystkie)), blokady
 

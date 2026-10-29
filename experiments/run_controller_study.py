@@ -107,7 +107,8 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 reward_fn: str = "headroom", expansion_mode: str = "off",
                 enforce_contract: bool = False, controller_prior: str = "flat",
                 validation_mode: str = "threshold", action_coverage: bool = False,
-                eta: float | None = None, bernoulli: bool = False, cap_target: bool = False,
+                eta: float | None = None, bernoulli: bool = False, mask_mode: str = "full",
+                cap_target: bool = False,
                 protocol: str = "cv10", split_seed: int = 42) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
@@ -119,6 +120,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "action_coverage": action_coverage,
         "eta": eta,
         "bernoulli_updates": bernoulli,
+        "mask_mode": mask_mode,
         "cap_target": cap_target,
         "protocol": protocol,
         "split_seed": split_seed,
@@ -254,6 +256,10 @@ def main():
                     help="podloga eksploracji: z prawdopodobienstwem eta wybor jednostajny "
                          "z A(D). Domyslnie 0,10 (mlagents/control/thompson.ETA); 0 = czysty "
                          "Thompson bez gwarancji zbieznosci - docs/czytaj/08_teoria.md §12")
+    ap.add_argument("--mask", choices=["full", "feasibility_only", "off"], default="full",
+                    help="maska akcji: full = wszystkie reguly (domyslnie); feasibility_only = "
+                         "tylko wlasnosc zbioru i modelu, bez regul z dziennika, ktore lamaly (Z1) - "
+                         "tryb badan zbieznosci; off = bez maski. docs/czytaj/15, zadanie 0.3")
     ap.add_argument("--bernoulli", action="store_true",
                     help="aktualizacje Thompsona jako proby Bernoulliego z nagrody w [0,1] - "
                          "zalozenie cytowanej teorii (Agrawal-Goyal); docs/czytaj/15, zadanie 0.4")
@@ -358,7 +364,7 @@ def main():
                                         controller_prior=args.prior,
                                         validation_mode=args.validation,
                                         action_coverage=args.coverage, eta=args.eta,
-                                        bernoulli=args.bernoulli,
+                                        bernoulli=args.bernoulli, mask_mode=args.mask,
                                         cap_target=args.cap_target, protocol=args.protocol,
                                         split_seed=args.split_seed)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")

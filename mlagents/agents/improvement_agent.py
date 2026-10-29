@@ -223,7 +223,8 @@ def improvement_agent_node(state: MLState) -> MLState:
     if _n_text is None:
         _n_text = _policz_kolumny_tekstowe(state)
     dozwolone, blokady = available_strategies(STRATEGIES, _dm, _kod, _n_text,
-                                              trial_log=state.get("trial_log"))
+                                              trial_log=state.get("trial_log"),
+                                              mask=state.get("mask_mode") or "full")
     if blokady:
         for _s, _p in blokady.items():
             print(f"  ZABLOKOWANA {_s}: {_p}")
@@ -352,6 +353,7 @@ def improvement_agent_node(state: MLState) -> MLState:
         "controller": controller_name,
         "seed": controller_seed,
         "selected_strategy": next_strategy,
+        "mask_mode": state.get("mask_mode") or "full",
         "dozwolone": dozwolone,
         "zablokowane": blokady,
         "run_state": run_state_now,
