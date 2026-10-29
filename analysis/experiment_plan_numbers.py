@@ -82,5 +82,51 @@ def main():
         print(f"  przy {w:>2} procesach rownoleglych: {wh_lo / w / 24:.1f}-{wh_hi / w / 24:.1f} doby")
 
 
+def plan_z_zapasem():
+    """Wariant przy lokalnym wykonawcy (bez kosztu iteracji), modele do 30B."""
+    print("\n" + "=" * 78 + "\nPLAN Z ZAPASEM (wykonawca lokalny)\n" + "=" * 78)
+
+    # Z3 dwuetapowo: etap 1 wskazuje k*(s) i drugie miejsce, etap 2 mierzy tylko je na
+    # SWIEZYCH probach, wiec Bonferroni obejmuje S*2 komorek zamiast S*K.
+    S, R1, R2, r, TOP = 15, 30, 150, 2, 2
+    print(f"\n=== Z3 dwuetapowo: S={S} stanow; etap 1: 9 akcji x {R1}; "
+          f"etap 2: {TOP} najlepsze x {R2} swiezych; r={r}")
+    print(f"{'':>8}{'jednoetap. R=50, /90':>22}{f'dwuetap. n={R2}, /{S * TOP}':>24}")
+    for nazwa, v in (("p^=0,1", 0.1), ("p^=0,2", 0.2), ("p^=0,3", 0.3),
+                     ("eps^=0,6", 0.6), ("eps^=0,8", 0.8)):
+        print(f"{nazwa:>8}{wilson_dolna(v, 50, 0.05 / 90):>22.3f}"
+              f"{wilson_dolna(v, R2, 0.05 / (S * TOP)):>24.3f}")
+    z3_e1 = S * 9 * R1 * r
+    z3_e2 = S * TOP * R2 * r
+    print(f"  ocen: etap 1 {z3_e1}, etap 2 {z3_e2}; generacji kodu: {S * 9 * R1 + S * TOP * R2}")
+
+    plan = [
+        ("Z1 pilotaz: 5 modeli x 3 zb. x 2 ziarna x 25, + 2 najlepsze przy T=0,7", "I",
+         5 * 3 * 2 * 25 + 2 * 3 * 2 * 25),
+        ("Z4 przemiatanie eta: 6 ramion x 8 zbiorow x 8 ziaren x 25", "I", 6 * 8 * 8 * 25),
+        ("Z3 certyfikat dwuetapowy", "I", z3_e1 + z3_e2),
+        ("Z6 dlugi horyzont: 3 ramiona (eta 0; 0,1; 1) x 5 zb. x 6 ziaren x 100", "I",
+         3 * 5 * 6 * 100),
+        ("K1a typ kanalu: 5 modeli x 2 temperatury x (3 stany x 9 x 20)", "II", 5 * 2 * 3 * 9 * 20),
+        ("K1b dychotomia: 5 modeli x 5 zbiorow x 4 ziarna x 25", "II", 5 * 5 * 4 * 25),
+        ("K2 Thompson kontekstowy: 8 zbiorow x 8 ziaren x 25", "II", 8 * 8 * 25),
+        ("K3 badanie porownawcze: 12 x 5 x 3 x 25", "II", 12 * 5 * 3 * 25),
+    ]
+    print(f"\n{'badanie':<70}{'iteracje':>9}{'h przy 32':>14}")
+    sumy = {"I": 0, "II": 0}
+    for nazwa, cz, n in plan:
+        sumy[cz] += n
+        print(f"{nazwa:<70}{n:>9}{n * MIN_NA_ITER[0] / 60 / 32:>7.1f}-{n * MIN_NA_ITER[1] / 60 / 32:<6.1f}")
+    for cz, n in sumy.items():
+        print(f"{'RAZEM czesc ' + cz:<70}{n:>9}{n * MIN_NA_ITER[0] / 60 / 32:>7.1f}-"
+              f"{n * MIN_NA_ITER[1] / 60 / 32:<6.1f}")
+    tot = sum(sumy.values())
+    print(f"{'RAZEM':<70}{tot:>9}")
+    for w in (32, 64):
+        print(f"  przy {w} procesach: {tot * MIN_NA_ITER[0] / 60 / w / 24:.1f}-"
+              f"{tot * MIN_NA_ITER[1] / 60 / w / 24:.1f} doby")
+
+
 if __name__ == "__main__":
     main()
+    plan_z_zapasem()
