@@ -93,6 +93,8 @@ MODELE = [
     ("Ornith 9B", "nie podano", "drabina: koder 9B; specjalizacja przy malym rozmiarze"),
 ]
 N_MOD = len(MODELE)
+N_OCALALE = 5     # zalozenie: tyle modeli przechodzi stopien 1 przesiewu
+N_K1 = 5          # drabina w wariancie B: top 3 z przesiewu + oba modele 9B
 
 
 def plan_z_zapasem():
@@ -117,15 +119,18 @@ def plan_z_zapasem():
     for nazwa, budowa, rola in MODELE:
         print(f"  {nazwa:<24}{budowa:<28}{rola}")
     plan = [
-        (f"Z1 pilotaz: {N_MOD} mod. x 3 zb. x 2 ziar. x 25 + 2 najl. przy T=0,7 + North z rozum.",
-         "I", N_MOD * 3 * 2 * 25 + 2 * 3 * 2 * 25 + 1 * 3 * 2 * 25),
+        (f"Z1a przesiew st. 1: {N_MOD} modeli x 2 zbiory x 1 ziarno x 25", "I", N_MOD * 2 * 1 * 25),
+        (f"Z1b przesiew st. 2: {N_OCALALE} ocalalych x 3 zb. x 2 ziarna x 25", "I",
+         N_OCALALE * 3 * 2 * 25),
+        ("Z1c dobor ustawien: 2 najlepsze przy T=0,7 + North z rozumowaniem", "I",
+         2 * 3 * 2 * 25 + 1 * 3 * 2 * 25),
         ("Z4 przemiatanie eta: 6 ramion x 8 zbiorow x 8 ziaren x 25", "I", 6 * 8 * 8 * 25),
         ("Z3 certyfikat dwuetapowy", "I", z3_e1 + z3_e2),
         ("Z6 dlugi horyzont: 3 ramiona (eta 0; 0,1; 1) x 5 zb. x 6 ziaren x 100", "I",
          3 * 5 * 6 * 100),
-        (f"K1a typ kanalu: {N_MOD} modeli x 2 temperatury x (3 stany x 9 x 20)", "II",
-         N_MOD * 2 * 3 * 9 * 20),
-        (f"K1b dychotomia: {N_MOD} modeli x 5 zbiorow x 4 ziarna x 25", "II", N_MOD * 5 * 4 * 25),
+        (f"K1a typ kanalu: {N_K1} modeli x 2 temperatury x (3 stany x 9 x 20)", "II",
+         N_K1 * 2 * 3 * 9 * 20),
+        (f"K1b dychotomia: {N_K1} modeli x 5 zbiorow x 4 ziarna x 25", "II", N_K1 * 5 * 4 * 25),
         ("K2 Thompson kontekstowy: 8 zbiorow x 8 ziaren x 25", "II", 8 * 8 * 25),
         ("K3 badanie porownawcze: 12 x 5 x 3 x 25", "II", 12 * 5 * 3 * 25),
     ]
