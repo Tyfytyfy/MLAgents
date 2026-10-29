@@ -18,6 +18,7 @@ Uzycie: python -m analysis.convergence_bounds
 
 from math import e as E_NUM, factorial
 
+import numpy as np
 from scipy import stats
 
 K, T = 9, 25
@@ -40,6 +41,62 @@ def dolna(kappa, p, m):
     e_dolne = m * (n + 1) * (1 - c * n / 2)
     sufit = (c * T) ** m / factorial(m) if c * T <= 1 else float("nan")
     return c, e_dolne, sufit
+
+
+# ---------------------------------------------------------------- wyostrzenie (dok. 14 §6.6, §7.1)
+#
+# Przed pierwszym sukcesem trajektoria nie zalezy od ukrytego j, wiec
+#     P(D <= T) = E[(1/K) sum_a (1 - (1-p)^{M_a(T)})],   M_a = wykonania akcji a,
+# a przy ustalonej liczbie wykonan S = sum_a M_a suma jest najwieksza przy ROWNYM rozlozeniu:
+# g(S). g jest rosnaca i wklesla, wiec z Jensena P(D <= T) <= g^(E S) <= g^(kappa T), gdzie g^ to
+# interpolacja liniowa g. Sumujac: E[D] >= (E[N_cyk] - 1/2) / kappa.
+
+def g_bal(n: int, k: int = K, p: float = P_LCB[0.005]) -> float:
+    """Najwieksze P(sukces w n wykonaniach) przy j jednostajnym: wykonania rozlozone rowno."""
+    q, r = divmod(int(n), k)
+    return (r * (1 - (1 - p) ** (q + 1)) + (k - r) * (1 - (1 - p) ** q)) / k
+
+
+def g_hat(x: float, k: int = K, p: float = P_LCB[0.005]) -> float:
+    """Interpolacja liniowa g_bal - wklesla i rosnaca."""
+    n = int(x)
+    return g_bal(n, k, p) + (x - n) * (g_bal(n + 1, k, p) - g_bal(n, k, p))
+
+
+def en_cyk(k: int = K, p: float = P_LCB[0.005]) -> float:
+    """E[liczba wykonan do sukcesu] przy przeszukiwaniu cyklicznym i j jednostajnym."""
+    return k * (1 - p) / p + (k + 1) / 2
+
+
+def dolna_ostra(kappa: float, p: float, m: int, k: int = K) -> float:
+    """Tw. 3': E[tau] >= m (E[N_cyk] - 1/2)/kappa = (m k/(kappa p)) (1 - p/2)."""
+    return m * (en_cyk(k, p) - 0.5) / kappa
+
+
+def f0_dokladna(eps: float, p: float, m: int, k: int = K) -> float:
+    """Tw. 5: minimaksowe E[tau] w F0 o stalym eps - dokladnie m E[N_cyk]/eps."""
+    return m * en_cyk(k, p) / eps
+
+
+def ogon_ostry(kappa: float, p: float, m: int, T: int, k: int = K) -> float:
+    """Tw. 3'(ii): P(tau <= T) <= P(Z_1 + ... + Z_m <= T), Z_i calkowite, P(Z <= s) = g^(kappa s).
+
+    Kazda brama warunkowo stochastycznie dominuje Z (jak w Kroku 6 dowodu Tw. 3), a splot
+    na liczbach calkowitych liczymy dokladnie.
+    """
+    F = np.array([min(1.0, g_hat(kappa * s, k, p)) for s in range(T + 1)])
+    pmf = np.diff(np.concatenate([[0.0], F]))          # P(Z = s), s = 0..T (P(Z=0) = 0)
+    dist = np.zeros(T + 1)
+    dist[0] = 1.0                                       # rozklad sumy zera skladnikow
+    for _ in range(m):
+        dist = np.convolve(dist, pmf)[:T + 1]
+    return float(dist.sum())
+
+
+def f0_ogon_dokladny(eps: float, p: float, T: int, k: int = K) -> float:
+    """Tw. 5 (m = 1): najwieksze P(tau <= T) w F0 o stalym eps = E[g(Bin(T, eps))]."""
+    s = np.arange(T + 1)
+    return float(np.dot(stats.binom.pmf(s, T, eps), [g_bal(n, k, p) for n in s]))
 
 
 def main():
@@ -94,6 +151,56 @@ def main():
     _, d, _ = dolna(EPS_MIN, p, 1)
     print(f"  przy eta = 1:   gorna/dolna = {g1:.1f}/{d:.1f} = {g1 / d:.2f}  (asymptotycznie 2)")
     print(f"  przy eta = 0,1: asymptotycznie 2/eta = {2 / ETA:.0f}")
+
+
+    print("\n=== WYOSTRZENIE (dok. 14 §6.6, §7.1): Tw. 3' i Tw. 5, Delta = 0,005")
+    p = P_LCB[0.005]
+    print(f"  E[N_cyk] = K(1-p)/p + (K+1)/2 = {en_cyk(K, p):.3f};  1 - p/2 = {1 - p / 2:.4f}")
+    print(f"{'m':>3}{'dolna stara':>13}{'dolna ostra':>13}{'F0 dokladna':>13}{'gorna eta=1':>13}"
+          f"{'gorna/ostra':>13}{'gorna/dokl.':>13}{'sufit stary':>13}{'sufit ostry':>13}"
+          f"{'P>= eta=1':>11}{'wykorz.':>9}")
+    for m in (1, 2, 3):
+        _, d_stara, suf_stary = dolna(EPS_MIN, p, m)
+        d_ostra = dolna_ostra(EPS_MIN, p, m)
+        dokl = f0_dokladna(EPS_MIN, p, m)
+        _, g1, pr1 = gorna(1.0, EPS_MIN, p, m)
+        suf = ogon_ostry(EPS_MIN, p, m, T)
+        print(f"{m:>3}{d_stara:>13.1f}{d_ostra:>13.1f}{dokl:>13.1f}{g1:>13.1f}{g1 / d_ostra:>13.3f}"
+              f"{g1 / dokl:>13.3f}{suf_stary:>13.4f}{suf:>13.4f}{pr1:>11.4f}{pr1 / suf:>9.0%}")
+    print(f"  F0, m = 1: najwieksze mozliwe P(tau <= {T}) = {f0_ogon_dokladny(EPS_MIN, p, T):.4f} "
+          f"(dokladnie, przeszukiwanie cykliczne z ponowieniem)")
+    print("  luka Tw. 2 (eta = 1) wobec optimum w F0: 1/(1 - p(K-1)/(2K)) = "
+          f"{1 / (1 - p * (K - 1) / (2 * K)):.3f};  wobec dolnej ostrej: 1/(1 - p/2) = {1 / (1 - p / 2):.3f}")
+    print(f"  przy podlodze eta: wobec optimum F0 {1 / (ETA * (1 - p * (K - 1) / (2 * K))):.2f}, "
+          f"wobec dolnej ostrej {1 / (ETA * (1 - p / 2)):.2f}, zamiast 2/eta = {2 / ETA:.0f}")
+    _, _, pr1 = gorna(1.0, EPS_MIN, p, 1)
+    opt = f0_ogon_dokladny(EPS_MIN, p, T)
+    print(f"  gwarancja Tw. 2 (eta = 1, m = 1) P(tau <= {T}) >= {pr1:.4f} to {pr1 / opt:.1%} "
+          f"najwiekszego mozliwego {opt:.4f}")
+
+    print("\n  zaleznosc od progu Delta (m = 1)")
+    print(f"{'Delta':>7}{'p':>11}{'dolna ostra':>13}{'F0 dokladna':>13}{'sufit ostry':>13}{'gorna eta=1':>13}")
+    for dmin, pp in P_LCB.items():
+        _, g1, _ = gorna(1.0, EPS_MIN, pp, 1)
+        print(f"{dmin:>7.3f}{pp:>11.7f}{dolna_ostra(EPS_MIN, pp, 1):>13.1f}{f0_dokladna(EPS_MIN, pp, 1):>13.1f}"
+              f"{ogon_ostry(EPS_MIN, pp, 1, T):>13.4f}{g1:>13.1f}")
+
+    print("\n  kanal z podstawieniami (kappa = 0,832, m = 1): "
+          f"dolna ostra {dolna_ostra(KAPPA, p, 1):.1f}, sufit ostry {ogon_ostry(KAPPA, p, 1, T):.4f}, "
+          f"luka wobec gornej z eps_min {gorna(1.0, EPS_MIN, p, 1)[1] / dolna_ostra(KAPPA, p, 1):.2f}")
+
+    print("\n  Tw. 4 z ostrzejszymi granicami dolnymi (czynnik przy K)")
+    print(f"{'eps':>8}{'F0 dokladna':>13}{'F0 gorna':>10}{'F1 dolna':>10}{'F1 gorna':>10}  rozdzielone?")
+    c = E_NUM / (E_NUM - 1)
+    for eps in (0.807, EPS_MIN, 0.3, 0.1, 0.05, 0.02):
+        f0 = f0_dokladna(eps, p, 1) / K
+        f1d = max(dolna_ostra(1.0, p, 1), K / (2 * eps)) / K
+        f1g = c * (1 / p + 1 / eps + 1)
+        print(f"{eps:>8.3f}{f0:>13.2f}{1 / (eps * p):>10.2f}{f1d:>10.2f}{f1g:>10.2f}  "
+              f"{'TAK (F0 > F1)' if f0 > f1g else 'nie'}")
+    # prog: E[N_cyk]/(eps K) > c(1/p + 1/eps + 1)  <=>  eps < (E[N_cyk]/K - c) / (c (1/p + 1))
+    prog = (en_cyk(K, p) / K - c) / (c * (1 / p + 1))
+    print(f"  dowodliwe rozdzielenie F0 > F1 dla eps < {prog:.3f} (wczesniej 0,081)")
 
 
 if __name__ == "__main__":

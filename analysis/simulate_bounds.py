@@ -23,6 +23,8 @@ Sterowniki:
     floor_ts       podloga eta, poza nia Thompson na posteriorach sukcesu wykonanych akcji
     cyclic         0, 1, ..., K-1 w kolko, niezaleznie od wykonania
     cyclic_hold    strategia z dowodu Tw. 4(b): zamawiaj a az sie wykona, trzymaj L = ceil(1/p)
+    cyclic_retry   losowa permutacja akcji, nastepna dopiero po wykonaniu biezacej - w F0
+                   o stalym eps osiaga dokladne optimum minimaksowe (Tw. 5)
 
 Uzycie: python -m analysis.simulate_bounds [--reps 20000] [--workers 8]
 """
@@ -37,7 +39,8 @@ from math import ceil, e as E_NUM, factorial, sqrt
 import numpy as np
 from scipy import stats
 
-from analysis.convergence_bounds import ETA, K, P_LCB
+from analysis.convergence_bounds import (ETA, K, P_LCB, dolna_ostra, f0_dokladna, f0_ogon_dokladny,
+                                         ogon_ostry)
 
 Z = 3.2905                 # dwustronny przedzial 99,9%
 EPS0, ROT = 0.926, 0.86    # gnicie: 0,926 * 0,86^5 = 0,435, jak w pomiarze (dok. 14 §6.5)
@@ -63,6 +66,7 @@ def simulate(controller: str, channel: str, eps: float, p: float, m: int, reps: 
     beta = np.ones((reps, K))
     cyc = np.zeros(reps, dtype=int)                 # wskaznik cyklu
     hold = np.zeros(reps, dtype=int)                # rundy trzymania w cyclic_hold (0 = szukanie)
+    perm = np.argsort(rng.random((reps, K)), axis=1)  # kolejnosc w cyclic_retry, nowa w kazdej bramie
     L = ceil(1 / p)
     act = np.arange(reps)
 
@@ -82,6 +86,8 @@ def simulate(controller: str, channel: str, eps: float, p: float, m: int, reps: 
             u[podloga] = rng.integers(K, size=int(podloga.sum()))
         elif controller in ("cyclic", "cyclic_hold"):
             u = cyc[act] % K
+        elif controller == "cyclic_retry":
+            u = perm[act, cyc[act] % K]
         else:
             raise ValueError(controller)
 
@@ -113,6 +119,8 @@ def simulate(controller: str, channel: str, eps: float, p: float, m: int, reps: 
             beta[ia, ea] += ~sukces[w]
         elif controller == "cyclic":
             cyc[act] += 1
+        elif controller == "cyclic_retry":
+            cyc[act] += e == u
         elif controller == "cyclic_hold":
             h = hold[act]
             szuka = h == 0
@@ -140,6 +148,9 @@ def simulate(controller: str, channel: str, eps: float, p: float, m: int, reps: 
             if controller == "cyclic_hold":
                 cyc[nowe] = 0
                 hold[nowe] = 0
+            if controller == "cyclic_retry":
+                cyc[nowe] = 0
+                perm[nowe] = np.argsort(rng.random((nowe.size, K)), axis=1)
             act = act[gate[act] < m]
     else:
         raise RuntimeError("przekroczono MAX_STEPS")
@@ -183,8 +194,9 @@ def ocen(cell: dict, tau: np.ndarray) -> list[dict]:
     out = []
 
     def dodaj(nazwa, granica, kierunek, empir, lo, hi):
-        # kierunek "<=": empir ma byc <= granica; naruszenie gdy lo > granica
-        narusz = lo > granica if kierunek == "<=" else hi < granica
+        # "<=": empir ma byc <= granica, naruszenie gdy lo > granica; ">=" odwrotnie;
+        # "=": granica osiagana z rownoscia, naruszenie gdy przedzial jej nie zawiera
+        narusz = {"<=": lo > granica, ">=": hi < granica, "=": not lo <= granica <= hi}[kierunek]
         out.append({"granica": nazwa, "kierunek": kierunek, "wartosc_granicy": granica,
                     "empir": empir, "lo": lo, "hi": hi,
                     "wykorzystanie": empir / granica if granica else float("nan"),
@@ -209,9 +221,30 @@ def ocen(cell: dict, tau: np.ndarray) -> list[dict]:
             lo, hi = wilson(k, n)
             dodaj(f"Tw3 P(tau<={T}) <= (cT)^m/m!", d["sufit"](T), "<=", k / n, lo, hi)
 
-    # Tw. 4(b) dla F1, m = 1: dolna druga galaz i gorna strategii cyklicznej
+    # Tw. 3' (wyostrzona): kazdy sterownik, kazdy kanal
+    kap = kappa(ch, eps)
+    dodaj("Tw3' E[tau] >= m(E[Ncyk]-1/2)/kappa", dolna_ostra(kap, p, m), ">=", sr, sr - pol, sr + pol)
+    for T in (25, d["T_ogona"]):
+        k = int((tau <= T).sum())
+        lo, hi = wilson(k, n)
+        dodaj(f"Tw3' P(tau<={T}) <= splot g^", ogon_ostry(kap, p, m, T), "<=", k / n, lo, hi)
+
+    # Tw. 5: F0 o stalym eps - dokladne optimum; cyclic_retry je osiaga
+    if ch == "F0":
+        dokl = f0_dokladna(eps, p, m)
+        dodaj("Tw5 E[tau] >= m E[Ncyk]/eps", dokl, ">=", sr, sr - pol, sr + pol)
+        if ctrl == "cyclic_retry":
+            dodaj("Tw5 cyclic_retry: E[tau] = m E[Ncyk]/eps", dokl, "=", sr, sr - pol, sr + pol)
+        if m == 1:
+            for T in (25, d["T_ogona"]):
+                k = int((tau <= T).sum())
+                lo, hi = wilson(k, n)
+                dodaj(f"Tw5 P(tau<={T}) <= E[g(Bin)]", f0_ogon_dokladny(eps, p, T), "<=", k / n, lo, hi)
+
+    # Tw. 4(b) dla F1, m = 1: dolna (z Tw. 3' przy kappa = 1 i galaz 1/eps) i gorna strategii
     if ch == "F1" and m == 1:
-        dodaj("Tw4b E[tau] >= K/(2 eps)", K / (2 * eps), ">=", sr, sr - pol, sr + pol)
+        dodaj("Tw4b E[tau] >= max(Tw3' k=1, K/(2 eps))", max(dolna_ostra(1.0, p, 1), K / (2 * eps)),
+              ">=", sr, sr - pol, sr + pol)
         if ctrl == "cyclic_hold":
             dodaj("Tw4b E[tau] <= e/(e-1) K(1/p+1/eps+1)", tw4_f1_gorna(eps, p), "<=",
                   sr, sr - pol, sr + pol)
@@ -224,7 +257,7 @@ def komorki(reps: int) -> list[dict]:
     for ch in ("F0", "F1", "subst", "rot"):
         for eps in (0.807, 0.586, 0.3, 0.1, 0.05):
             for m in (1, 3):
-                for ctrl in ("uniform", "floor_fixed", "floor_ts", "cyclic", "cyclic_hold"):
+                for ctrl in ("uniform", "floor_fixed", "floor_ts", "cyclic", "cyclic_hold", "cyclic_retry"):
                     # cyclic_hold to strategia dla F1; podloga 0,1 przy eps 0,05 i m = 3
                     # to ~25 000 rund sredniego czasu - pomijamy, nic nowego nie wnosi
                     if ctrl == "cyclic_hold" and ch != "F1":
@@ -282,19 +315,21 @@ def main(argv=None):
 
     print("\n=== E[tau] przy m = 1 (wielokrotnosc K/(eps p), czyli gornej granicy F0 dla eta = 1)")
     print(f"{'kanal':7}{'eps':>7}" + "".join(f"{c:>13}" for c in
-                                            ("uniform", "floor_fixed", "floor_ts", "cyclic", "cyclic_hold")))
+                                            ("uniform", "floor_fixed", "floor_ts", "cyclic", "cyclic_hold",
+                                             "cyclic_retry")))
     for ch in ("F0", "F1", "subst", "rot"):
         for eps in (0.807, 0.586, 0.3, 0.1, 0.05):
             wiersz = f"{ch:7}{eps:>7}"
-            for c in ("uniform", "floor_fixed", "floor_ts", "cyclic", "cyclic_hold"):
+            for c in ("uniform", "floor_fixed", "floor_ts", "cyclic", "cyclic_hold", "cyclic_retry"):
                 w = [x for x in wyniki if (x["controller"], x["channel"], x["eps"], x["m"]) == (c, ch, eps, 1)]
                 wiersz += f"{w[0]['E_tau'] * eps * P_LCB[0.005] / K:>13.3f}" if w else f"{'-':>13}"
             print(wiersz)
 
-    print("\n=== ciasnosc Tw. 4 (m = 1, czynnik przy K): granice wobec najlepszego sterownika")
+    print("\n=== ciasnosc (m = 1, czynnik przy K): granice ostre wobec najlepszego badanego sterownika")
+    print("    F0 Tw5 = dokladne optimum (Tw. 5); F1 dolna = max(Tw. 3' przy kappa = 1, K/(2 eps))")
     p = P_LCB[0.005]
-    print(f"{'eps':>7}{'F0 dolna':>10}{'F0 najl.':>10}{'F0 gorna':>10}{'F1 dolna':>10}{'F1 najl.':>10}"
-          f"{'F1 gorna':>10}{'F0n/dol':>9}{'F1n/dol':>9}{'F1g/n':>8}{'F0n/F1n':>9}{'F0n/jedn':>10}")
+    print(f"{'eps':>7}{'F0 Tw5':>9}{'F0 najl.':>10}{'F0 jedn.':>10}{'F1 dolna':>10}{'F1 najl.':>10}"
+          f"{'F1 gorna':>10}{'F0n/Tw5':>9}{'F1n/dol':>9}{'F1g/n':>8}{'F0n/F1n':>9}")
     for eps in (0.807, 0.586, 0.3, 0.1, 0.05):
         def najl(ch):
             return min(x["E_tau"] for x in wyniki if (x["channel"], x["eps"], x["m"]) == (ch, eps, 1)) / K
@@ -302,10 +337,10 @@ def main(argv=None):
         def jedn(ch):
             return next(x["E_tau"] for x in wyniki
                         if (x["controller"], x["channel"], x["eps"], x["m"]) == ("uniform", ch, eps, 1)) / K
-        f0d, f0n, f0g = 1 / (2 * eps * p), najl("F0"), 1 / (eps * p)
-        f1d, f1n, f1g = max(1 / (2 * p), 1 / (2 * eps)), najl("F1"), tw4_f1_gorna(eps, p) / K
-        print(f"{eps:>7}{f0d:>10.2f}{f0n:>10.2f}{f0g:>10.2f}{f1d:>10.2f}{f1n:>10.2f}{f1g:>10.2f}"
-              f"{f0n / f0d:>9.2f}{f1n / f1d:>9.2f}{f1g / f1n:>8.2f}{f0n / f1n:>9.2f}{f0n / jedn('F0'):>10.3f}")
+        f0t, f0n = f0_dokladna(eps, p, 1) / K, najl("F0")
+        f1d, f1n, f1g = max(dolna_ostra(1.0, p, 1), K / (2 * eps)) / K, najl("F1"), tw4_f1_gorna(eps, p) / K
+        print(f"{eps:>7}{f0t:>9.2f}{f0n:>10.2f}{jedn('F0'):>10.2f}{f1d:>10.2f}{f1n:>10.2f}{f1g:>10.2f}"
+              f"{f0n / f0t:>9.3f}{f1n / f1d:>9.2f}{f1g / f1n:>8.2f}{f0n / f1n:>9.2f}")
 
     # Kontrola symulatora na przypadku o znanej odpowiedzi: sterownik jednostajny w F0 to
     # proby Bernoulliego(c), wiec tau ~ ujemny dwumianowy, P(tau <= T) = P(Bin(T, c) >= m).
