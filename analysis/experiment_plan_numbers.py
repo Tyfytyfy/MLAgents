@@ -84,12 +84,13 @@ def main():
 
 # Wykonawcy sprawdzeni 29.10.2026 w bibliotece Ollamy i na Hugging Face.
 MODELE = [
-    ("Qwen3.8-27B", "gesty", "kandydat na glowny; najnowszy Qwen"),
-    ("Devstral Small 2 24B", "gesty", "kandydat na glowny; Mistral, agentowe programowanie"),
-    ("Gemma 4 26B", "MoE 25,2B / 3,8B aktywnych", "kandydat na glowny; Google, szybki"),
+    ("North Mini Code 1.0", "MoE 30B / 3B akt.", "kandydat na glowny; koder (Cohere)"),
+    ("Devstral Small 2 24B", "gesty", "kandydat na glowny; koder (Mistral)"),
+    ("Qwen3.8-27B", "gesty", "kandydat na glowny; ogolny, najnowszy Qwen"),
+    ("Gemma 4 26B", "MoE 25,2B / 3,8B akt.", "drabina: ogolny, inna rodzina (Google)"),
     ("Qwen3.5-27B", "gesty", "drabina: generacja przy stalym rozmiarze"),
-    ("Qwen3.5-9B", "gesty", "drabina: rozmiar przy stalej generacji; celowo slaby"),
-    ("gpt-oss-20b", "MoE", "drabina: inna rodzina"),
+    ("Qwen3.5-9B", "gesty", "drabina: ogolny 9B; celowo slaby"),
+    ("Ornith 9B", "nie podano", "drabina: koder 9B; specjalizacja przy malym rozmiarze"),
 ]
 N_MOD = len(MODELE)
 
@@ -116,8 +117,8 @@ def plan_z_zapasem():
     for nazwa, budowa, rola in MODELE:
         print(f"  {nazwa:<24}{budowa:<28}{rola}")
     plan = [
-        (f"Z1 pilotaz: {N_MOD} modeli x 3 zb. x 2 ziarna x 25, + 2 najlepsze przy T=0,7", "I",
-         N_MOD * 3 * 2 * 25 + 2 * 3 * 2 * 25),
+        (f"Z1 pilotaz: {N_MOD} mod. x 3 zb. x 2 ziar. x 25 + 2 najl. przy T=0,7 + North z rozum.",
+         "I", N_MOD * 3 * 2 * 25 + 2 * 3 * 2 * 25 + 1 * 3 * 2 * 25),
         ("Z4 przemiatanie eta: 6 ramion x 8 zbiorow x 8 ziaren x 25", "I", 6 * 8 * 8 * 25),
         ("Z3 certyfikat dwuetapowy", "I", z3_e1 + z3_e2),
         ("Z6 dlugi horyzont: 3 ramiona (eta 0; 0,1; 1) x 5 zb. x 6 ziaren x 100", "I",
