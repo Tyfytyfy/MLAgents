@@ -1,0 +1,66 @@
+# Serwer badan: model lokalny (vLLM) + petla MLAgents w kontenerze bez dostepu do internetu.
+#
+#   cp deploy/server.env.example deploy/server.env      # uzupelnic MODEL i SERVED_NAME
+#   docker compose --env-file deploy/server.env up -d vllm
+#   docker compose --env-file deploy/server.env run --rm runner bash deploy/smoke_test.sh --with-llm
+#   docker compose --env-file deploy/server.env run --rm runner \
+#       python -m experiments.run_controller_study --arms thompson --mask feasibility_only ...
+#
+# Siec `sandbox` jest wewnetrzna: runner (a wiec i kod generowany przez model) widzi tylko
+# serwer modelu. Nie pobierze pakietu, nie wysle danych i nie zawola platnego API - to
+# ostatnie blokuje dodatkowo MLAGENTS_LOCAL_ONLY=1. vLLM jest tez w sieci `internet`,
+# zeby pobrac wagi przy pierwszym starcie.
+
+services:
+  vllm:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.32.0}
+    command:
+      - --model=${MODEL:?ustaw MODEL w deploy/server.env}
+      - --served-model-name=${SERVED_NAME:?ustaw SERVED_NAME w deploy/server.env}
+      - --max-model-len=${MAX_MODEL_LEN:-32768}
+      - --gpu-memory-utilization=${GPU_UTIL:-0.90}
+      - --tensor-parallel-size=${TP:-1}
+      - --seed=0
+    ipc: host
+    environment:
+      - HF_TOKEN=${HF_TOKEN:-}
+    volumes:
+      - ${HF_CACHE:-~/.cache/huggingface}:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 60
+      start_period: 120s
+    networks: [sandbox, internet]
+
+  runner:
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    image: mlagents:${GIT_COMMIT:-dev}
+    environment:
+      - LLM_PROVIDER=ollama
+      - LLM_MODEL=${SERVED_NAME:?ustaw SERVED_NAME w deploy/server.env}
+      - OLLAMA_BASE_URL=http://vllm:8000/v1
+      - LOCAL_REASONING_EFFORT=${LOCAL_REASONING_EFFORT:-none}
+      - MLAGENTS_LOCAL_ONLY=1
+    volumes:
+      - ${RESULTS_DIR:-./results}:/app/results
+    depends_on:
+      vllm:
+        condition: service_healthy
+    networks: [sandbox]
+
+networks:
+  sandbox:
+    internal: true
+  internet: {}

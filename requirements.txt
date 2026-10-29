@@ -1,10 +1,44 @@
-langgraph
-langgraph-prebuilt
-langgraph-sdk
-langgraph-checkpoint-sqlite
-langsmith
-langchain-community
-langchain-core
-langchain-openai
-notebook
-langgraph-cli[inmem]
+# Zaleznosci bezposrednie petli, analiz i testow - wersje z dzialajacego srodowiska conda
+# `mlagents`, na ktorym liczono przebiegi z GPT. Pelne, zamrozone domkniecie (z zaleznosciami
+# posrednimi) jest w requirements.lock i to z niego buduje sie obraz Dockera.
+#
+# Biblioteki, po ktore siega KOD GENEROWANY przez model (sklearn, imblearn, optuna, xgboost,
+# lightgbm, catboost), sa czescia badanego ukladu: inna wersja albo brak pakietu zmienia,
+# ile kodu sie wykonuje, czyli zmierzone epsilon. Dlatego wersje sa przypiete.
+# category_encoders celowo NIE ma - nie bylo go w srodowisku przebiegow referencyjnych.
+
+# --- petla agentow ---
+langgraph==1.1.8
+langgraph-prebuilt==1.0.10
+langgraph-checkpoint-sqlite==3.0.3
+langchain-core==1.6.3
+langchain-openai==1.1.15
+langchain-community==0.4.1
+langchain-anthropic==1.7.2
+langsmith==0.7.33
+openai==2.32.0
+anthropic==1.7.0
+python-dotenv==1.2.2
+PyYAML==6.0.3
+pyflakes==3.4.0
+tqdm==4.67.3
+
+# --- uczenie maszynowe (takze w kodzie generowanym) ---
+numpy==2.1.3
+pandas==2.3.3
+scipy==1.16.3
+scikit-learn==1.6.1
+imbalanced-learn==0.14.2
+optuna==4.8.0
+xgboost==3.1.3
+lightgbm==4.6.0
+catboost==1.2.10
+
+# --- dane i analizy ---
+openml==0.15.1
+openpyxl==3.1.5
+scikit-posthocs==0.12.0
+matplotlib==3.10.8
+
+# --- testy ---
+pytest==8.4.2

@@ -1,0 +1,9 @@
+# Skrypty i pliki Dockera zawsze z LF - przy core.autocrlf=true checkout dawal CRLF,
+# a bash w kontenerze nie wykona skryptu z \r na koncu linii.
+*.sh text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+*.yml text eol=lf
+requirements*.txt text eol=lf
+requirements.lock text eol=lf
+deploy/** text eol=lf

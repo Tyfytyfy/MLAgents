@@ -1,5 +1,6 @@
 # --- sekrety ---
 .env
+deploy/server.env
 
 # --- python ---
 __pycache__/

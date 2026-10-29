@@ -22,7 +22,9 @@ Zmienne środowiskowe:
     LLM_MODEL_<ROLA>      nadpisanie dla jednej roli, z opcjonalnym przedrostkiem
                           dostawcy: `anthropic:claude-opus-5`, `ollama:qwen3.5:4b`
     CLAUDE_API_KEY        klucz Anthropic (albo standardowe ANTHROPIC_API_KEY)
-    OLLAMA_BASE_URL       domyślnie http://localhost:11434/v1
+    OLLAMA_BASE_URL       domyślnie http://localhost:11434/v1 (także vLLM: http://vllm:8000/v1)
+    LOCAL_REASONING_EFFORT  tryb rozumowania modelu lokalnego (domyślnie none)
+    MLAGENTS_LOCAL_ONLY   1 = błąd przy każdej roli, która nie idzie do modelu lokalnego
     LLM_MAX_TOKENS        limit wyjścia dla Anthropic (domyślnie 16000)
 
 Przykład — analiza na Claude, generowanie kodu na GPT, sonda lokalnie:
@@ -72,8 +74,37 @@ def _anthropic_key() -> str | None:
     return os.getenv("ANTHROPIC_API_KEY") or os.getenv("CLAUDE_API_KEY")
 
 
+# Role uzywane w przeplywie - do raportu paid_roles() przed startem badania.
+ROLES = ("code_execution_agent", "code_generator_agent", "data_agent", "debugger_agent",
+         "expand_space", "explanation_agent", "feature_agent", "improvement_agent",
+         "question_generation_agent", "search_validator_agent", "target_agent", "validation_agent")
+
+
+def local_only() -> bool:
+    """MLAGENTS_LOCAL_ONLY=1: wolno uzyc tylko lokalnego serwera (ollama/vLLM).
+
+    Bezpiecznik kosztow na serwerze badan. Sama LLM_PROVIDER=ollama nie wystarcza, bo
+    nadpisanie jednej roli (LLM_MODEL_<ROLA>=openai:...) ja omija.
+    """
+    return os.getenv("MLAGENTS_LOCAL_ONLY", "").strip().lower() in ("1", "true", "yes")
+
+
+def paid_roles(roles=ROLES) -> dict[str, str]:
+    """Role, ktore przy obecnej konfiguracji poszlyby do platnego dostawcy."""
+    out = {}
+    for r in roles:
+        provider, _ = _provider_and_model(r)
+        if provider != "ollama":
+            out[r] = provider
+    return out
+
+
 def get_llm(role: str | None = None, temperature: float = 0.0):
     provider, model = _provider_and_model(role)
+    if local_only() and provider != "ollama":
+        raise RuntimeError(f"MLAGENTS_LOCAL_ONLY=1, a rola '{role}' wskazuje dostawce "
+                           f"'{provider}' (model '{model}'). Na serwerze badan wolno uzyc tylko "
+                           f"lokalnego modelu - sprawdz LLM_PROVIDER i LLM_MODEL_{(role or '').upper()}.")
 
     if provider == "anthropic":
         from mlagents.llm_anthropic import build_anthropic

@@ -1,0 +1,30 @@
+# --- sekrety: klucze NIGDY nie trafiaja do obrazu; przekazuje sie je przy uruchomieniu ---
+.env
+.env.*
+!.env.example
+deploy/server.env
+
+# --- duze lub lokalne ---
+.git
+.idea
+.claude
+.langgraph_api
+archive
+results
+reference
+**/__pycache__
+**/*.pyc
+.pytest_cache
+
+# --- dane: konfiguracje wchodza, CSV tylko dla zbiorow programu badan ---
+data/raw
+data/suites/_excluded
+data/**/*.csv
+!data/suites/cc18/vehicle/vehicle.csv
+!data/suites/cc18/balance-scale/balance-scale.csv
+!data/suites/cc18/GesturePhaseSegmentationProcessed/GesturePhaseSegmentationProcessed.csv
+!data/suites/cc18/mfeat-fourier/mfeat-fourier.csv
+!data/suites/cc18/steel-plates-fault/steel-plates-fault.csv
+!data/suites/cc18/churn/churn.csv
+!data/suites/cc18/banknote-authentication/banknote-authentication.csv
+!data/suites/cc18/kr-vs-kp/kr-vs-kp.csv

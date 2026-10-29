@@ -1,0 +1,14 @@
+# Nakladka do testu wdrozenia bez GPU: zamiast vLLM atrapa zgodna z OpenAI
+# (tests/fake_openai_server.py). Sprawdza siec, bezpiecznik i to, co petla wysyla do modelu.
+#
+#   GIT_COMMIT=test docker compose -f docker-compose.yml -f deploy/compose.fake-llm.yml \
+#       --env-file deploy/server.env.example run --rm runner bash deploy/smoke_test.sh --with-llm
+services:
+  vllm:
+    image: mlagents:${GIT_COMMIT:-dev}
+    command: ["python", "tests/fake_openai_server.py", "8000"]
+    deploy: !reset {}
+    volumes: !reset []
+    healthcheck:
+      interval: 2s
+      start_period: 2s

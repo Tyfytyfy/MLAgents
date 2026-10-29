@@ -1,0 +1,6 @@
+# Ramiona porownawcze AutoML (experiments/baselines, analysis/baselines_cc18.py) - ciezkie
+# (torch), poza obrazem badan zbieznosci. Wersje ze srodowiska conda `mlagents`.
+-r requirements.txt
+autogluon==1.5.0
+FLAML==2.5.0
+tabpfn==8.4.0
