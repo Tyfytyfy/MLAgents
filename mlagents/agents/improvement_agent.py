@@ -140,7 +140,8 @@ def improvement_agent_node(state: MLState) -> MLState:
     strategy_bandit = get_controller(controller_name, seed=_seed, state=saved_state,
                                      coverage=state.get("action_coverage", False),
                                      reward_scale=reward_scale(state.get("reward_fn")),
-                                     eta=state.get("eta"))
+                                     eta=state.get("eta"),
+                                     bernoulli=bool(state.get("bernoulli_updates")))
     print(f"=== KONTROLER: {controller_name} (seed={controller_seed}, kontekstowy={strategy_bandit.contextual}) ===")
     # Prior z dziennika przebiegow (docs/czytaj/08_teoria.md, plan A3): tylko przy pierwszym utworzeniu
     # kontrolera w przebiegu (brak zapisanego stanu). Kontekst = rodzina modelu lidera.

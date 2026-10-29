@@ -24,8 +24,13 @@ class ThompsonController(StrategyController):
     contextual = False
 
     def __init__(self, seed: int | None = None, coverage: bool = False,
-                 reward_scale: str = "signed", eta: float = ETA):
+                 reward_scale: str = "signed", eta: float = ETA, bernoulli: bool = False):
         super().__init__(seed)
+        # bernoulli=True: nagroda r w [0,1] zamieniana na probe Bernoulliego(r) przed
+        # aktualizacja. Tak dzialaja analizy Agrawala-Goyala, ktore cytujemy - ich posterior
+        # Beta zaklada obserwacje 0/1. Aktualizacja ulamkowa (domyslna) ma ta sama srednia
+        # przyrostu, ale nie jest objeta cytowanym twierdzeniem (docs/czytaj/15, zadanie 0.4).
+        self.bernoulli = bool(bernoulli)
         # "signed": nagroda w [-1,1], mapowana przez (r+1)/2. "unit": nagroda juz w [0,1]
         # (paired_ei), mapowanie bylo by bledem - patrz reward.REWARD_SCALE.
         self.reward_scale = reward_scale
@@ -82,6 +87,8 @@ class ThompsonController(StrategyController):
         i = self.strategies.index(strategy)
         normalized = reward if self.reward_scale == "unit" else (reward + 1) / 2
         normalized = float(np.clip(normalized, 0.0, 1.0))
+        if self.bernoulli:
+            normalized = float(self.rng.rand() < normalized)
         self.alpha[i] += normalized
         self.beta[i] += (1 - normalized)
 
@@ -96,7 +103,8 @@ class ThompsonController(StrategyController):
             self.eps_beta[i] += 1.0
 
     def to_dict(self) -> dict:
-        return {"controller": self.name, "alpha": self.alpha.tolist(), "beta": self.beta.tolist(),
+        return {"controller": self.name, "bernoulli": self.bernoulli,
+                "alpha": self.alpha.tolist(), "beta": self.beta.tolist(),
                 "eps_alpha": self.eps_alpha.tolist(), "eps_beta": self.eps_beta.tolist()}
 
     def apply_prior(self, prior: dict) -> None:

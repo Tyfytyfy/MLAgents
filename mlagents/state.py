@@ -189,6 +189,7 @@ class MLState(TypedDict):
     controller_prior: Optional[str]
     action_coverage: Optional[bool]   # False = bez gwarantowanej proby kazdej akcji
     eta: Optional[float]              # podloga eksploracji; None = domyslna ETA
+    bernoulli_updates: Optional[bool] # aktualizacje Thompsona jako proby 0/1 (zadanie 0.4)
     cap_target: Optional[bool]        # przytnij cel do sufitu zbioru
     protocol: Optional[str]           # "cv10" (domyslny) albo "holdout622"
     split_seed: Optional[int]         # ziarno podzialu na test (protokol 6:2:2)
