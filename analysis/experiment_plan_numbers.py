@@ -82,6 +82,18 @@ def main():
         print(f"  przy {w:>2} procesach rownoleglych: {wh_lo / w / 24:.1f}-{wh_hi / w / 24:.1f} doby")
 
 
+# Wykonawcy sprawdzeni 29.10.2026 w bibliotece Ollamy i na Hugging Face.
+MODELE = [
+    ("Qwen3.8-27B", "gesty", "kandydat na glowny; najnowszy Qwen"),
+    ("Devstral Small 2 24B", "gesty", "kandydat na glowny; Mistral, agentowe programowanie"),
+    ("Gemma 4 26B", "MoE 25,2B / 3,8B aktywnych", "kandydat na glowny; Google, szybki"),
+    ("Qwen3.5-27B", "gesty", "drabina: generacja przy stalym rozmiarze"),
+    ("Qwen3.5-9B", "gesty", "drabina: rozmiar przy stalej generacji; celowo slaby"),
+    ("gpt-oss-20b", "MoE", "drabina: inna rodzina"),
+]
+N_MOD = len(MODELE)
+
+
 def plan_z_zapasem():
     """Wariant przy lokalnym wykonawcy (bez kosztu iteracji), modele do 30B."""
     print("\n" + "=" * 78 + "\nPLAN Z ZAPASEM (wykonawca lokalny)\n" + "=" * 78)
@@ -100,15 +112,19 @@ def plan_z_zapasem():
     z3_e2 = S * TOP * R2 * r
     print(f"  ocen: etap 1 {z3_e1}, etap 2 {z3_e2}; generacji kodu: {S * 9 * R1 + S * TOP * R2}")
 
+    print(f"\n=== wykonawcy ({N_MOD}):")
+    for nazwa, budowa, rola in MODELE:
+        print(f"  {nazwa:<24}{budowa:<28}{rola}")
     plan = [
-        ("Z1 pilotaz: 5 modeli x 3 zb. x 2 ziarna x 25, + 2 najlepsze przy T=0,7", "I",
-         5 * 3 * 2 * 25 + 2 * 3 * 2 * 25),
+        (f"Z1 pilotaz: {N_MOD} modeli x 3 zb. x 2 ziarna x 25, + 2 najlepsze przy T=0,7", "I",
+         N_MOD * 3 * 2 * 25 + 2 * 3 * 2 * 25),
         ("Z4 przemiatanie eta: 6 ramion x 8 zbiorow x 8 ziaren x 25", "I", 6 * 8 * 8 * 25),
         ("Z3 certyfikat dwuetapowy", "I", z3_e1 + z3_e2),
         ("Z6 dlugi horyzont: 3 ramiona (eta 0; 0,1; 1) x 5 zb. x 6 ziaren x 100", "I",
          3 * 5 * 6 * 100),
-        ("K1a typ kanalu: 5 modeli x 2 temperatury x (3 stany x 9 x 20)", "II", 5 * 2 * 3 * 9 * 20),
-        ("K1b dychotomia: 5 modeli x 5 zbiorow x 4 ziarna x 25", "II", 5 * 5 * 4 * 25),
+        (f"K1a typ kanalu: {N_MOD} modeli x 2 temperatury x (3 stany x 9 x 20)", "II",
+         N_MOD * 2 * 3 * 9 * 20),
+        (f"K1b dychotomia: {N_MOD} modeli x 5 zbiorow x 4 ziarna x 25", "II", N_MOD * 5 * 4 * 25),
         ("K2 Thompson kontekstowy: 8 zbiorow x 8 ziaren x 25", "II", 8 * 8 * 25),
         ("K3 badanie porownawcze: 12 x 5 x 3 x 25", "II", 12 * 5 * 3 * 25),
     ]
