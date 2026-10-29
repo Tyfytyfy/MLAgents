@@ -144,6 +144,45 @@ def plan_z_zapasem():
               f"{tot * MIN_NA_ITER[1] / 60 / w / 24:.1f} doby")
 
 
+def lejek():
+    """Ile kosztuja wszystkie modele, a ile lejek: przesiew wszystkich, dalej tylko czesc."""
+    print("\n" + "=" * 78 + "\nLEJEK MODELI\n" + "=" * 78)
+    PILOT, K1A, K1B = 3 * 2 * 25, 2 * 3 * 9 * 20, 5 * 4 * 25
+    na_model = PILOT + K1A + K1B
+
+    def h(n):
+        return f"{n * MIN_NA_ITER[0] / 60 / 32:.1f}-{n * MIN_NA_ITER[1] / 60 / 32:.1f} h"
+
+    print(f"jeden model przez wszystko (pilotaz + K1a + K1b): {na_model} iter., {h(na_model)}")
+    print(f"  w tym pilotaz {PILOT}, K1a {K1A}, K1b {K1B}")
+
+    warianty = [
+        ("A: wszystkie 7 modeli przez wszystko", 7, 7),
+        ("B: przesiew 7, dalej top 3 + dwa modele 9B", 7, 5),
+        ("C: przesiew 7, dalej tylko top 3", 7, 3),
+    ]
+    print(f"\n{'wariant':<46}{'iteracje':>9}  {'czas przy 32 proc.':>18}")
+    for nazwa, przesiew, dalej in warianty:
+        n = przesiew * PILOT + dalej * (K1A + K1B)
+        print(f"{nazwa:<46}{n:>9}  {h(n):>18}")
+
+    print("\nprzesiew dwustopniowy:")
+    s1 = 7 * 2 * 1 * 25
+    print(f"  stopien 1: 7 modeli x 2 zbiory x 1 ziarno x 25 = {s1} iter., {h(s1)}")
+    print(f"    odrzuca modele, ktore nie generuja dzialajacego kodu (jak 4B)")
+    for przezyje in (5, 4):
+        s2 = przezyje * 3 * 2 * 25
+        print(f"  stopien 2: {przezyje} ocalalych x 3 zbiory x 2 ziarna x 25 = {s2} iter., {h(s2)}")
+
+    print("\nczy przesiew rozroznia modele (95% przedzial, +/- 1,96 SE):")
+    for n in (50, 150):
+        for nazwa, v in (("eps = 0,8", 0.8), ("p = 0,18", 0.18)):
+            se = sqrt(v * (1 - v) / n)
+            print(f"  n = {n:>3} na model, {nazwa}: +/- {1.96 * se:.3f}  "
+                  f"-> rozroznialna roznica miedzy dwoma modelami ok. {1.96 * se * sqrt(2):.3f}")
+
+
 if __name__ == "__main__":
     main()
     plan_z_zapasem()
+    lejek()
