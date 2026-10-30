@@ -47,9 +47,23 @@ def test_ostra_mocniejsza_od_starej_i_slabsza_od_dokladnej():
         for m in (1, 2, 3):
             _, stara, _ = dolna(kappa, P, m)
             assert stara < dolna_ostra(kappa, P, m)
-            assert dolna_ostra(kappa, P, m) < f0_dokladna(kappa, P, m)
-    # zamkniety wzor: (m K/(kappa p)) (1 - p/2)
-    assert dolna_ostra(0.586, P, 2) == pytest.approx(2 * 9 / (0.586 * P) * (1 - P / 2))
+            # rownosc dokladnie przy kappa = eps = 1 (pelne wykonanie)
+            assert dolna_ostra(kappa, P, m) <= f0_dokladna(kappa, P, m) + 1e-9
+            assert (dolna_ostra(kappa, P, m) < f0_dokladna(kappa, P, m)) == (kappa < 1)
+    # zamkniety wzor: (m K/(kappa p)) (1 - p/2) + m/2
+    assert dolna_ostra(0.586, P, 2) == pytest.approx(2 * 9 / (0.586 * P) * (1 - P / 2) + 1)
+    # kappa = 1: granica rowna m E[N_cyk] (recenzja, pkt 3)
+    assert dolna_ostra(1.0, P, 3) == pytest.approx(3 * en_cyk(9, P))
+
+
+@pytest.mark.parametrize("kappa", [0.05, 0.3, 0.586, 1.0])
+def test_suma_po_siatce_wobec_calki(kappa):
+    # h = 1 - g^ wypukla i nierosnaca: sum_{T>=0} h(kappa T) >= (1/kappa) int h + 1/2,
+    # a int h = E[N_cyk] - 1/2 - to krok (d) dowodu Tw. 3' w wersji wzmocnionej
+    k, p = 9, P
+    suma = sum(1 - g_hat(kappa * T, k, p) for T in range(int(4000 / kappa)))
+    calka = en_cyk(k, p) - 0.5
+    assert suma >= calka / kappa + 0.5 - 1e-9
 
 
 def test_ogon_m1_to_g_hat():

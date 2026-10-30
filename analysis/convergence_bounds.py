@@ -49,7 +49,8 @@ def dolna(kappa, p, m):
 #     P(D <= T) = E[(1/K) sum_a (1 - (1-p)^{M_a(T)})],   M_a = wykonania akcji a,
 # a przy ustalonej liczbie wykonan S = sum_a M_a suma jest najwieksza przy ROWNYM rozlozeniu:
 # g(S). g jest rosnaca i wklesla, wiec z Jensena P(D <= T) <= g^(E S) <= g^(kappa T), gdzie g^ to
-# interpolacja liniowa g. Sumujac: E[D] >= (E[N_cyk] - 1/2) / kappa.
+# interpolacja liniowa g. Sumujac (h = 1 - g^ wypukla, wzor trapezow):
+# E[D] >= (E[N_cyk] - (1 - kappa)/2) / kappa.
 
 def g_bal(n: int, k: int = K, p: float = P_LCB[0.005]) -> float:
     """Najwieksze P(sukces w n wykonaniach) przy j jednostajnym: wykonania rozlozone rowno."""
@@ -69,8 +70,12 @@ def en_cyk(k: int = K, p: float = P_LCB[0.005]) -> float:
 
 
 def dolna_ostra(kappa: float, p: float, m: int, k: int = K) -> float:
-    """Tw. 3': E[tau] >= m (E[N_cyk] - 1/2)/kappa = (m k/(kappa p)) (1 - p/2)."""
-    return m * (en_cyk(k, p) - 0.5) / kappa
+    """Tw. 3'(i): E[tau] >= (m/kappa)(E[N_cyk] - (1-kappa)/2) = (m k/(kappa p))(1 - p/2) + m/2.
+
+    Skladnik m/2 (zamiast -1/2 pod nawiasem) pochodzi z recenzji z 30.10.2026: h = 1 - g^ jest
+    wypukla, wiec suma po siatce przewyzsza calke/kappa o co najmniej 1/2 (wzor trapezow).
+    """
+    return m * (en_cyk(k, p) - (1 - kappa) / 2) / kappa
 
 
 def f0_dokladna(eps: float, p: float, m: int, k: int = K) -> float:
@@ -156,6 +161,8 @@ def main():
     print("\n=== WYOSTRZENIE (dok. 14 §6.6, §7.1): Tw. 3' i Tw. 5, Delta = 0,005")
     p = P_LCB[0.005]
     print(f"  E[N_cyk] = K(1-p)/p + (K+1)/2 = {en_cyk(K, p):.3f};  1 - p/2 = {1 - p / 2:.4f}")
+    print(f"  luka Tw. 2 (eta = 1, m = 1) wobec dolnej ostrej przy kappa = eps_min: "
+          f"{gorna(1.0, EPS_MIN, p, 1)[1] / dolna_ostra(EPS_MIN, p, 1):.3f}")
     print(f"{'m':>3}{'dolna stara':>13}{'dolna ostra':>13}{'F0 dokladna':>13}{'gorna eta=1':>13}"
           f"{'gorna/ostra':>13}{'gorna/dokl.':>13}{'sufit stary':>13}{'sufit ostry':>13}"
           f"{'P>= eta=1':>11}{'wykorz.':>9}")
@@ -169,10 +176,11 @@ def main():
               f"{g1 / dokl:>13.3f}{suf_stary:>13.4f}{suf:>13.4f}{pr1:>11.4f}{pr1 / suf:>9.0%}")
     print(f"  F0, m = 1: najwieksze mozliwe P(tau <= {T}) = {f0_ogon_dokladny(EPS_MIN, p, T):.4f} "
           f"(dokladnie, przeszukiwanie cykliczne z ponowieniem)")
+    luka_ostra = gorna(1.0, EPS_MIN, p, 1)[1] / dolna_ostra(EPS_MIN, p, 1)
     print("  luka Tw. 2 (eta = 1) wobec optimum w F0: 1/(1 - p(K-1)/(2K)) = "
-          f"{1 / (1 - p * (K - 1) / (2 * K)):.3f};  wobec dolnej ostrej: 1/(1 - p/2) = {1 / (1 - p / 2):.3f}")
+          f"{1 / (1 - p * (K - 1) / (2 * K)):.3f};  wobec dolnej ostrej (kappa = eps_min): {luka_ostra:.3f}")
     print(f"  przy podlodze eta: wobec optimum F0 {1 / (ETA * (1 - p * (K - 1) / (2 * K))):.2f}, "
-          f"wobec dolnej ostrej {1 / (ETA * (1 - p / 2)):.2f}, zamiast 2/eta = {2 / ETA:.0f}")
+          f"wobec dolnej ostrej {luka_ostra / ETA:.2f}, zamiast 2/eta = {2 / ETA:.0f}")
     _, _, pr1 = gorna(1.0, EPS_MIN, p, 1)
     opt = f0_ogon_dokladny(EPS_MIN, p, T)
     print(f"  gwarancja Tw. 2 (eta = 1, m = 1) P(tau <= {T}) >= {pr1:.4f} to {pr1 / opt:.1%} "

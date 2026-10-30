@@ -223,7 +223,7 @@ def ocen(cell: dict, tau: np.ndarray) -> list[dict]:
 
     # Tw. 3' (wyostrzona): kazdy sterownik, kazdy kanal
     kap = kappa(ch, eps)
-    dodaj("Tw3' E[tau] >= m(E[Ncyk]-1/2)/kappa", dolna_ostra(kap, p, m), ">=", sr, sr - pol, sr + pol)
+    dodaj("Tw3' E[tau] >= m(E[Ncyk]-(1-k)/2)/kappa", dolna_ostra(kap, p, m), ">=", sr, sr - pol, sr + pol)
     for T in (25, d["T_ogona"]):
         k = int((tau <= T).sum())
         lo, hi = wilson(k, n)
