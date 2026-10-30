@@ -2,6 +2,7 @@
 #
 #   cp deploy/server.env.example deploy/server.env      # uzupelnic MODEL i SERVED_NAME
 #   docker compose --env-file deploy/server.env up -d vllm
+#   (model na innym serwerze: nakladka deploy/compose.remote-llm.yml)
 #   docker compose --env-file deploy/server.env run --rm runner bash deploy/smoke_test.sh --with-llm
 #   docker compose --env-file deploy/server.env run --rm runner \
 #       python -m experiments.run_controller_study --arms thompson --mask feasibility_only ...
@@ -52,6 +53,8 @@ services:
       - LLM_MODEL=${SERVED_NAME:?ustaw SERVED_NAME w deploy/server.env}
       - OLLAMA_BASE_URL=http://vllm:8000/v1
       - LOCAL_REASONING_EFFORT=${LOCAL_REASONING_EFFORT:-none}
+      - LOCAL_CHAT_TEMPLATE_KWARGS=${LOCAL_CHAT_TEMPLATE_KWARGS:-}
+      - OLLAMA_API_KEY=${LLM_API_KEY:-ollama}
       - MLAGENTS_LOCAL_ONLY=1
     volumes:
       - ${RESULTS_DIR:-./results}:/app/results

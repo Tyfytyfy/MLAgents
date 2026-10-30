@@ -1,0 +1,17 @@
+# Test nakladki remote-llm bez prawdziwego serwera: "zdalny" model to atrapa z kluczem API
+# w sieci `internet`, a brama (usluga vllm) przekazuje do niej ruch z sandboxa.
+#
+#   export GIT_COMMIT=test
+#   C="docker compose -f docker-compose.yml -f deploy/compose.remote-llm.yml \
+#      -f deploy/compose.fake-remote.yml --env-file deploy/fake-remote.env"
+#   $C up -d vllm && $C run --rm runner bash deploy/smoke_test.sh --with-llm; $C down
+services:
+  remote:
+    image: mlagents:${GIT_COMMIT:-dev}
+    command: ["python", "tests/fake_openai_server.py", "8000"]
+    environment:
+      - FAKE_API_KEY=${LLM_API_KEY}
+      - FAKE_LOG=/tmp/fake.jsonl
+    networks: [internet]
+  vllm:
+    depends_on: [remote]

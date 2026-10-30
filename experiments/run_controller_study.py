@@ -21,6 +21,7 @@ Użycie:
 
 import argparse
 import json
+import os
 import sys
 import traceback
 from datetime import datetime, timedelta
@@ -235,6 +236,29 @@ def summarize(final_state: dict, cfg: dict, arm: str, seed: int) -> dict:
     }
 
 
+def llm_manifest() -> dict:
+    """Co faktycznie generuje kod: do manifestu przebiegu i do decyzji o platnym API."""
+    import subprocess
+
+    from mlagents import llm, llm_budget
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                                text=True, cwd=Path(__file__).resolve().parents[1]).stdout.strip()
+    except OSError:
+        commit = ""
+    return {
+        "git_commit": os.getenv("GIT_COMMIT") or commit or "unknown",
+        "code_generator": llm.describe("code_generator_agent"),
+        "temperature_applied": llm.temperature_applied("code_generator_agent"),
+        "paid_roles": llm.paid_roles(),
+        "env": {k: os.getenv(k) for k in ("LLM_PROVIDER", "LLM_MODEL", "LLM_THINKING", "LLM_EFFORT",
+                                          "LOCAL_REASONING_EFFORT", "LOCAL_CHAT_TEMPLATE_KWARGS",
+                                          "OLLAMA_BASE_URL", "MLAGENTS_LOCAL_ONLY")},
+        "budget_usd": llm_budget.budget_usd(),
+        "spent_usd": llm_budget.spent_usd(),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", default=DEFAULT_SUITE, choices=sorted(SUITES))
@@ -292,6 +316,8 @@ def main():
                     help="sufiks pliku runs (runs_<tag>.jsonl) — pozwala puszczać wiele procesów równolegle "
                          "do jednego katalogu bez nadpisywania się")
     ap.add_argument("--dry-run", action="store_true", help="policz metacechy i wypisz plan, nic nie uruchamiaj")
+    ap.add_argument("--allow-paid", action="store_true",
+                    help="pozwol na platnego dostawce (Anthropic wymaga tez MLAGENTS_BUDGET_USD)")
     args = ap.parse_args()
 
     out_dir = Path(args.out) if args.out else STUDY_DIR / datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -311,6 +337,20 @@ def main():
     print(f"  budżet : {args.max_iterations} iteracji/przebieg")
     print(f"  wyjście: {out_dir}")
     print(f"  łącznie: {len(args.arms) * len(args.seeds) * len(args.datasets)} przebiegów")
+
+    manifest = llm_manifest()
+    print(f"  model  : {manifest['code_generator']}  (temperatura działa: "
+          f"{manifest['temperature_applied']})")
+    if manifest["paid_roles"]:
+        print(f"  PŁATNE : {manifest['paid_roles']}  limit {manifest['budget_usd']} $, "
+              f"wydano dotąd {manifest['spent_usd']:.4f} $")
+        if not args.allow_paid and not args.dry_run:
+            raise SystemExit("Role poszłyby do płatnego API. Uruchom z --allow-paid świadomie.")
+    if not manifest["temperature_applied"] and args.generator_temperature != 0.0:
+        print("  UWAGA  : --generator-temperature nie trafi do modelu (dostawca jej nie przyjmuje)")
+    manifest.update({"argv": sys.argv[1:], "started": datetime.now().isoformat(timespec="seconds")})
+    with open(out_dir / "manifest.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(manifest, ensure_ascii=False) + "\n")
 
     print("\n--- metacechy zbiorów (kontekst dla kontrolerów kontekstowych) ---")
     metas = {}

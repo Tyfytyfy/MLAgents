@@ -67,6 +67,57 @@ docker compose --env-file deploy/server.env run --rm runner \
 Zmiana modelu: nowe `MODEL` i `SERVED_NAME` w `deploy/server.env`, potem
 `docker compose --env-file deploy/server.env up -d vllm`.
 
+## VM bez GPU, model na zdalnym serwerze
+
+Wariant na dziś: pętla na osobnej VM, model na GPU prz_learning (llama.cpp, sieć wewnętrzna).
+Zamiast vLLM stoi brama `deploy/tcp_forward.py`: jedyna usługa w obu sieciach, przepuszcza
+ruch tylko do `REMOTE_LLM_HOST:REMOTE_LLM_PORT`. Runner zostaje w `sandbox` bez internetu.
+
+```bash
+cp deploy/remote.env.example deploy/server.env   # REMOTE_LLM_HOST, SERVED_NAME, LLM_API_KEY
+export GIT_COMMIT=$(git rev-parse --short HEAD)
+C="docker compose -f docker-compose.yml -f deploy/compose.remote-llm.yml --env-file deploy/server.env"
+$C build runner && $C up -d vllm && docker ps          # vllm (brama) musi być "healthy"
+$C run --rm -e SMOKE_LLM_N=20 runner bash deploy/smoke_test.sh --with-llm
+```
+
+Co sprawdza krok 6 testu dymnego przy zdalnym modelu:
+- **rozgrzanie** (`SMOKE_LLM_WARMUP`, domyślnie 2): na V100 pierwsze zapytanie było 10–20×
+  wolniejsze, a `--warmup` llama-servera nie wystarcza;
+- **powtarzalność przy T = 0**: liczba różnych odpowiedzi. Więcej niż jedna oznacza, że
+  serwer z kilkoma slotami (`--parallel`) nie daje dekodowania deterministycznego, a pomiar
+  typu kanału F0 traci podstawę. Przed pomiarami `llm_check.py --require-deterministic`;
+- **klucz API**: llama-server z `--api-key` odpowiada 401 bez klucza, `/health` działa bez niego.
+
+llama.cpp ignoruje `reasoning_effort`; rozumowanie Qwen3 wyłącza
+`LOCAL_CHAT_TEMPLATE_KWARGS={"enable_thinking": false}`. Test bez serwera:
+`deploy/compose.fake-remote.yml` z `deploy/fake-remote.env` (atrapa z kluczem, sprawdzone:
+brama healthy, runner nie widzi PyPI ani zdalnego hosta bezpośrednio, klucz dochodzi).
+
+## Ramię Anthropic (lokalnie, nie na serwerze)
+
+Płatne API uruchamiamy tutaj, nie na VM: na serwerze `MLAGENTS_LOCAL_ONLY=1` i sieć bez
+internetu wykluczają je celowo.
+
+```bash
+export LLM_PROVIDER=anthropic LLM_MODEL=claude-haiku-5-5
+export MLAGENTS_BUDGET_USD=5          # twardy limit; bez niego model się nie zbuduje
+python -m experiments.run_controller_study --allow-paid --arms thompson --datasets vehicle \
+    --seeds 0 --max-iterations 3 --mask feasibility_only --bernoulli
+python -c "from mlagents.llm_budget import spent_usd; print(spent_usd())"
+```
+
+- **Licznik wydatków** (`mlagents/llm_budget.py`): księga `results/anthropic_spend.jsonl`
+  wspólna dla wszystkich przebiegów, sprawdzenie limitu przed każdym wywołaniem.
+- **Temperatury nie da się ustawić** na Claude 5.x (błąd 400 dla wartości innej niż
+  domyślna). Log zgodności zapisuje `temperature_applied: false`, a manifest przebiegu
+  (`manifest.jsonl` w katalogu wyników) — model, tryb myślenia i stan budżetu.
+- `LLM_THINKING` (`adaptive` / `disabled` / `between_tools`) i `LLM_EFFORT` (`low` … `max`)
+  sterują myśleniem; dla porównania z modelem lokalnym bez rozumowania: Haiku 5.5 z
+  `LLM_THINKING=disabled` (dozwolone przy effort `high` lub niższym).
+- Nadpisania ról w `.env` (`LLM_MODEL_DATA_AGENT` itd.) mają pierwszeństwo przed
+  `LLM_MODEL` — sprawdź listę „PŁATNE” w nagłówku przebiegu.
+
 ## Flagi badań zbieżności
 
 | flaga | zadanie | znaczenie |
@@ -95,7 +146,9 @@ $C up -d vllm && $C run --rm runner bash deploy/smoke_test.sh --with-llm; $C dow
 
 ## Czego to jeszcze nie sprawdza
 
-- **Prawdziwego modelu na GPU.** Atrapa odpowiada stałym tekstem, więc pełna iteracja pętli
+- **Prawdziwego modelu na GPU.** Ani zdalnego llama.cpp: brama i klucz są sprawdzone na
+  atrapie, ale powtarzalność przy T = 0 i czasy zmierzy dopiero prawdziwy serwer.
+- **Prawdziwego modelu na GPU (vLLM).** Atrapa odpowiada stałym tekstem, więc pełna iteracja pętli
   (generacja, wykonanie, nagroda) przejdzie dopiero przy prawdziwym modelu, w kroku 5.
 - **Wersji vLLM wobec nowych modeli.** `v0.32.0` to najnowsze wydanie stabilne z 18.10.2026.
   Jeśli model wymaga nowszego, zmień `VLLM_IMAGE` i zapisz to w manifeście.

@@ -1,0 +1,29 @@
+# Nakladka dla VM bez GPU: model dziala na zdalnym serwerze (llama.cpp prz_learning),
+# a w miejscu vLLM stoi brama TCP (deploy/tcp_forward.py) do jednego hosta i portu.
+#
+#   cp deploy/remote.env.example deploy/server.env          # REMOTE_LLM_HOST, SERVED_NAME, klucz
+#   export GIT_COMMIT=$(git rev-parse --short HEAD)
+#   C="docker compose -f docker-compose.yml -f deploy/compose.remote-llm.yml --env-file deploy/server.env"
+#   $C build runner && $C up -d vllm
+#   $C run --rm -e SMOKE_LLM_N=20 runner bash deploy/smoke_test.sh --with-llm
+#
+# Usluga nazywa sie dalej `vllm`, zeby runner i jego OLLAMA_BASE_URL zostaly bez zmian.
+# Runner jest tylko w sieci `sandbox`: kod z modelu nie ma internetu, widzi jedynie brame.
+# Healthcheck pyta /health zdalnego serwera PRZEZ brame, wiec sprawdza tez polaczenie.
+services:
+  vllm:
+    image: mlagents:${GIT_COMMIT:-dev}
+    command: ["python", "deploy/tcp_forward.py", "8000",
+              "${REMOTE_LLM_HOST:?ustaw REMOTE_LLM_HOST w deploy/server.env}",
+              "${REMOTE_LLM_PORT:-8000}"]
+    ipc: !reset null
+    environment: !reset []
+    deploy: !reset {}
+    volumes: !reset []
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped

@@ -16,14 +16,15 @@ from collections import defaultdict
 from pathlib import Path
 
 from mlagents.control.strategy_contract import executed_actions
-from mlagents.llm import generator_temperature
+from mlagents.llm import generator_temperature, temperature_applied
 
 LOG_NAME = "compliance_log.jsonl"
 
 
 def compliance_record(iteration: int, revision: int, requested: str | None, leader_code: str | None,
                       new_code: str, previous_code: str | None, *, duplicate: bool,
-                      temperature: float, mask_mode: str) -> dict:
+                      temperature: float, mask_mode: str,
+                      temperature_applied: bool = True) -> dict:
     """Rekord zgodnosci jednej generacji. Bez lidera zgodnosc jest nieznana (None)."""
     if leader_code:
         wykonane = sorted(executed_actions(leader_code, new_code))
@@ -43,6 +44,8 @@ def compliance_record(iteration: int, revision: int, requested: str | None, lead
                                   else new_code.strip() == previous_code.strip()),
         "duplicate": bool(duplicate),
         "temperature": float(temperature),
+        # False: dostawca nie przyjmuje temperatury (Claude 5.x), dekodowanie domyslne modelu
+        "temperature_applied": bool(temperature_applied),
         "mask_mode": mask_mode,
     }
 
@@ -120,4 +123,5 @@ def log_generation(state: dict, sol_dir: str, iteration: int, revision: int, new
                 else saved_code(sol_dir, iteration - 1))
     append_jsonl(os.path.join(sol_dir, LOG_NAME), compliance_record(
         iteration, revision, requested, leader, new_code, previous, duplicate=duplicate,
-        temperature=generator_temperature(state), mask_mode=state.get("mask_mode") or "full"))
+        temperature=generator_temperature(state), mask_mode=state.get("mask_mode") or "full",
+        temperature_applied=temperature_applied("code_generator_agent")))

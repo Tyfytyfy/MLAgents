@@ -3,6 +3,9 @@
 Odpowiada na /v1/chat/completions stala odpowiedzia, a tresc kazdego zapytania dopisuje do
 pliku (FAKE_LOG), zeby test mogl sprawdzic, co petla naprawde wysyla (model, temperatura,
 reasoning_effort). Uzycie: python tests/fake_openai_server.py [port]
+
+FAKE_API_KEY udaje llama-server z --api-key: /v1/* bez naglowka Bearer daje 401,
+/health odpowiada bez klucza.
 """
 
 import json
@@ -11,6 +14,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 LOG = os.getenv("FAKE_LOG", "/tmp/fake_openai_requests.jsonl")
+KEY = os.getenv("FAKE_API_KEY", "")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -20,6 +24,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"ok")
 
     def do_POST(self):
+        if KEY and self.headers.get("Authorization") != f"Bearer {KEY}":
+            self.send_response(401)
+            self.end_headers()
+            return
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(json.dumps({"path": self.path, "body": body}) + "\n")

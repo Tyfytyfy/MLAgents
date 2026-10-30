@@ -43,7 +43,8 @@ python deploy/smoke_pipeline.py 2>&1 | grep -E "^(OK|BLAD)"; wynik "${PIPESTATUS
 
 if [ "${1:-}" = "--with-llm" ]; then
   krok "6. Model lokalny (${SMOKE_LLM_N:-5} wywolan na temperature)"
-  python deploy/llm_check.py --n "${SMOKE_LLM_N:-5}" --temperatures 0 0.7; wynik $?
+  python deploy/llm_check.py --n "${SMOKE_LLM_N:-5}" --temperatures 0 0.7 \
+      --warmup "${SMOKE_LLM_WARMUP:-2}" --code-prompt; wynik $?
 fi
 
 echo

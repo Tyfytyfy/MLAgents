@@ -12,7 +12,7 @@ identyczny z `gpt-4o`.
 Trzej dostawcy, ta sama nazwa roli:
 
     openai      gpt-4o, gpt-4o-mini, ...
-    anthropic   claude-opus-5, claude-sonnet-5, claude-haiku-4-5
+    anthropic   claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5
     ollama      model lokalny przez API zgodne z OpenAI
 
 Zmienne środowiskowe:
@@ -26,6 +26,12 @@ Zmienne środowiskowe:
     LOCAL_REASONING_EFFORT  tryb rozumowania modelu lokalnego (domyślnie none)
     MLAGENTS_LOCAL_ONLY   1 = błąd przy każdej roli, która nie idzie do modelu lokalnego
     LLM_MAX_TOKENS        limit wyjścia dla Anthropic (domyślnie 16000)
+    LLM_THINKING          Anthropic: adaptive | disabled | between_tools (puste = domyślne)
+    LLM_EFFORT            Anthropic: low | medium | high | xhigh | max (puste = domyślne)
+    MLAGENTS_BUDGET_USD   limit wydatków na Anthropic; bez niego model się nie zbuduje
+    MLAGENTS_SPEND_LEDGER księga wydatków (domyślnie results/anthropic_spend.jsonl)
+    LOCAL_CHAT_TEMPLATE_KWARGS  JSON dla serwera lokalnego, np. {"enable_thinking": false}
+                          (llama.cpp z Qwen3 wyłącza tak rozumowanie; reasoning_effort ignoruje)
 
 Przykład — analiza na Claude, generowanie kodu na GPT, sonda lokalnie:
 
@@ -35,6 +41,7 @@ Przykład — analiza na Claude, generowanie kodu na GPT, sonda lokalnie:
     LLM_MODEL_TARGET_AGENT=ollama:qwen3.5:4b
 """
 
+import json
 import os
 
 DEFAULT_MODEL = "gpt-4o"
@@ -45,11 +52,14 @@ PREFIXES = {"ollama:": "ollama", "anthropic:": "anthropic", "claude:": "anthropi
             "openai:": "openai"}
 
 # Modele Anthropic, ktore ODRZUCAJA `temperature` bledem 400 ("temperature is deprecated
-# for this model"). Sprawdzone empirycznie na claude-opus-5. Reszta rodziny 4.6 i starsze
-# oraz Haiku nadal je przyjmuja. Fabryka domyslnie podaje temperature=0, wiec bez tej
-# listy kazde wywolanie na Opus 5 konczyloby sie bledem.
+# for this model"). Sprawdzone empirycznie na claude-opus-5; Haiku 5.5 i Sonnet 5.5 wedlug
+# dokumentacji Claude API odrzucaja kazda wartosc inna niz domyslna. Przedrostki obejmuja
+# tez wersje 5.5 (claude-opus-5-5 zaczyna sie od claude-opus-5). Fabryka domyslnie podaje
+# temperature=0, wiec bez tej listy kazde wywolanie konczyloby sie bledem.
+# SKUTEK DLA BADAN: na tych modelach temperatury generatora nie da sie ustawic, wiec
+# dekodowanie nie jest zachlanne - log zgodnosci zapisuje to jako temperature_applied=False.
 NO_TEMPERATURE = ("claude-opus-5", "claude-opus-4-8", "claude-opus-4-7",
-                  "claude-sonnet-5", "claude-fable-5", "claude-mythos-5")
+                  "claude-sonnet-5", "claude-haiku-5", "claude-fable-5", "claude-mythos-5")
 
 
 def _provider_and_model(role: str | None) -> tuple[str, str]:
@@ -108,10 +118,12 @@ def get_llm(role: str | None = None, temperature: float = 0.0):
 
     if provider == "anthropic":
         from mlagents.llm_anthropic import build_anthropic
-        return build_anthropic(model or "claude-opus-5", temperature,
+        return build_anthropic(model or "claude-haiku-5-5", temperature,
                                api_key=_anthropic_key(),
                                max_tokens=int(os.getenv("LLM_MAX_TOKENS", DEFAULT_MAX_TOKENS)),
-                               no_temperature=NO_TEMPERATURE)
+                               no_temperature=NO_TEMPERATURE, role=role,
+                               thinking=os.getenv("LLM_THINKING") or None,
+                               effort=os.getenv("LLM_EFFORT") or None)
 
     from langchain_openai import ChatOpenAI
     if provider == "ollama":
@@ -119,12 +131,25 @@ def get_llm(role: str | None = None, temperature: float = 0.0):
         # odpowiedzi zostaje pusta, jesli limit tokenow wyczerpie sie w trakcie. Zmierzone
         # na qwen3.5:4b: 132 s i pusta odpowiedz przy rozumowaniu wlaczonym, 7 tokenow
         # i poprawny JSON przy wylaczonym.
+        extra = {}
+        szablon = os.getenv("LOCAL_CHAT_TEMPLATE_KWARGS", "").strip()
+        if szablon:
+            extra["extra_body"] = {"chat_template_kwargs": json.loads(szablon)}
         return ChatOpenAI(model=model, temperature=temperature,
                           base_url=os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL),
                           api_key=os.getenv("OLLAMA_API_KEY", "ollama"), timeout=600,
-                          reasoning_effort=os.getenv("LOCAL_REASONING_EFFORT", "none"))
+                          reasoning_effort=os.getenv("LOCAL_REASONING_EFFORT", "none"), **extra)
 
     return ChatOpenAI(model=model or DEFAULT_MODEL, temperature=temperature)
+
+
+def temperature_applied(role: str | None = None) -> bool:
+    """Czy temperatura z fabryki faktycznie trafia do modelu tej roli."""
+    provider, model = _provider_and_model(role)
+    if provider != "anthropic":
+        return True
+    from mlagents.llm_anthropic import temperature_applied as ta
+    return ta(model or "claude-haiku-5-5", NO_TEMPERATURE)
 
 
 def generator_temperature(state: dict) -> float:
