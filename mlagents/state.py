@@ -134,6 +134,8 @@ class MLState(TypedDict):
     change_focus: Optional[str]
     execution_time: Optional[timedelta]
     total_tokens: Optional[int]
+    # True: osiagniecie celu nie konczy przebiegu (stala liczba iteracji, badania wykonawcy)
+    ignore_stop_target: Optional[bool]
     dataset_description: Optional[str]
     feature_importance: Optional[dict]
     validation_questions: Optional[dict]

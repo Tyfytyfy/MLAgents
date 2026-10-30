@@ -225,6 +225,9 @@ def route_after_validation(state: MLState) -> str:
         if hasattr(message, 'additional_kwargs') and message.additional_kwargs.get("type") == "validation":
             status = message.additional_kwargs.get("validation_status", "")
             print(f"Found validation status (additional_kwargs): {status}")
+            if status == "passed" and state.get("ignore_stop_target"):
+                print("→ Cel osiagniety, ale --no-stop: dalej do limitu iteracji")
+                return "improvement_agent"
             if status == "passed":
                 print("→ Routing to question_generator_agent")
                 return "question_generator_agent"
@@ -238,6 +241,9 @@ def route_after_validation(state: MLState) -> str:
         elif isinstance(message, dict) and message.get("type") == "validation":
             status = message.get("validation_status", "")
             print(f"Found validation status (dict): {status}")
+            if status == "passed" and state.get("ignore_stop_target"):
+                print("→ Cel osiagniety, ale --no-stop: dalej do limitu iteracji")
+                return "improvement_agent"
             if status == "passed":
                 print("→ Routing to question_generator_agent")
                 return "question_generator_agent"

@@ -193,3 +193,11 @@ def test_wykonawca_zapisuje_log_takze_dla_duplikatu(tmp_path, monkeypatch):
     r = json.loads((d / "compliance_log.jsonl").read_text())
     assert r["iteration"] == 3 and r["requested"] == "ensemble"
     assert r["duplicate"] is True and r["nothing_changed"] is True and r["compliant"] is False
+
+
+def test_no_stop_kontynuuje_po_osiagnieciu_celu():
+    # --no-stop: cel osiagniety nie konczy przebiegu, konczy go dopiero limit iteracji
+    from mlagents.workflow import route_after_validation
+    msg = {"type": "validation", "validation_status": "passed"}
+    assert route_after_validation({"messages": [msg]}) == "question_generator_agent"
+    assert route_after_validation({"messages": [msg], "ignore_stop_target": True}) == "improvement_agent"

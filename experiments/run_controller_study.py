@@ -109,7 +109,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 enforce_contract: bool = False, controller_prior: str = "flat",
                 validation_mode: str = "threshold", action_coverage: bool = False,
                 eta: float | None = None, bernoulli: bool = False, mask_mode: str = "full",
-                generator_temperature: float = 0.0,
+                generator_temperature: float = 0.0, ignore_stop_target: bool = False,
                 cap_target: bool = False,
                 protocol: str = "cv10", split_seed: int = 42) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
@@ -124,6 +124,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "bernoulli_updates": bernoulli,
         "mask_mode": mask_mode,
         "generator_temperature": generator_temperature,
+        "ignore_stop_target": ignore_stop_target,
         "cap_target": cap_target,
         "protocol": protocol,
         "split_seed": split_seed,
@@ -316,6 +317,9 @@ def main():
                     help="sufiks pliku runs (runs_<tag>.jsonl) — pozwala puszczać wiele procesów równolegle "
                          "do jednego katalogu bez nadpisywania się")
     ap.add_argument("--dry-run", action="store_true", help="policz metacechy i wypisz plan, nic nie uruchamiaj")
+    ap.add_argument("--no-stop", action="store_true",
+                    help="osiagniecie celu nie konczy przebiegu: zawsze --max-iterations iteracji "
+                         "(pomiar zgodnosci i poprawy wykonawcy; tau odczytac z value_history)")
     ap.add_argument("--allow-paid", action="store_true",
                     help="pozwol na platnego dostawce (Anthropic wymaga tez MLAGENTS_BUDGET_USD)")
     args = ap.parse_args()
@@ -411,6 +415,7 @@ def main():
                                         action_coverage=args.coverage, eta=args.eta,
                                         bernoulli=args.bernoulli, mask_mode=args.mask,
                                         generator_temperature=args.generator_temperature,
+                                        ignore_stop_target=args.no_stop,
                                         cap_target=args.cap_target, protocol=args.protocol,
                                         split_seed=args.split_seed)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
