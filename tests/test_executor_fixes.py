@@ -49,3 +49,9 @@ def test_proby_tej_akcji_wobec_lidera_tylko_z_flaga():
 
 def test_notatka_pusta_bez_prob():
     assert create_tried_on_leader_note("ensemble", []) == ""
+
+
+def test_flaga_jest_w_schemacie_stanu():
+    # LangGraph po cichu odrzuca klucze spoza MLState - tak flaga zginela w pierwszym pilotazu
+    from mlagents.state import MLState
+    assert "executor_fixes" in MLState.__annotations__
