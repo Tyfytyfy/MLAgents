@@ -196,6 +196,7 @@ class MLState(TypedDict):
     generator_temperature: Optional[float]  # temperatura generatora kodu (zadanie 0.7, K1a)
     cap_target: Optional[bool]        # przytnij cel do sufitu zbioru
     protocol: Optional[str]           # "cv10" (domyslny) albo "holdout622"
+    fingerprint_metrics: Optional[dict]  # odcisk konfiguracji -> metryki jej wykonania (duplikaty)
     executor_fixes: Optional[bool]    # --executor-fixes: strojenie w CV, start od sondy, proby wobec lidera
     split_seed: Optional[int]         # ziarno podzialu na test (protokol 6:2:2)
     validation_mode: Optional[str]   # 'threshold' = status z progu, bez LLM; 'llm' = ocena tekstowa   # 'log' = Beta-priory z analysis/priors_from_log.py

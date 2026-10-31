@@ -156,12 +156,11 @@ def code_executor_agent_node(state: MLState) -> MLState:
     if code_hash in seen_hashes:
         duplicate_count += 1
         print(f"!!! DUPLICATE CODE DETECTED (hash={code_hash[:8]}, attempt {duplicate_count}/{max_duplicates}) !!!")
-        prev_metrics = {}
-        for msg in reversed(messages):
-            msg_data = extract_message_data(msg)
-            if msg_data and msg_data.get("type") == "code_execution" and msg_data.get("execution_status") == "success":
-                prev_metrics = msg_data.get("model_metrics", {})
-                break
+        # Wynik TEJ SAMEJ konfiguracji, a nie ostatniego udanego wykonania. Wczesniej duplikat
+        # dostawal metryki dowolnego poprzedniego kodu (qwen, vehicle: kopia kodu, ktory sie
+        # wywalil, dostala 0,7932 innej rewizji) i kontroler uczyl sie na cudzym wyniku.
+        # Konfiguracja, ktora nigdy sie nie wykonala, nie ma wyniku: pusty slownik.
+        prev_metrics = dict((state.get("fingerprint_metrics") or {}).get(code_hash) or {})
 
         # If too many duplicates in a row — escalate to improvement_agent to change strategy
         dup_status = "duplicate_escalate" if duplicate_count >= max_duplicates else "duplicate"
@@ -349,8 +348,12 @@ def code_executor_agent_node(state: MLState) -> MLState:
     trial_log[-1]["per_class"] = _metrics.get("per_class")
     trial_log[-1]["confusions"] = _metrics.get("confusions")
 
+    fingerprint_metrics = dict(state.get("fingerprint_metrics") or {})
+    if execution_result["status"] == "success" and _metrics:
+        fingerprint_metrics[code_hash] = _metrics
     return create_return_state(state, existing_messages + [execution_message], response,
-                               duration=end - start, trial_log=trial_log)
+                               duration=end - start, trial_log=trial_log,
+                               fingerprint_metrics=fingerprint_metrics)
 
 # Budżet czasowy na jedno wykonanie wygenerowanego kodu.
 # Baseline'y (AutoGluon/FLAML) liczą się z limitem 60 s na fold, czyli ok. 10 min na zbiór.
@@ -511,7 +514,8 @@ data = pd.read_csv('{data_file_python}')
 
 def create_return_state(state: MLState, messages: list, response, duration, seen_code_hashes=None,
                         duplicate_count=None, contract_attempts=None,
-                        previous_generated_code=None, trial_log=None) -> MLState:
+                        previous_generated_code=None, trial_log=None,
+                        fingerprint_metrics=None) -> MLState:
     total_tokens = 0
     if response is not None:
         total_tokens = response.usage_metadata.get('total_tokens', 0)
@@ -555,6 +559,8 @@ def create_return_state(state: MLState, messages: list, response, duration, seen
                               else state.get("contract_attempts", 0)),
         "max_contract_attempts": state.get("max_contract_attempts", 2),
         "trial_log": trial_log if trial_log is not None else state.get("trial_log", []),
+        "fingerprint_metrics": (fingerprint_metrics if fingerprint_metrics is not None
+                                else state.get("fingerprint_metrics", {})),
         "previous_generated_code": (previous_generated_code if previous_generated_code is not None
                                     else state.get("previous_generated_code", "")),
         "debug_count": state.get("debug_count", 0),

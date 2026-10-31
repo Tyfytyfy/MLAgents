@@ -7,7 +7,7 @@ Liczby z jednego skryptu, z zapisanych logow, bez recznego przepisywania:
 - **tau**: pierwsza iteracja (numer z logu strategii, 0 = sonda), w ktorej wynik osiagnal cel
   z konfiguracji zbioru (dok. 14 §1); value_history pomija iteracje z bledem wykonania,
   wiec jej indeks NIE jest numerem iteracji;
-- **blad**: iteracje, w ktorych kod sie wywrocil (brak wyniku albo wynik 0);
+- **blad**: iteracje, w ktorych kod sie wywrocil (brak wyniku albo wynik 0), bez duplikatow;
 - **epsilon** (zgodnosc, Z2): odsetek iteracji, w ktorych zamowiona akcja jest w ocenianym
   kodzie (ostatnia rewizja iteracji, wobec lidera), z przedzialem Wilsona 95%;
 - **p** (Z3): odsetek zgodnych iteracji, ktore pobily rekord, przy progach Delta = 0, 0,005,
@@ -102,7 +102,7 @@ def podsumuj(katalog: Path, po_akcjach: bool) -> None:
         osiagniete += [i["iteration"] for i in its if cel is not None and i["value"]
                        and i["value"] >= cel]
         tau = min(osiagniete) if osiagniete else None
-        blad = sum(1 for i in its if not i["value"])
+        blad = sum(1 for i in its if not i["value"] and not i["duplicate"])
         oceniane = [i for i in its if i["compliant"] is not None]
         zg = [i for i in oceniane if i["compliant"]]
         pop = {d: sum(1 for i in zg if i["value"] is not None and i["best_before"] is not None

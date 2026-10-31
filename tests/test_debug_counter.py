@@ -1,5 +1,6 @@
 """Licznik prob debuggera liczy tylko biezaca iteracje."""
 
+import pytest
 from langgraph.graph import add_messages
 
 from mlagents.agents.code_execution_agent import create_return_state
@@ -46,3 +47,27 @@ def test_kod_bez_sekcji_szablonu_jest_odrzucany(tmp_path, monkeypatch):
     ostatni = out["messages"][-1]
     assert ostatni["execution_status"] == "error" and "PREDICTION" in ostatni["error_details"]
     assert ostatni["iteration"] == 3
+
+
+@pytest.mark.parametrize("zapamietane, oczekiwane", [
+    ({"accuracy": 0.81}, {"accuracy": 0.81}),     # powtorka wykonanej konfiguracji: jej wynik
+    (None, {}),                                    # powtorka kodu, ktory sie nie wykonal: brak
+])
+def test_duplikat_dostaje_wynik_tej_samej_konfiguracji(tmp_path, monkeypatch, zapamietane, oczekiwane):
+    import mlagents.agents.code_execution_agent as cea
+    from mlagents.control.strategy_contract import config_fingerprint
+    monkeypatch.setattr(cea, "get_llm", lambda *a, **k: None)
+    kod = "from sklearn.svm import SVC\nmodel = SVC()\n"
+    odcisk = config_fingerprint(kod)
+    inne = CodeExecutionMessage(role="assistant", content="x", type="code_execution",
+                                execution_status="success", model_metrics={"accuracy": 0.79},
+                                execution_logs="", error_details="", saved_model_path="",
+                                feature_importance={})
+    st = {"iteration_count": 4, "solutions_base_dir": str(tmp_path),
+          "data_file_path": str(tmp_path / "vehicle.csv"), "data_summary": "",
+          "user_objective": "", "change_focus": "ensemble", "enforce_protocol": False,
+          "seen_code_hashes": [odcisk],
+          "fingerprint_metrics": {odcisk: zapamietane} if zapamietane else {},
+          "messages": [inne, {"type": "code_generation", "generated_code": kod}]}
+    out = cea.code_executor_agent_node(st)
+    assert out["messages"][-1]["model_metrics"] == oczekiwane
