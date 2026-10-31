@@ -504,6 +504,13 @@ def create_return_state(state: MLState, messages: list, response, duration, seen
         seen_code_hashes = state.get("seen_code_hashes", [])
     if duplicate_count is None:
         duplicate_count = state.get("duplicate_count", 0)
+    # Numer iteracji na komunikacie wykonania. Bez niego licznik prob debuggera
+    # (route_after_debug, count_debug_retries) bral domyslnie biezaca iteracje i liczyl
+    # bledy z CALEGO przebiegu: po trzecim bledzie kod naprawiony przez debugger nie byl
+    # juz nigdy uruchamiany (Haiku na churn: "Retry #15").
+    for m in messages:
+        if isinstance(m, dict) and m.get("type") == "code_execution" and "iteration" not in m:
+            m["iteration"] = state.get("iteration_count", 0)
     return {
         "data_file_path": state["data_file_path"],
         "data_summary": state["data_summary"],
