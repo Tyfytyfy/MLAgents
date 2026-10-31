@@ -70,3 +70,15 @@ def test_zespol_dopisuje_importy_zamiast_je_kasowac():
            "# === ALGORITHM_SELECTION_END ===")
     wynik = _extend_algorithm_selection(kod, "from sklearn.ensemble import VotingClassifier")
     assert "import SVC" in wynik and "import VotingClassifier" in wynik
+
+
+def test_kontekst_danych_ma_prawdziwe_kolumny_i_klasy(tmp_path):
+    from mlagents.agent_utils.code_generator_utils import (create_feature_engineering_update_prompt,
+                                                          data_context_for_prompt)
+    (tmp_path / "d.csv").write_text("RADIUS_RATIO,kolor,Class\n1,a,bus\n3,b,van\n2,a,bus\n")
+    ctx = data_context_for_prompt(str(tmp_path / "d.csv"), "Class", "Vehicle   silhouettes")
+    assert "RADIUS_RATIO: numeric" in ctx and "kolor: categorical" in ctx
+    assert "bus (2)" in ctx and "Vehicle silhouettes" in ctx and "Class:" not in ctx
+    p = create_feature_engineering_update_prompt("kod", "derived_features", {}, ctx)
+    assert "DOMAIN KNOWLEDGE" in p and "RADIUS_RATIO" in p
+    assert "DOMAIN KNOWLEDGE" not in create_feature_engineering_update_prompt("kod", "scaling_method", {}, ctx)

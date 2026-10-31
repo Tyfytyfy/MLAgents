@@ -611,10 +611,64 @@ def _data_action_instructions(change_focus: str) -> str:
     }"""
 
 
-def create_feature_engineering_update_prompt(current_code: str, change_focus: str, feature_engineering: dict):
+def data_context_for_prompt(csv_path: str | None, target: str | None, description: str = "",
+                            max_columns: int = 60) -> str:
+    """Kontekst danych dla akcji cech: opis zbioru i DOKLADNE kolumny ze statystykami.
+
+    Zaleta modelu jezykowego to znajomosc dziedziny, ale prompt akcji danych nie zawieral
+    ani opisu zbioru, ani listy kolumn. Pilotaz qwen (vehicle, 1.11.2026): cechy pochodne
+    odwolywaly sie do zgadywanych 'Radius', 'Area', 'length', a prawdziwe kolumny to
+    COMPACTNESS, RADIUS_RATIO, ELONGATEDNESS... - kod byl pusty albo generyczny.
+    Na churn, gdzie nazwy byly w kodzie lidera, model zbudowal cechy dziedzinowe i poprawil wynik.
+    """
+    if not csv_path:
+        return ""
+    try:
+        import pandas as pd
+        df = pd.read_csv(csv_path)
+    except Exception:
+        return ""
+    if not target or target not in df.columns:
+        target = df.columns[-1]
+    linie = []
+    opis = re.sub(r"\s+", " ", description or "").strip()
+    if opis:
+        linie.append(f"DATASET DESCRIPTION: {opis[:1200]}")
+    klasy = df[target].value_counts()
+    linie.append(f"TARGET: '{target}', classes: " +
+                 ", ".join(f"{k} ({v})" for k, v in klasy.head(12).items()))
+    linie.append(f"COLUMNS ({df.shape[1] - 1} features, {len(df)} rows) - use EXACTLY these names:")
+    cechy = [c for c in df.columns if c != target]
+    for c in cechy[:max_columns]:
+        k = df[c]
+        if pd.api.types.is_numeric_dtype(k):
+            linie.append(f"  - {c}: numeric, min {k.min():.4g}, median {k.median():.4g}, "
+                         f"max {k.max():.4g}, missing {int(k.isna().sum())}")
+        else:
+            top = ", ".join(map(str, k.value_counts().head(4).index))
+            linie.append(f"  - {c}: categorical, {k.nunique()} levels (e.g. {top}), "
+                         f"missing {int(k.isna().sum())}")
+    if len(cechy) > max_columns:
+        linie.append(f"  ... and {len(cechy) - max_columns} more columns of the same kind")
+    return "\n".join(linie)
+
+
+def create_feature_engineering_update_prompt(current_code: str, change_focus: str, feature_engineering: dict,
+                                             data_context: str = ""):
+    derived_rule = ("""
+    DERIVED FEATURES MUST USE DOMAIN KNOWLEDGE: read the dataset description and column names
+    above, think what the columns physically or economically mean, and build features a domain
+    expert would build (meaningful ratios, sums, differences, interactions, thresholds known to
+    matter). Use ONLY column names listed above - never guess names. One comment line per feature
+    explaining why it should help. Do not create blind all-pairs ratios.
+""" if change_focus == "derived_features" else "")
     return f"""
     You are an expert Python ML Engineer. We have an existing, working Python script. 
     Your task is to MODIFY ONLY the Data Preprocessing/Feature Engineering part to implement: {change_focus}.
+
+    DATA CONTEXT:
+{data_context or "    (not available)"}
+{derived_rule}
 
     CURRENT WORKING CODE:
 ```python

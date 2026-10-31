@@ -19,6 +19,7 @@ from mlagents.agent_utils.code_generator_utils import (
     create_start_from_probe_note,
     create_tried_on_leader_note,
     create_tuning_prompt,
+    data_context_for_prompt,
     leader_id,
 )
 from mlagents.state import MLState
@@ -359,7 +360,10 @@ def code_generator_agent_node(state: MLState) -> MLState:
             prompt = create_feature_engineering_update_prompt(
                 current_code=base_code,
                 change_focus=change_focus,
-                feature_engineering=feature_engineering
+                feature_engineering=feature_engineering,
+                data_context=data_context_for_prompt(
+                    state.get("data_file_path"), target_analysis.get("target_variable"),
+                    state.get("dataset_description", ""))
             )
             if duplicate_warning:
                 prompt = duplicate_warning + "\n\n" + prompt
