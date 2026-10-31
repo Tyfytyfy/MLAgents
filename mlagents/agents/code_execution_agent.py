@@ -108,7 +108,22 @@ def code_executor_agent_node(state: MLState) -> MLState:
         if replaced:
             print(f"=== PROTOKÓŁ NARZUCONY: {', '.join(replaced)} ===")
         if missing:
-            print(f"=== UWAGA: brak sekcji {', '.join(missing)} — protokół niepełny ===")
+            # Bez znacznikow szablon nie ma czego podmienic, a kod liczy sie wlasna walidacja.
+            # Taki wynik nie jest porownywalny z reszta, a jako lider psul ocene raportowa
+            # ("brak kanonicznej linii walidacji"). Badanie Haiku: 30 z ok. 420 wykonan.
+            print(f"=== ODRZUCONE: brak sekcji {', '.join(missing)} — protokół niepełny ===")
+            opis = (f"Kod nie zostal uruchomiony: brakuje sekcji {', '.join(missing)}. "
+                    "Skrypt MUSI zachowac wszystkie znaczniki sekcji w postaci "
+                    "'# === NAZWA_START ===' / '# === NAZWA_END ===' (takze DATA_SPLITTING, "
+                    "MODEL_TRAINING i PREDICTION, nawet jesli sa puste) - framework wstawia w nie "
+                    "staly protokol oceny. Nie pisz wlasnej walidacji ani podzialu danych.")
+            msg = CodeExecutionMessage(
+                role="assistant", content="Kod odrzucony: niepelny protokol",
+                type="code_execution", execution_status="error", model_metrics={},
+                execution_logs=opis, error_details=opis,
+                saved_model_path="", feature_importance={})
+            return create_return_state(state, state.get("messages", []) + [msg],
+                                       response=None, duration=time.time() - start)
 
     existing_files = [f for f in os.listdir(SOLUTIONS_DIR) if f.startswith(f"code_{current_iteration}_")]
     revision = len(existing_files)
