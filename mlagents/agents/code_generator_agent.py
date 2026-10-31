@@ -369,16 +369,20 @@ def code_generator_agent_node(state: MLState) -> MLState:
             updates = extract_json_from_output(result)
             new_imports = updates.get("new_imports_code", "")
             new_fe = updates.get("new_feature_engineering_code", "")
+            new_hp = updates.get("new_hyperparameters_code", "")
 
             generated_code = base_code
             if new_imports:
                 generated_code = replace_section(generated_code, "IMPORTS", new_imports)
             if new_fe:
                 generated_code = replace_section(generated_code, "FEATURE_ENGINEERING", new_fe)
+            if new_hp:
+                # krok uczony z danych idzie do Pipeline'u (PIPELINE_STEP_FOCUS)
+                generated_code = replace_section(generated_code, "HYPERPARAMETERS", new_hp)
 
             config = {
                 "generated_code": generated_code,
-                "pipeline_code": new_fe,
+                "pipeline_code": new_fe or new_hp,
                 "model_code": extract_section(generated_code, "HYPERPARAMETERS")
             }
             message = create_code_generation_message(config, f"Updated feature engineering for {change_focus}")

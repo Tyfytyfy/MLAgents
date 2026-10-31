@@ -160,6 +160,19 @@ def check_code(kod: str) -> tuple[bool, str]:
                        "imblearn.pipeline.Pipeline z krokiem samplera, albo wywołaj "
                        "fit_resample dopiero na danych treningowych każdego foldu.")
 
+    from mlagents.utils.fit_leakage import supervised_fit_outside_folds
+    poza_foldem = supervised_fit_outside_folds(kod) if CANONICAL_PROTOCOL_MARKER in (kod or "") else []
+    if poza_foldem:
+        lista = "\n".join(f"  - {p}" for p in poza_foldem)
+        return False, ("ANALIZA STATYCZNA — WYCIEK DANYCH, kod nie został uruchomiony.\n"
+                       f"{lista}\n"
+                       "Kod dopasowuje coś z etykietami (y) na CAŁYCH danych, zanim protokół "
+                       "podzieli je na foldy — etykiety foldu testowego wpływają na wynik. "
+                       "Każdy krok uczony z y (SelectKBest, SelectFromModel, RFE, model do "
+                       "rankingu cech, strojenie) musi być KROKIEM Pipeline'u przypisanego do "
+                       "`model`, np. Pipeline([('select', SelectKBest(k=10)), ('classifier', ...)]). "
+                       "Nie trenuj niczego na poziomie modułu; usuń też dopasowania diagnostyczne.")
+
     protokol = inconsistent_validation_protocol(kod)
     if protokol:
         return False, ("ANALIZA STATYCZNA — NIEZGODNY PROTOKÓŁ WALIDACJI, kod nie został "

@@ -336,7 +336,8 @@ HINTS = {
                        "PowerTransformer dla cech skośnych"],
     "ALGORITHM_SELECTION": ["inna rodzina modelu niż dotychczasowa",
                             "model zespołowy zamiast pojedynczego"],
-    "HYPERPARAMETERS": ["szersze zakresy w Optunie", "więcej prób", "inne hiperparametry"],
+    "HYPERPARAMETERS": ["RandomizedSearchCV wokół pipeline'u przypisanego do model (strojenie w foldzie)",
+                        "inne 2-3 najważniejsze hiperparametry", "szersze zakresy"],
     "derived_features": ["iloraz lub iloczyn dwóch kolumn, które razem mają sens dziedzinowy",
                          "cecha binarna z progu na kolumnie o skośnym rozkładzie",
                          "różnica dwóch kolumn tej samej skali"],
@@ -481,10 +482,10 @@ def extract_section_body(kod: str, nazwa: str) -> str:
 
 
 STRATEGY_SECTION = {
-    "class_balancing": "FEATURE_ENGINEERING",
-    "feature_selection": "FEATURE_ENGINEERING",
+    "class_balancing": "HYPERPARAMETERS",      # krok Pipeline'u, nie operacja na calym X
+    "feature_selection": "HYPERPARAMETERS",      # krok Pipeline'u, nie operacja na calym X
     "encoding_method": "FEATURE_ENGINEERING",
-    "scaling_method": "FEATURE_ENGINEERING",
+    "scaling_method": "HYPERPARAMETERS",      # krok Pipeline'u, nie operacja na calym X
     "ALGORITHM_SELECTION": "ALGORITHM_SELECTION",
     "HYPERPARAMETERS": "HYPERPARAMETERS",
     "derived_features": "FEATURE_ENGINEERING",

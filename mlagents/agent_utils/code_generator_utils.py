@@ -563,6 +563,54 @@ def create_ensemble_prompt(current_code: str, performance_history: list) -> str:
     """
 
 
+# Akcje, ktore ucza sie z danych (wybor cech, skalowanie, przeprobkowanie), musza byc
+# krokiem Pipeline'u: szablon dopasowuje `model` osobno w kazdym foldzie. Zrobione w sekcji
+# FEATURE_ENGINEERING dzialaja na calym zbiorze - pilotaz qwen (vehicle, 1.11.2026):
+# SelectKBest(...).fit_transform(X, y) przed podzialem, czyli przeciek etykiet.
+PIPELINE_STEP_FOCUS = {"feature_selection", "scaling_method", "class_balancing"}
+
+
+def _data_action_instructions(change_focus: str) -> str:
+    if change_focus in PIPELINE_STEP_FOCUS:
+        return """
+    INSTRUCTIONS:
+    1. This change LEARNS FROM DATA, so it must be a STEP of the Pipeline assigned to `model`
+       (the framework refits `model` from scratch inside each of 10 validation folds).
+       Do NOT fit, transform or select anything at module level on X / y.
+       - feature_selection: a step such as ('select', SelectKBest(mutual_info_classif, k=...)),
+         ('select', SelectFromModel(ExtraTreesClassifier(random_state=42))), RFE, or
+         VarianceThreshold, placed BEFORE the classifier step.
+       - scaling_method: exactly ONE scaler step replacing the existing one.
+       - class_balancing: an imblearn sampler step (then the Pipeline must be imblearn.pipeline.Pipeline)
+         or class_weight on the classifier.
+    2. Rewrite the HYPERPARAMETERS section: the SAME classifier with the SAME hyperparameters and
+       the SAME other steps, plus the requested step. Keep `model = Pipeline(...)` unfitted.
+    3. Return the complete new IMPORTS section (everything needed). Keep FEATURE_ENGINEERING as is
+       unless a row-wise change is truly required.
+
+    Return ONLY a valid JSON:
+    {
+        "new_imports_code": "The complete content for the # === IMPORTS === section",
+        "new_hyperparameters_code": "The complete content for the # === HYPERPARAMETERS === section"
+    }"""
+    return """
+    INSTRUCTIONS:
+    1. Analyze the "CURRENT WORKING CODE".
+    2. Generate a NEW 'IMPORTS' section (include everything needed + new libraries like imblearn if needed).
+    3. Generate a NEW 'FEATURE_ENGINEERING' section that implements the requirements. Every operation
+       there must be ROW-WISE (a new column computed from other columns of the same row) or use no
+       labels: nothing in this section may be fitted on y. Anything that learns from y belongs in
+       the Pipeline assigned to `model`.
+    4. Ensure variable names (data, X, y) are consistent with the rest of the code.
+    5. DO NOT change the model, hyperparameters, or data loading.
+
+    Return ONLY a valid JSON with exactly two fields:
+    {
+        "new_imports_code": "The complete content for the # === IMPORTS === section",
+        "new_feature_engineering_code": "The complete content for the # === FEATURE_ENGINEERING === section"
+    }"""
+
+
 def create_feature_engineering_update_prompt(current_code: str, change_focus: str, feature_engineering: dict):
     return f"""
     You are an expert Python ML Engineer. We have an existing, working Python script. 
@@ -582,18 +630,7 @@ def create_feature_engineering_update_prompt(current_code: str, change_focus: st
     - Encoding Method: {feature_engineering.get('encoding_method', '')}
     - Scaling Method: {feature_engineering.get('scaling_method', '')}
 
-    INSTRUCTIONS:
-    1. Analyze the "CURRENT WORKING CODE".
-    2. Generate a NEW 'IMPORTS' section (include everything needed + new libraries like imblearn if needed).
-    3. Generate a NEW 'FEATURE_ENGINEERING' section that implements the requirements.
-    4. Ensure variable names (data, X, y) are consistent with the rest of the code.
-    5. DO NOT change the model, hyperparameters, or data loading.
-
-    Return ONLY a valid JSON with exactly two fields:
-    {{
-        "new_imports_code": "The complete content for the # === IMPORTS === section",
-        "new_feature_engineering_code": "The complete content for the # === FEATURE_ENGINEERING === section"
-    }}
+{_data_action_instructions(change_focus)}
     """
 
 
