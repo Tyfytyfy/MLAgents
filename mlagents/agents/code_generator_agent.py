@@ -133,6 +133,22 @@ def _raport_prob(dziennik: list, state) -> str:
     return "\n".join(linie)
 
 
+def _extend_algorithm_selection(code: str, new_code: str) -> str:
+    """Dopisuje nowy kod do ALGORITHM_SELECTION lidera zamiast go zastepowac.
+
+    Zespol i regula decyzyjna owijaja ISTNIEJACY pipeline, a jego importy (imputer, skaler,
+    poprzedni klasyfikator) czesto siedza wlasnie w tej sekcji. Zastapienie jej gubilo je:
+    w badaniu Haiku 5 odrzuconych iteracji z 'undefined name SVC / VotingClassifier'.
+    Powtorzony import jest nieszkodliwy.
+    """
+    old = extract_section(code, "ALGORITHM_SELECTION")
+    if not new_code:
+        return code
+    if old is None:
+        return replace_section(code, "ALGORITHM_SELECTION", new_code)
+    return replace_section(code, "ALGORITHM_SELECTION", old.rstrip() + "\n" + new_code)
+
+
 load_dotenv()
 
 
@@ -309,7 +325,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
         prompt = run_history_for_prompt(state) + create_ensemble_prompt(original_code, performance_history)
         response = llm.invoke([HumanMessage(content=prompt)])
         out = extract_json_from_output(response.content)
-        modified_code = replace_section(original_code, "ALGORITHM_SELECTION", out.get("new_algorithm_selection_code", ""))
+        modified_code = _extend_algorithm_selection(original_code, out.get("new_algorithm_selection_code", ""))
         modified_code = replace_section(modified_code, "HYPERPARAMETERS", out.get("new_hyperparameters_code", ""))
         config = {
             "generated_code": modified_code,
@@ -326,7 +342,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
             original_code, best_solution.get("model_metrics") or {})
         response = llm.invoke([HumanMessage(content=prompt)])
         out = extract_json_from_output(response.content)
-        modified_code = replace_section(original_code, "ALGORITHM_SELECTION", out.get("new_algorithm_selection_code", ""))
+        modified_code = _extend_algorithm_selection(original_code, out.get("new_algorithm_selection_code", ""))
         modified_code = replace_section(modified_code, "HYPERPARAMETERS", out.get("new_hyperparameters_code", ""))
         config = {
             "generated_code": modified_code,

@@ -55,3 +55,18 @@ def test_flaga_jest_w_schemacie_stanu():
     # LangGraph po cichu odrzuca klucze spoza MLState - tak flaga zginela w pierwszym pilotazu
     from mlagents.state import MLState
     assert "executor_fixes" in MLState.__annotations__
+
+
+def test_replace_section_nie_psuje_odwroconych_kresek():
+    from mlagents.agent_utils.code_generator_utils import replace_section
+    kod = "# === A_START ===\nx = 1\n# === A_END ==="
+    nowy = 's = "a\\tb"; r = r"\\d+\\1"'
+    assert nowy in replace_section(kod, "A", nowy)
+
+
+def test_zespol_dopisuje_importy_zamiast_je_kasowac():
+    from mlagents.agents.code_generator_agent import _extend_algorithm_selection
+    kod = ("# === ALGORITHM_SELECTION_START ===\nfrom sklearn.svm import SVC\n"
+           "# === ALGORITHM_SELECTION_END ===")
+    wynik = _extend_algorithm_selection(kod, "from sklearn.ensemble import VotingClassifier")
+    assert "import SVC" in wynik and "import VotingClassifier" in wynik

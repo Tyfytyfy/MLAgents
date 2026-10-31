@@ -67,6 +67,16 @@ from sklearn.metrics import (
 import numpy as _np
 import pandas as _pd
 
+# Etykiety tekstowe kodujemy raz, tutaj. XGBoost i LightGBM odrzucaja 'bus'/'van'
+# (qwen na vehicle, 31.10.2026), a model jezykowy nie zawsze o tym pamieta. Nazwy
+# klas wracaja w diagnostyce przez _lab, wiec prompt dalej widzi 'saab', nie '2'.
+_le = None
+if not _pd.api.types.is_numeric_dtype(_pd.Series(_np.asarray(y))):
+    from sklearn.preprocessing import LabelEncoder as _LabelEncoder
+    _le = _LabelEncoder().fit(_np.asarray(y).astype(str))
+    y = _pd.Series(_le.transform(_np.asarray(y).astype(str)), index=getattr(y, "index", None))
+_lab = (lambda _v: str(_le.classes_[int(_v)])) if _le is not None else str
+
 _cv = _StratifiedKFold(n_splits={n_splits}, shuffle=True, random_state={seed})
 _fold_scores = []
 _true_parts, _pred_parts, _idx_parts = [], [], []
@@ -120,12 +130,12 @@ _all_pred = _np.concatenate(_pred_parts)
 _labels = sorted(set(_all_true.tolist()))
 _rec_pc = _recall_score(_all_true, _all_pred, labels=_labels, average=None, zero_division=0)
 print("PER_CLASS_JSON: " + _json.dumps({{
-    "recall": {{str(_l): round(float(_r), 4) for _l, _r in zip(_labels, _rec_pc)}},
-    "support": {{str(_l): int((_all_true == _l).sum()) for _l in _labels}},
+    "recall": {{_lab(_l): round(float(_r), 4) for _l, _r in zip(_labels, _rec_pc)}},
+    "support": {{_lab(_l): int((_all_true == _l).sum()) for _l in _labels}},
 }}))
 
 _cm = _confusion_matrix(_all_true, _all_pred, labels=_labels)
-_conf = [[str(_a), str(_b), int(_cm[_i][_j])]
+_conf = [[_lab(_a), _lab(_b), int(_cm[_i][_j])]
          for _i, _a in enumerate(_labels) for _j, _b in enumerate(_labels)
          if _i != _j and _cm[_i][_j] > 0]
 _conf.sort(key=lambda _r: -_r[2])
@@ -136,7 +146,8 @@ print("CONFUSION_JSON: " + _json.dumps(_conf[:5]))
 # agent zna tylko liczbe pomylek, nie wiersze, ktore je tworza.
 try:
     _oof = _pd.DataFrame({{"row": _np.concatenate(_idx_parts),
-                          "y_true": _all_true, "y_pred": _all_pred}}).sort_values("row")
+                          "y_true": _all_true if _le is None else _le.classes_[_all_true.astype(int)],
+                          "y_pred": _all_pred if _le is None else _le.classes_[_all_pred.astype(int)]}}).sort_values("row")
     _oof.to_csv("oof_predictions.csv", index=False)
 except Exception as _exc:
     print(f"OOF not saved: {{_exc}}")
@@ -161,6 +172,16 @@ from sklearn.metrics import (
 )
 import numpy as _np
 import pandas as _pd
+
+# Etykiety tekstowe kodujemy raz, tutaj. XGBoost i LightGBM odrzucaja 'bus'/'van'
+# (qwen na vehicle, 31.10.2026), a model jezykowy nie zawsze o tym pamieta. Nazwy
+# klas wracaja w diagnostyce przez _lab, wiec prompt dalej widzi 'saab', nie '2'.
+_le = None
+if not _pd.api.types.is_numeric_dtype(_pd.Series(_np.asarray(y))):
+    from sklearn.preprocessing import LabelEncoder as _LabelEncoder
+    _le = _LabelEncoder().fit(_np.asarray(y).astype(str))
+    y = _pd.Series(_le.transform(_np.asarray(y).astype(str)), index=getattr(y, "index", None))
+_lab = (lambda _v: str(_le.classes_[int(_v)])) if _le is not None else str
 
 _X_all, _y_all = X, y
 _idx_all = _np.arange(len(_y_all))
@@ -217,18 +238,19 @@ _all_pred = _np.concatenate(_pred_parts)
 _labels = sorted(set(_all_true.tolist()))
 _rec_pc = _recall_score(_all_true, _all_pred, labels=_labels, average=None, zero_division=0)
 print("PER_CLASS_JSON: " + _json.dumps({{
-    "recall": {{str(_l): round(float(_r), 4) for _l, _r in zip(_labels, _rec_pc)}},
-    "support": {{str(_l): int((_all_true == _l).sum()) for _l in _labels}},
+    "recall": {{_lab(_l): round(float(_r), 4) for _l, _r in zip(_labels, _rec_pc)}},
+    "support": {{_lab(_l): int((_all_true == _l).sum()) for _l in _labels}},
 }}))
 _cm = _confusion_matrix(_all_true, _all_pred, labels=_labels)
-_conf = [[str(_a), str(_b), int(_cm[_i][_j])]
+_conf = [[_lab(_a), _lab(_b), int(_cm[_i][_j])]
          for _i, _a in enumerate(_labels) for _j, _b in enumerate(_labels)
          if _i != _j and _cm[_i][_j] > 0]
 _conf.sort(key=lambda _r: -_r[2])
 print("CONFUSION_JSON: " + _json.dumps(_conf[:5]))
 try:
     _oof = _pd.DataFrame({{"row": _np.concatenate(_idx_parts),
-                          "y_true": _all_true, "y_pred": _all_pred}}).sort_values("row")
+                          "y_true": _all_true if _le is None else _le.classes_[_all_true.astype(int)],
+                          "y_pred": _all_pred if _le is None else _le.classes_[_all_pred.astype(int)]}}).sort_values("row")
     _oof.to_csv("oof_predictions.csv", index=False)
 except Exception as _exc:
     print(f"OOF not saved: {{_exc}}")
@@ -265,6 +287,36 @@ except Exception as _exc:
 """
 
 
+# Waznosc cech liczona przez szablon, nie przez model jezykowy. W badaniu Haiku (31.10.2026)
+# sekcja pisana przez model padala po policzeniu wyniku: `model.named_steps` na estymatorze,
+# ktory nie jest Pipeline'em, `best_estimator_` na SVC - 26 odrzuconych iteracji z poprawnym
+# wynikiem. Tu: estymator z ostatniego foldu, bez dodatkowego trenowania, bledy wyciszone.
+FEATURE_IMPORTANCE_BODY = """# --- FEATURE IMPORTANCE - generated, not written by the model ---
+try:
+    _fi_est = _est
+    _fi_est = getattr(_fi_est, "best_estimator_", _fi_est)
+    if hasattr(_fi_est, "steps"):
+        _fi_est = _fi_est.steps[-1][1]
+    _fi_est = getattr(_fi_est, "best_estimator_", _fi_est)
+    if hasattr(_fi_est, "feature_importances_"):
+        _fi_vals = _np.asarray(_fi_est.feature_importances_, dtype=float)
+    elif hasattr(_fi_est, "coef_"):
+        _fi_vals = _np.abs(_np.atleast_2d(_np.asarray(_fi_est.coef_, dtype=float))).mean(axis=0)
+    else:
+        _fi_vals = None
+    _fi_names = list(X.columns) if hasattr(X, "columns") else []
+    if _fi_vals is not None and len(_fi_names) != len(_fi_vals):
+        _fi_names = [f"f{_i}" for _i in range(len(_fi_vals))]
+    _fi = ({} if _fi_vals is None else
+           {str(_n): float(_v) for _n, _v in sorted(zip(_fi_names, _fi_vals), key=lambda _p: -_p[1])[:30]})
+except Exception as _exc:
+    print(f"Feature importance not computed: {_exc}")
+    _fi = {}
+with open("feature_importance.json", "w") as _f:
+    _json.dump(_fi, _f)
+"""
+
+
 def _section_pattern(name: str) -> re.Pattern:
     return re.compile(
         rf"(^[ \t]*#\s*===\s*{name}_START\s*===[ \t]*\n)(.*?)(^[ \t]*#\s*===\s*{name}_END\s*===)",
@@ -283,6 +335,7 @@ def canonical_bodies(n_splits: int = N_SPLITS, seed: int = RANDOM_SEED,
         "DATA_SPLITTING": DATA_SPLITTING_BODY,
         "MODEL_TRAINING": MODEL_TRAINING_BODY,
         "PREDICTION": pred,
+        "FEATURE_IMPORTANCE": FEATURE_IMPORTANCE_BODY,
     }
 
 

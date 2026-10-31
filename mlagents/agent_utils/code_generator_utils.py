@@ -480,7 +480,9 @@ def extract_section(code, section_name):
 def replace_section(code, section_name, new_content):
     pattern = rf'# === {section_name}_START ===\n(.*?)\n# === {section_name}_END ==='
     replacement = f'# === {section_name}_START ===\n{new_content}\n# === {section_name}_END ==='
-    return re.sub(pattern, replacement, code, flags=re.DOTALL)
+    # funkcja zamiast napisu: re.sub interpretuje w napisie '\\n', '\\d', '\\1', a kod
+    # z modelu czesto je zawiera (np. sep='\\t', wzorce regex) - byl psuty albo rzucal re.error
+    return re.sub(pattern, lambda _m: replacement, code, flags=re.DOTALL)
 
 
 def _strategy_hints(change_focus: str) -> list[str]:
@@ -507,8 +509,9 @@ def create_decision_rule_prompt(current_code: str, metrics: dict) -> str:
     per-class recall={per_class.get('recall')}, support={per_class.get('support')}
 
     REQUIREMENTS:
-    1. Define a class in the ALGORITHM_SELECTION section: subclass sklearn.base.BaseEstimator and
-       ClassifierMixin; __init__(self, estimator=None, ...) must store every argument under the same
+    1. Define a class in the ALGORITHM_SELECTION section: `class Wrapper(ClassifierMixin, BaseEstimator)`
+       IN THIS ORDER (with BaseEstimator first, scikit-learn 1.6 does not treat it as a classifier
+       and the evaluation fails); __init__(self, estimator=None, ...) must store every argument under the same
        name; fit(X, y) must tune the rule on OUT-OF-FOLD predictions of the training data
        (sklearn.model_selection.cross_val_predict with method="predict_proba", 3 folds) and then fit
        a clone of the estimator on all of X; predict_proba and predict must use the tuned rule
