@@ -755,8 +755,11 @@ YOUR TASK - write the new HYPERPARAMETERS section:
    - XGB/LightGBM/GradientBoosting: learning_rate loguniform(1e-2, 0.3), max_depth randint(2, 8),
      n_estimators randint(100, 500), subsample [0.6, 0.8, 1.0]
    - other models: the 2-3 parameters known to matter most.
-   If the classifier is a VotingClassifier/StackingClassifier, tune the best member via its
-   nested name (e.g. 'classifier__svc__C').
+   Tune AT MOST 3 parameters in total. Every candidate is refitted 3 x n_iter times inside each
+   of the 10 outer folds, so cost multiplies fast.
+   If the classifier is a VotingClassifier/StackingClassifier: tune ONE member only (the
+   strongest single model), at most 2 of its parameters, via its nested name (e.g.
+   'classifier__svc__C'), and use n_iter=8. Do not tune the final_estimator.
 5. Keep every estimator deterministic (random_state=42 where supported), n_jobs=1 inside members.
 
 Return ONLY valid JSON:
