@@ -15,7 +15,11 @@ from mlagents.agent_utils.code_generator_utils import (
     create_feature_engineering_update_prompt,
     create_optuna_optimization_prompt,
     create_algorithm_selection_prompt,
-    create_duplicate_warning
+    create_duplicate_warning,
+    create_start_from_probe_note,
+    create_tried_on_leader_note,
+    create_tuning_prompt,
+    leader_id,
 )
 from mlagents.state import MLState
 from mlagents.utils.extract_json import extract_json_from_output
@@ -32,6 +36,8 @@ def run_history_for_prompt(state) -> str:
     # Ranking sondy portfelowej jest podawany ZAWSZE, takze w iteracji 0 —
     # to jedyny moment, w ktorym LLM widzi zmierzone punkty przed pierwsza proba.
     sonda = state.get("portfolio_summary") or ""
+    if state.get("executor_fixes"):
+        sonda += _tried_on_leader(state)
 
     widziane = state.get("seen_code_hashes") or []
     if not widziane:
@@ -65,6 +71,18 @@ def run_history_for_prompt(state) -> str:
                     "standaryzacja kasuje jego działanie. Stosuj DOKŁADNIE JEDEN etap "
                     "skalowania.\n")
     return tekst
+
+def _tried_on_leader(state) -> str:
+    """Wczesniejsze proby zamowionej akcji wobec obecnego lidera (poprawki executor_fixes)."""
+    akcja = state.get("change_focus")
+    lider = leader_id(state.get("current_best_solution"))
+    if not akcja or not lider:
+        return ""
+    proby = [dict(w, readable=_czytelny(w.get("fingerprint")))
+             for w in (state.get("trial_log") or [])
+             if w.get("strategy") == akcja and w.get("leader") == lider]
+    return create_tried_on_leader_note(akcja, proby)
+
 
 def _czytelny(odcisk: str) -> str:
     """Odcisk konfiguracji -> zwiezly opis dla czlowieka i modelu."""
@@ -162,6 +180,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
             target_analysis,
             feature_engineering
         )
+        if state.get("executor_fixes"):
+            prompt = create_start_from_probe_note(state.get("portfolio_results")) + prompt
         if duplicate_warning:
             prompt = duplicate_warning + "\n\n" + prompt
         prompt = run_history_for_prompt(state) + prompt
@@ -177,14 +197,16 @@ def code_generator_agent_node(state: MLState) -> MLState:
             base_code = best_solution.get("generated_code", "")
             model_line = extract_section(base_code, "HYPERPARAMETERS")
             model_type = extract_algorithm_from_code(model_line)
-            prompt = create_optuna_optimization_prompt(base_code, model_type)
+            fixes = bool(state.get("executor_fixes"))
+            prompt = (create_tuning_prompt(base_code, model_type) if fixes
+                      else create_optuna_optimization_prompt(base_code, model_type))
             if duplicate_warning:
                 prompt = duplicate_warning + "\n\n" + prompt
             prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             updates = extract_json_from_output(response.content)
             new_imports = updates.get("new_imports", "")
-            optuna_code = updates.get("optuna_implementation", "")
+            optuna_code = updates.get("new_hyperparameters_code" if fixes else "optuna_implementation", "")
             generated_code = base_code
             if new_imports:
                 old_imports = extract_section(generated_code, "IMPORTS")
@@ -196,12 +218,13 @@ def code_generator_agent_node(state: MLState) -> MLState:
                     generated_code = replace_section(generated_code, "IMPORTS",
                                                      old_imports + "\n" + new_imports)
             generated_code = replace_section(generated_code, "HYPERPARAMETERS", optuna_code)
-            generated_code = replace_section(generated_code, "MODEL_TRAINING",
-                "# model and clf already defined and fitted in HYPERPARAMETERS (Optuna)")
+            if not fixes:
+                generated_code = replace_section(generated_code, "MODEL_TRAINING",
+                    "# model and clf already defined and fitted in HYPERPARAMETERS (Optuna)")
             config = {
                 "generated_code": generated_code,
                 "pipeline_code": extract_section(generated_code, "FEATURE_ENGINEERING"),
-                "model_code": "Optuna Optimized " + model_type
+                "model_code": ("Tuned (nested CV) " if fixes else "Optuna Optimized ") + model_type
             }
             message = create_code_generation_message(config, f"Optuna optimization for {model_type}")
         else:

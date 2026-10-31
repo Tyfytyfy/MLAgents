@@ -19,6 +19,7 @@ from mlagents.control.compliance_log import LOG_NAME as COMPLIANCE_LOG, log_gene
 from mlagents.control.strategy_contract import (STRATEGY_SECTION, contract_feedback,
                                                  config_fingerprint, check_contract,
                                                  extract_section_body)
+from mlagents.agent_utils.code_generator_utils import leader_id
 from mlagents.state import MLState, CodeExecutionMessage
 from mlagents.codegen.evaluation_template import (PROTOCOL_CV10, enforce_evaluation_protocol,
                                                   missing_sections)
@@ -229,7 +230,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
     trial_log = list(state.get("trial_log") or [])
     trial_log.append({"iteration": current_iteration, "fingerprint": code_hash,
                       "status": "pending", "accuracy": None, "fold_std": None,
-                      "strategy": change_focus, "contract_ok": contract_ok})
+                      "strategy": change_focus, "contract_ok": contract_ok,
+                      "leader": leader_id(state.get("current_best_solution"))})
 
     # --- TANIE ODSIEWANIE ZŁEGO KODU -----------------------------------------
     # 1) analiza statyczna: składnia i nieistniejące nazwy (ułamek sekundy)

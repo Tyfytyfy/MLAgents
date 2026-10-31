@@ -111,7 +111,8 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 eta: float | None = None, bernoulli: bool = False, mask_mode: str = "full",
                 generator_temperature: float = 0.0, ignore_stop_target: bool = False,
                 cap_target: bool = False, execution_timeout: int = EXECUTION_TIMEOUT,
-                protocol: str = "cv10", split_seed: int = 42) -> dict:
+                protocol: str = "cv10", split_seed: int = 42,
+                executor_fixes: bool = False) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
         "dataset_name": cfg["dataset_name"],
@@ -127,6 +128,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "ignore_stop_target": ignore_stop_target,
         "cap_target": cap_target,
         "protocol": protocol,
+        "executor_fixes": executor_fixes,
         "split_seed": split_seed,
         "validation_mode": validation_mode,
         "data_summary": create_data_summary_from_string(df.to_csv(index=False)),
@@ -326,6 +328,9 @@ def main():
                          "(pomiar zgodnosci i poprawy wykonawcy; tau odczytac z value_history)")
     ap.add_argument("--execution-timeout", type=int, default=EXECUTION_TIMEOUT,
                     help="sekundy na jedno wykonanie wygenerowanego kodu (przekroczenie = blad iteracji)")
+    ap.add_argument("--executor-fixes", action="store_true",
+                    help="poprawki wykonawcy z 1.11.2026: strojenie w zagniezdzonej CV, start od "
+                         "najlepszego punktu sondy, proby tej samej akcji wobec lidera w prompcie")
     ap.add_argument("--allow-paid", action="store_true",
                     help="pozwol na platnego dostawce (Anthropic wymaga tez MLAGENTS_BUDGET_USD)")
     args = ap.parse_args()
@@ -424,7 +429,8 @@ def main():
                                         ignore_stop_target=args.no_stop,
                                         cap_target=args.cap_target, protocol=args.protocol,
                                         execution_timeout=args.execution_timeout,
-                                        split_seed=args.split_seed)
+                                        split_seed=args.split_seed,
+                                        executor_fixes=args.executor_fixes)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
                              else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))  # noqa: E501
                     final_state = graph.invoke(state, {"recursion_limit": 400})

@@ -670,6 +670,117 @@ Return valid JSON:
 """
 
 
+def leader_id(best_solution: dict | None) -> str:
+    """Krotki odcisk kodu lidera. Pozwala rozpoznac proby tej samej akcji wobec tego
+    samego lidera - przy T = 0 daja one ten sam program, wiec trzeba je jawnie wykluczyc."""
+    import hashlib
+    code = (best_solution or {}).get("generated_code") or ""
+    return hashlib.md5(code.encode("utf-8")).hexdigest()[:10] if code else ""
+
+
+def create_tried_on_leader_note(change_focus: str, attempts: list) -> str:
+    """Proby tej samej akcji wobec obecnego lidera.
+
+    Zmierzone na vehicle (qwen 3.8, T = 0, 31.10.2026): lider stal przez 24 iteracje,
+    a kazde 'ensemble' dawalo ten sam zespol (0,7790 cztery razy). Ogolna lista prob
+    w prompcie nie wystarczala - model nie wiazal jej z zamowiona akcja.
+    """
+    if not attempts:
+        return ""
+    lines = []
+    for a in attempts[-5:]:
+        if a.get("accuracy") is not None:
+            wynik = f"{a['accuracy']:.4f}"
+        else:
+            wynik = a.get("status") or "brak wyniku"
+            if a.get("reason"):
+                wynik += f" ({a['reason']})"
+        lines.append(f"  - iteration {a.get('iteration')}: {a.get('readable', '')} -> {wynik}")
+    return (f"\nTHE ACTION '{change_focus}' WAS ALREADY APPLIED TO THIS SAME LEADER "
+            f"{len(attempts)} time(s):\n" + "\n".join(lines) +
+            "\nNone of these beat the leader. Decoding is deterministic, so repeating the same "
+            "idea gives the same result. Implement the SAME action in a substantively DIFFERENT "
+            "way (different components, method or values) - not a re-wording of the above.\n")
+
+
+def create_tuning_prompt(current_code: str, model_type: str) -> str:
+    """Strojenie zgodne z obecnym protokolem oceny.
+
+    Stary prompt Optuny zakladal, ze przed sekcja HYPERPARAMETERS istnieje X_train.
+    Od wprowadzenia stalego protokolu 10-fold nie istnieje: szablon klonuje `model`
+    i dopasowuje go w kazdym foldzie. Strojenie musialo wiec padac na NameError
+    (qwen 3/3, Haiku 0 popraw na 33). Tu strojenie siedzi WEWNATRZ estymatora,
+    co daje uczciwa zagniezdzona walidacje krzyzowa.
+    """
+    current_hp = extract_section(current_code, "HYPERPARAMETERS") or ""
+    return f"""
+You are an ML expert. Your ONLY task is to make the current model TUNE ITS OWN hyperparameters.
+
+THE EXISTING CODE:
+```python
+{current_code}
+```
+
+CURRENT HYPERPARAMETERS SECTION (you will replace it):
+```python
+{current_hp}
+```
+
+CURRENT MODEL: {model_type}
+
+HOW EVALUATION WORKS (fixed, you cannot change it):
+- There is NO X_train / y_train / train_test_split anywhere in this script. Do NOT reference them.
+- After your section, the framework clones `model` and fits it from scratch inside each of 10
+  outer folds. So `model` must be an UNFITTED estimator. Do NOT call fit() and do NOT touch data.
+
+YOUR TASK - write the new HYPERPARAMETERS section:
+1. Build exactly the same pipeline as now (same preprocessing steps, same step names, same
+   classifier) and call it `base`.
+2. Set `model = RandomizedSearchCV(base, param_distributions=..., n_iter=20,
+   cv=StratifiedKFold(n_splits=3, shuffle=True, random_state=42), scoring='accuracy',
+   random_state=42, n_jobs=1, refit=True)`.
+3. Parameter names must use the pipeline step prefix, e.g. 'classifier__C'.
+   Use scipy.stats.loguniform / randint for continuous / integer ranges.
+4. Search space for {model_type} (tune the parameters that matter most):
+   - LogisticRegression: C loguniform(1e-3, 1e3)
+   - SVC: C loguniform(1e-2, 1e3), gamma loguniform(1e-4, 1e0), kernel 'rbf'
+   - KNeighborsClassifier: n_neighbors randint(1, 40), weights ['uniform', 'distance']
+   - RandomForest/ExtraTrees: n_estimators randint(100, 500), max_features [ 'sqrt', 0.3, 0.6, 1.0 ],
+     min_samples_leaf randint(1, 8)
+   - HistGradientBoosting: learning_rate loguniform(1e-2, 0.3), max_leaf_nodes randint(8, 64),
+     l2_regularization loguniform(1e-4, 1e1)
+   - XGB/LightGBM/GradientBoosting: learning_rate loguniform(1e-2, 0.3), max_depth randint(2, 8),
+     n_estimators randint(100, 500), subsample [0.6, 0.8, 1.0]
+   - other models: the 2-3 parameters known to matter most.
+   If the classifier is a VotingClassifier/StackingClassifier, tune the best member via its
+   nested name (e.g. 'classifier__svc__C').
+5. Keep every estimator deterministic (random_state=42 where supported), n_jobs=1 inside members.
+
+Return ONLY valid JSON:
+{{
+    "new_imports": "from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold\nfrom scipy.stats import loguniform, randint",
+    "new_hyperparameters_code": "base = Pipeline(...)\nmodel = RandomizedSearchCV(base, ...)"
+}}
+"""
+
+
+def create_start_from_probe_note(portfolio_results: list | None) -> str:
+    """Iteracja 0 zaczyna od najlepszego zmierzonego punktu sondy.
+
+    Zmierzone na vehicle (31.10.2026): sonda dala LogisticRegression + StandardScaler 0,7932,
+    a kod startowy uzyl RobustScaler z planu cech (0,7885). Petla zaczynala ponizej sondy
+    i zysk wobec sondy byl ujemny, zanim cokolwiek sprobowala.
+    """
+    if not portfolio_results:
+        return ""
+    best = portfolio_results[0]
+    return (f"\nMANDATORY STARTING POINT: the measured best pipeline on this data is "
+            f"{best['model']} with {best['scaler']} ({best['accuracy']:.4f}, 10-fold). "
+            f"The initial script MUST use exactly this classifier with default hyperparameters "
+            f"and exactly this scaler (and only the imputation/encoding the data needs). "
+            f"This overrides any scaler or algorithm suggested below.\n")
+
+
 def create_optuna_full_script_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
                                       feature_engineering: dict, model_type: str):
     """Generate a complete fresh script with Optuna built-in from scratch."""
