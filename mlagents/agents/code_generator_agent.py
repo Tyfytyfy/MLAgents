@@ -188,7 +188,13 @@ def code_generator_agent_node(state: MLState) -> MLState:
             generated_code = base_code
             if new_imports:
                 old_imports = extract_section(generated_code, "IMPORTS")
-                generated_code = replace_section(generated_code, "IMPORTS", old_imports + "\n" + new_imports)
+                if old_imports is None:
+                    # Lider bez sekcji IMPORTS (zdarza sie po przepisaniu przez debugger):
+                    # wczesniej None + str przerywalo caly przebieg (vehicle, 31.10.2026).
+                    generated_code = new_imports + "\n" + generated_code
+                else:
+                    generated_code = replace_section(generated_code, "IMPORTS",
+                                                     old_imports + "\n" + new_imports)
             generated_code = replace_section(generated_code, "HYPERPARAMETERS", optuna_code)
             generated_code = replace_section(generated_code, "MODEL_TRAINING",
                 "# model and clf already defined and fitted in HYPERPARAMETERS (Optuna)")
