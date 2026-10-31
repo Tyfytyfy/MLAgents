@@ -1,4 +1,4 @@
-# Nakladka dla VM bez GPU: model dziala na zdalnym serwerze (llama.cpp prz_learning),
+# Nakladka dla VM bez GPU: model dziala na zdalnym serwerze (llama.cpp albo Ollama),
 # a w miejscu vLLM stoi brama TCP (deploy/tcp_forward.py) do jednego hosta i portu.
 #
 #   cp deploy/remote.env.example deploy/server.env          # REMOTE_LLM_HOST, SERVED_NAME, klucz
@@ -21,7 +21,8 @@ services:
     deploy: !reset {}
     volumes: !reset []
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      # llama.cpp: /health; Ollama: /api/version (REMOTE_HEALTH_PATH w deploy/server.env)
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000${REMOTE_HEALTH_PATH:-/health}', timeout=5)"]
       interval: 15s
       timeout: 10s
       retries: 5

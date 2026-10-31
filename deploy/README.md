@@ -94,6 +94,24 @@ llama.cpp ignoruje `reasoning_effort`; rozumowanie Qwen3 wyłącza
 `deploy/compose.fake-remote.yml` z `deploy/fake-remote.env` (atrapa z kluczem, sprawdzone:
 brama healthy, runner nie widzi PyPI ani zdalnego hosta bezpośrednio, klucz dochodzi).
 
+### Wariant Ollama przez tunel SSH (VM GPU_HOST)
+
+Serwer GPU (TUNNEL_HOST) nie ma adresu w sieci 10.10.10.x, a Ollama słucha tam tylko na
+`127.0.0.1:11434`, więc dostęp jest tunelem SSH, jak w LLMAssist. Klucz tunelu jest
+wygenerowany na VM (`~/.ssh/gpu_tunnel`) i w `authorized_keys` konta TUNNEL_USER ma ograniczenie
+do przekazywania jednego portu, bez powłoki.
+
+```bash
+sudo cp deploy/gpu-tunnel.service /etc/systemd/system/ && sudo systemctl enable --now gpu-tunnel
+curl -s 172.17.0.1:11434/api/version                    # tunel działa
+cp deploy/ollama-tunnel.env.example deploy/server.env   # SERVED_NAME z `ollama list`
+```
+
+Dalej jak wyżej (`$C build runner && $C up -d vllm ...`). Ollama nie przyjmuje
+`chat_template_kwargs`; rozumowanie wyłącza `reasoning_effort=none`. Długość kontekstu
+i liczbę równoległych zapytań ustawia serwer (`OLLAMA_CONTEXT_LENGTH`, `OLLAMA_NUM_PARALLEL`),
+a nie klient: prompt generatora ma ok. 9 tys. tokenów, więc kontekst musi być większy.
+
 ## Ramię Anthropic (lokalnie, nie na serwerze)
 
 Płatne API uruchamiamy tutaj, nie na VM: na serwerze `MLAGENTS_LOCAL_ONLY=1` i sieć bez
