@@ -110,7 +110,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
                 validation_mode: str = "threshold", action_coverage: bool = False,
                 eta: float | None = None, bernoulli: bool = False, mask_mode: str = "full",
                 generator_temperature: float = 0.0, ignore_stop_target: bool = False,
-                cap_target: bool = False,
+                cap_target: bool = False, execution_timeout: int = EXECUTION_TIMEOUT,
                 protocol: str = "cv10", split_seed: int = 42) -> dict:
     df = pd.read_csv(cfg["_dataset_path"])
     return {
@@ -153,7 +153,7 @@ def build_state(cfg: dict, meta: dict, controller: str, seed: int,
         "search_validation_results": {},
         "solutions_base_dir": str(solutions_dir),
         # budżet czasowy na wykonanie kodu — porównywalny z limitem baseline'ów AutoML
-        "execution_timeout": EXECUTION_TIMEOUT,
+        "execution_timeout": execution_timeout,
         # --- sterowanie pętlą poprawy ---
         "controller_name": controller,
         "controller_seed": seed,
@@ -254,7 +254,11 @@ def llm_manifest() -> dict:
         "paid_roles": llm.paid_roles(),
         "env": {k: os.getenv(k) for k in ("LLM_PROVIDER", "LLM_MODEL", "LLM_THINKING", "LLM_EFFORT",
                                           "LOCAL_REASONING_EFFORT", "LOCAL_CHAT_TEMPLATE_KWARGS",
-                                          "OLLAMA_BASE_URL", "MLAGENTS_LOCAL_ONLY")},
+                                          "OLLAMA_BASE_URL", "MLAGENTS_LOCAL_ONLY",
+                                          # rdzenie dla kodu z modelu: n_jobs=-1 bierze LOKY_MAX_CPU_COUNT
+                                          "LOKY_MAX_CPU_COUNT", "OMP_NUM_THREADS",
+                                          "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")},
+        "cpu_count": os.cpu_count(),
         "budget_usd": llm_budget.budget_usd(),
         "spent_usd": llm_budget.spent_usd(),
     }
@@ -320,6 +324,8 @@ def main():
     ap.add_argument("--no-stop", action="store_true",
                     help="osiagniecie celu nie konczy przebiegu: zawsze --max-iterations iteracji "
                          "(pomiar zgodnosci i poprawy wykonawcy; tau odczytac z value_history)")
+    ap.add_argument("--execution-timeout", type=int, default=EXECUTION_TIMEOUT,
+                    help="sekundy na jedno wykonanie wygenerowanego kodu (przekroczenie = blad iteracji)")
     ap.add_argument("--allow-paid", action="store_true",
                     help="pozwol na platnego dostawce (Anthropic wymaga tez MLAGENTS_BUDGET_USD)")
     args = ap.parse_args()
@@ -417,6 +423,7 @@ def main():
                                         generator_temperature=args.generator_temperature,
                                         ignore_stop_target=args.no_stop,
                                         cap_target=args.cap_target, protocol=args.protocol,
+                                        execution_timeout=args.execution_timeout,
                                         split_seed=args.split_seed)
                     graph = (create_surrogate_workflow() if arm.startswith("surrogate")
                              else create_ml_workflow(generator="tools" if arm.endswith("_tools") else "prompt"))  # noqa: E501
