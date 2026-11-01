@@ -97,3 +97,22 @@ def test_raport_dostaje_limit_czasu_petli(tmp_path, monkeypatch):
     monkeypatch.setattr(re_, "run_once", lambda c, p, t: limity.append(t) or 0.8)
     assert re_.report_eval("kod", "d.csv", time_limit=1800)["report_n"] == 5
     assert set(limity) == {1800}
+
+
+def test_proba_nie_odrzuca_wczesnego_zatrzymania(tmp_path):
+    # 25 wierszy na klase, 2 foldy zewnetrzne, 3 wewnetrzne: 10% na wczesne zatrzymanie < liczba klas
+    import numpy as np
+    import pandas as pd
+    from mlagents.utils.smoke_run import smoke_run
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame(rng.normal(size=(700, 4)), columns=list("abcd"))
+    df["Class"] = np.repeat(list("ABCDEFG"), 100)
+    df.to_csv(tmp_path / "d.csv", index=False)
+    kod = ("import pandas as pd\nfrom sklearn.ensemble import HistGradientBoostingClassifier\n"
+           "from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold, cross_val_score\n"
+           "data = pd.read_csv('data.csv')\nX = data.drop(columns=['Class']); y = data['Class']\n"
+           "model = RandomizedSearchCV(HistGradientBoostingClassifier(early_stopping=True, max_iter=20),"
+           " {'learning_rate': [0.05, 0.1]}, n_iter=2, cv=StratifiedKFold(n_splits=3), random_state=0)\n"
+           "print('Accuracy:', cross_val_score(model, X, y, cv=StratifiedKFold(n_splits=10)).mean())\n")
+    ok, opis = smoke_run(kod, str(tmp_path / "d.csv"), "Class")
+    assert ok, opis

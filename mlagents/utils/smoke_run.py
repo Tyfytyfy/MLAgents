@@ -41,6 +41,9 @@ def _reduce_cost(kod: str) -> str:
     kod = re.sub(r"n_estimators\s*=\s*\d+", "n_estimators=10", kod)
     kod = re.sub(r"n_splits\s*=\s*\d+", "n_splits=2", kod)
     kod = re.sub(r"\bcv\s*=\s*\d+", "cv=2", kod)
+    # Wewnetrzna walidacja wczesnego zatrzymania (10% foldu) ma na probce mniej wierszy niz
+    # klas: steel-plates-fault 5 < 7, mfeat-fourier 7 < 10 - falszywe odrzucenia (qwen, 1.11.2026).
+    kod = re.sub(r"early_stopping\s*=\s*True", "early_stopping=False", kod)
     return kod
 
 
