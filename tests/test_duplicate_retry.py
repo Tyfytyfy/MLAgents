@@ -80,3 +80,43 @@ def test_galaz_zespolu_dostaje_informacje_zwrotna(monkeypatch):
                         "error_details": "DUPLICATE - NOT EXECUTED.\nX", "iteration": 5}]}
     cga.code_generator_agent_node(st)
     assert prompty and "DUPLICATE - NOT EXECUTED" in prompty[0]
+
+
+def _wiad(status, iteracja=3):
+    return {"type": "code_execution", "execution_status": status, "iteration": iteracja}
+
+
+def test_ponowna_proba_probkuje_z_ziarnem_zaleznym_od_iteracji():
+    from mlagents.llm import RETRY_TEMPERATURE, generation_params
+    stan = {"executor_fixes": True, "controller_seed": 0, "iteration_count": 3,
+            "messages": [_wiad("success", 2), _wiad("duplicate_retry")]}
+    t, ziarno = generation_params(stan)
+    assert t == RETRY_TEMPERATURE and ziarno is not None
+    # odtwarzalne, ale rozne miedzy iteracjami i przebiegami - stale ziarno to znow T=0
+    assert generation_params(dict(stan))[1] == ziarno
+    assert generation_params({**stan, "iteration_count": 4})[1] != ziarno
+    assert generation_params({**stan, "controller_seed": 1})[1] != ziarno
+
+
+def test_pierwsza_proba_i_bez_flagi_zostaje_temperatura_badania():
+    from mlagents.llm import generation_params
+    assert generation_params({"executor_fixes": True, "messages": [_wiad("success")]}) == (0.0, None)
+    assert generation_params({"messages": [_wiad("duplicate_retry")]}) == (0.0, None)
+
+
+def test_seed_trafia_do_modelu_lokalnego(monkeypatch):
+    from mlagents.llm import get_llm
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+    assert get_llm("code_generator_agent", temperature=0.7, seed=5).seed == 5
+    assert get_llm("code_generator_agent").seed is None
+
+
+def test_log_zgodnosci_zapisuje_temperature_i_ziarno_proby(tmp_path):
+    import json
+    from mlagents.control.compliance_log import LOG_NAME, log_generation
+    stan = {"executor_fixes": True, "change_focus": "scaling_method", "iteration_count": 3,
+            "controller_seed": 0, "messages": [_wiad("duplicate_retry")]}
+    log_generation(stan, str(tmp_path), 3, 1, "kod", duplicate=False)
+    rekord = json.loads((tmp_path / LOG_NAME).read_text().splitlines()[-1])
+    assert rekord["temperature"] == 0.7 and rekord["seed"] is not None

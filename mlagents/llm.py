@@ -109,7 +109,8 @@ def paid_roles(roles=ROLES) -> dict[str, str]:
     return out
 
 
-def get_llm(role: str | None = None, temperature: float = 0.0):
+def get_llm(role: str | None = None, temperature: float = 0.0, seed: int | None = None):
+    """`seed` trafia tylko do modeli zgodnych z OpenAI (ollama, openai); Anthropic go nie ma."""
     provider, model = _provider_and_model(role)
     if local_only() and provider != "ollama":
         raise RuntimeError(f"MLAGENTS_LOCAL_ONLY=1, a rola '{role}' wskazuje dostawce "
@@ -135,12 +136,15 @@ def get_llm(role: str | None = None, temperature: float = 0.0):
         szablon = os.getenv("LOCAL_CHAT_TEMPLATE_KWARGS", "").strip()
         if szablon:
             extra["extra_body"] = {"chat_template_kwargs": json.loads(szablon)}
+        if seed is not None:
+            extra["seed"] = seed
         return ChatOpenAI(model=model, temperature=temperature,
                           base_url=os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL),
                           api_key=os.getenv("OLLAMA_API_KEY", "ollama"), timeout=600,
                           reasoning_effort=os.getenv("LOCAL_REASONING_EFFORT", "none"), **extra)
 
-    return ChatOpenAI(model=model or DEFAULT_MODEL, temperature=temperature)
+    return ChatOpenAI(model=model or DEFAULT_MODEL, temperature=temperature,
+                      **({"seed": seed} if seed is not None else {}))
 
 
 def temperature_applied(role: str | None = None) -> bool:
@@ -163,6 +167,43 @@ def generator_temperature(state: dict) -> float:
     if t < 0:
         raise ValueError(f"Temperatura generatora nie moze byc ujemna: {t}")
     return t
+
+
+# Ponowna proba po duplikacie (--executor-fixes) idzie z ta temperatura. Przy T=0 ten sam
+# prompt daje ten sam kod, wiec p z Tw.2 moze wynosic dokladnie 0 (stan pochlaniajacy);
+# przy T>0 kazdy ciag tokenow ma dodatnie prawdopodobienstwo. Pierwsza proba w iteracji
+# zostaje na temperaturze badania, wiec porownywalnosc z poprzednimi przebiegami jest zachowana.
+RETRY_TEMPERATURE = 0.7
+
+
+def _last_execution_status(state: dict) -> str | None:
+    for m in reversed(state.get("messages") or []):
+        d = m.additional_kwargs if hasattr(m, "additional_kwargs") else (m if isinstance(m, dict) else {})
+        if d.get("type") == "code_execution":
+            return d.get("execution_status")
+    return None
+
+
+def retry_seed(state: dict) -> int:
+    """Ziarno ponownej proby zalezne od (ziarno przebiegu, iteracja).
+
+    Stale ziarno zrobiloby z probkowania znow deterministyczna funkcje promptu - jak T=0.
+    """
+    run = int(state.get("controller_seed") or 0)
+    it = int(state.get("iteration_count") or 0)
+    return (run * 1_000_003 + it * 7919 + 1) % 2**31
+
+
+def generation_params(state: dict) -> tuple[float, int | None]:
+    """(temperatura, ziarno) dla tej generacji: ponowna proba po duplikacie probkuje losowo.
+
+    Funkcja czysta od stanu wejsciowego, wiec generator i log zgodnosci (wolany przez
+    wykonawce przed dopisaniem nowej wiadomosci) widza te same wartosci.
+    """
+    t = generator_temperature(state)
+    if state.get("executor_fixes") and _last_execution_status(state) == "duplicate_retry":
+        return max(t, RETRY_TEMPERATURE), retry_seed(state)
+    return t, None
 
 
 def describe(role: str | None = None) -> str:

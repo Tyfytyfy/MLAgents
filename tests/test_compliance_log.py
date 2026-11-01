@@ -113,7 +113,7 @@ def test_generator_dostaje_temperature_ze_stanu(monkeypatch):
     class Stop(Exception):
         pass
 
-    def falszywy_get_llm(rola, temperature=0.0):
+    def falszywy_get_llm(rola, temperature=0.0, seed=None):
         raise Stop(temperature)
 
     monkeypatch.setattr(cga, "get_llm", falszywy_get_llm)

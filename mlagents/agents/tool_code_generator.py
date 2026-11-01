@@ -28,7 +28,7 @@ from mlagents.agent_utils.code_generator_utils import (create_code_generation_me
 from mlagents.codegen.evaluation_template import enforce_evaluation_protocol
 from mlagents.control.strategy_contract import check_contract, decision_context
 from mlagents.agents.code_execution_agent import get_solutions_dir
-from mlagents.llm import describe, generator_temperature, get_llm
+from mlagents.llm import describe, generation_params, get_llm
 from mlagents.state import MLState
 from mlagents.surrogate.expand import resolve
 from mlagents.surrogate.spec import render
@@ -204,7 +204,8 @@ def tool_code_generator_node(state: MLState) -> MLState:
     # migawka stanu poczatkowego: przyjety kod nigdy nie bedzie gorszy (w quick_eval) od startowego
     print("    [framework] quick_eval stanu poczatkowego -> " + quick_eval(work_state)[:90].replace("\n", " "))
     log_dir = get_solutions_dir(state)  # katalog zbioru, obok metrics_iteration_*.json
-    llm = get_llm("code_generator_agent", temperature=generator_temperature(state))
+    temperature, seed = generation_params(state)
+    llm = get_llm("code_generator_agent", temperature=temperature, seed=seed)
     text, log = run_with_tools(llm, _prompt(state, working), TOOLS,
                                work_state, agent="code_generator", max_calls=MAX_TOOL_CALLS,
                                system=SYSTEM, log_dir=log_dir)

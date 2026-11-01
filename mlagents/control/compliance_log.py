@@ -16,7 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from mlagents.control.strategy_contract import executed_actions
-from mlagents.llm import generator_temperature, temperature_applied
+from mlagents.llm import generation_params, temperature_applied
 
 LOG_NAME = "compliance_log.jsonl"
 
@@ -121,11 +121,12 @@ def log_generation(state: dict, sol_dir: str, iteration: int, revision: int, new
     leader = saved_code(sol_dir, best_it) if best_it is not None else None
     previous = (saved_code(sol_dir, iteration, revision - 1) if revision > 0
                 else saved_code(sol_dir, iteration - 1))
+    temperature, seed = generation_params(state)
     rekord = compliance_record(
         iteration, revision, requested, leader, new_code, previous, duplicate=duplicate,
-        temperature=generator_temperature(state), mask_mode=state.get("mask_mode") or "full",
+        temperature=temperature, mask_mode=state.get("mask_mode") or "full",
         temperature_applied=temperature_applied("code_generator_agent"))
     # Para (lider, akcja) i odcisk wyniku: bez nich p z Tw.2 trzeba odtwarzac z plikow kodu,
     # a stan pochlaniajacy (ten sam lider + ta sama akcja -> ten sam kod) nie jest widoczny.
-    rekord.update(leader_iteration=best_it, leader_id=leader_id or "", fingerprint=fingerprint or "")
+    rekord.update(seed=seed, leader_iteration=best_it, leader_id=leader_id or "", fingerprint=fingerprint or "")
     append_jsonl(os.path.join(sol_dir, LOG_NAME), rekord)
