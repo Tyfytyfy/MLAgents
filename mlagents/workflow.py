@@ -9,7 +9,8 @@ from mlagents.agents.tool_code_generator import tool_code_generator_node
 from mlagents.surrogate.expand import expand_space_node
 from mlagents.surrogate.record_node import record_result_node
 from mlagents.surrogate.renderer_node import spec_renderer_node
-from mlagents.agents.code_execution_agent import code_executor_agent_node
+from mlagents.agents.code_execution_agent import code_executor_agent_node, get_solutions_dir
+from mlagents.control.state_snapshot import maybe_snapshot
 from mlagents.agents.explanation_agent import explanation_agent_node
 from mlagents.agents.improvement_agent import improvement_agent_node
 from mlagents.agents.question_generation_agent import question_generator_agent_node
@@ -134,11 +135,40 @@ def create_surrogate_workflow():
     return workflow.compile()
 
 
+def with_snapshot(node):
+    """Generator, ktory przed praca zapisuje zamrozony stan (--snapshot-states, zadanie 0.5)."""
+    def wrapped(state: MLState) -> MLState:
+        if state.get("snapshot_states"):
+            maybe_snapshot(state, get_solutions_dir(state))
+        return node(state)
+    return wrapped
+
+
+def create_replay_workflow(generator: str = "prompt"):
+    """Jedno zamowienie z zamrozonego stanu: generator -> wykonawca, z tymi samymi petlami
+    co w przebiegu (kontrakt, ponowna proba po duplikacie, debugger). Konczy sie tam, gdzie
+    przebieg poszedlby do walidacji albo - po wyczerpaniu debuggera - do sterownika."""
+    workflow = StateGraph(MLState)
+    generator_node = tool_code_generator_node if generator == "tools" else code_generator_agent_node
+    workflow.add_node('code_generator_agent', generator_node)
+    workflow.add_node('code_executor_agent', code_executor_agent_node)
+    workflow.add_node('debugger_agent', debugger_agent_node)
+    workflow.set_entry_point('code_generator_agent')
+    workflow.add_edge('code_generator_agent', 'code_executor_agent')
+    workflow.add_conditional_edges('code_executor_agent', route_after_execution, {
+        'debugger_agent': 'debugger_agent', 'validation_agent': END,
+        'code_generator_agent': 'code_generator_agent'})
+    workflow.add_conditional_edges('debugger_agent', route_after_debug, {
+        'code_executor_agent': 'code_executor_agent', 'improvement_agent': END})
+    return workflow.compile()
+
+
 def create_ml_workflow(with_explanation: bool = False, generator: str = "prompt"):
     """generator: 'prompt' (dzisiejszy, oddaje caly skrypt) albo 'tools' (przyrostowy,
     z narzedziami). Nazwa wezla w grafie jest ta sama, wiec routing nie wymaga zmian."""
     workflow = StateGraph(MLState)
-    generator_node = tool_code_generator_node if generator == "tools" else code_generator_agent_node
+    generator_node = with_snapshot(
+        tool_code_generator_node if generator == "tools" else code_generator_agent_node)
 
     workflow.add_node('data_agent', data_agent_node)
     workflow.add_node('target_agent', target_agent_node)

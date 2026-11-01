@@ -198,6 +198,8 @@ class MLState(TypedDict):
     protocol: Optional[str]           # "cv10" (domyslny) albo "holdout622"
     fingerprint_metrics: Optional[dict]  # odcisk konfiguracji -> metryki jej wykonania (duplikaty)
     executor_fixes: Optional[bool]    # --executor-fixes: strojenie w CV, start od sondy, proby wobec lidera
+    snapshot_states: Optional[bool]   # --snapshot-states: zamrozone stany do powtorek (0.5)
+    replay_index: Optional[int]       # numer zamowienia w powtorce; miesza sie do ziarna
     split_seed: Optional[int]         # ziarno podzialu na test (protokol 6:2:2)
     validation_mode: Optional[str]   # 'threshold' = status z progu, bez LLM; 'llm' = ocena tekstowa   # 'log' = Beta-priory z analysis/priors_from_log.py
     prescreen: Optional[bool]

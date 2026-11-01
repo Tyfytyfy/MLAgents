@@ -184,26 +184,30 @@ def _last_execution_status(state: dict) -> str | None:
     return None
 
 
-def retry_seed(state: dict) -> int:
-    """Ziarno ponownej proby zalezne od (ziarno przebiegu, iteracja).
+def sampling_seed(state: dict, retry: bool) -> int:
+    """Ziarno probkowania zalezne od (ziarno przebiegu, iteracja, nr zamowienia w powtorce, proba).
 
     Stale ziarno zrobiloby z probkowania znow deterministyczna funkcje promptu - jak T=0.
+    `replay_index` rozroznia zamowienia z tego samego zamrozonego stanu (zadanie 0.5).
     """
     run = int(state.get("controller_seed") or 0)
     it = int(state.get("iteration_count") or 0)
-    return (run * 1_000_003 + it * 7919 + 1) % 2**31
+    replay = int(state.get("replay_index") or 0)
+    return (run * 1_000_003 + it * 7919 + replay * 104_729 + int(retry)) % 2**31
 
 
 def generation_params(state: dict) -> tuple[float, int | None]:
-    """(temperatura, ziarno) dla tej generacji: ponowna proba po duplikacie probkuje losowo.
+    """(temperatura, ziarno) dla tej generacji.
 
-    Funkcja czysta od stanu wejsciowego, wiec generator i log zgodnosci (wolany przez
-    wykonawce przed dopisaniem nowej wiadomosci) widza te same wartosci.
+    Ponowna proba po duplikacie (--executor-fixes) probkuje z RETRY_TEMPERATURE. Przy T>0
+    kazda generacja dostaje ziarno, wiec przebieg i powtorka sa odtwarzalne. Funkcja czysta
+    od stanu wejsciowego, wiec generator i log zgodnosci (wolany przez wykonawce przed
+    dopisaniem nowej wiadomosci) widza te same wartosci.
     """
     t = generator_temperature(state)
     if state.get("executor_fixes") and _last_execution_status(state) == "duplicate_retry":
-        return max(t, RETRY_TEMPERATURE), retry_seed(state)
-    return t, None
+        return max(t, RETRY_TEMPERATURE), sampling_seed(state, retry=True)
+    return t, (sampling_seed(state, retry=False) if t > 0 else None)
 
 
 def describe(role: str | None = None) -> str:
