@@ -107,7 +107,7 @@ def _contract_feedback(state) -> str:
     for msg in reversed(state.get("messages") or []):
         md = msg.additional_kwargs if hasattr(msg, "additional_kwargs") else (msg if isinstance(msg, dict) else {})
         if md.get("type") == "code_execution":
-            return (md.get("error_details") or "") if md.get("execution_status") == "contract_failed" else ""
+            return (md.get("error_details") or "") if md.get("execution_status") in ("contract_failed", "duplicate_retry") else ""
     return ""
 
 

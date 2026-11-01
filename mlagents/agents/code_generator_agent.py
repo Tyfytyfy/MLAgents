@@ -183,7 +183,7 @@ def code_generator_agent_node(state: MLState) -> MLState:
     for msg in reversed(messages):
         md = msg.additional_kwargs if hasattr(msg, "additional_kwargs") else (msg if isinstance(msg, dict) else {})
         if md.get("type") == "code_execution":
-            if md.get("execution_status") == "contract_failed":
+            if md.get("execution_status") in ("contract_failed", "duplicate_retry"):
                 duplicate_warning = md.get("error_details", "") or duplicate_warning
             break
 
@@ -295,6 +295,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
                 target_analysis,
                 portfolio_results=state.get("portfolio_results"),
             )
+            if duplicate_warning:
+                prompt = duplicate_warning + "\n\n" + prompt
             prompt = run_history_for_prompt(state) + prompt
             response = llm.invoke([HumanMessage(content=prompt)])
             algorithm_choice = extract_json_from_output(response.content)
@@ -323,7 +325,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
         performance_history = [{"algorithm": extract_algorithm_from_code(sol.get("generated_code", "")),
                                 "metrics": sol.get("model_metrics", {})}
                                for sol in state.get("solution_history", [])]
-        prompt = run_history_for_prompt(state) + create_ensemble_prompt(original_code, performance_history)
+        prompt = (run_history_for_prompt(state) + (duplicate_warning + "\n\n" if duplicate_warning else "")
+                  + create_ensemble_prompt(original_code, performance_history))
         response = llm.invoke([HumanMessage(content=prompt)])
         out = extract_json_from_output(response.content)
         modified_code = _extend_algorithm_selection(original_code, out.get("new_algorithm_selection_code", ""))
@@ -339,8 +342,8 @@ def code_generator_agent_node(state: MLState) -> MLState:
 
     elif change_focus == "decision_rule" and best_solution and 'generated_code' in best_solution:
         original_code = best_solution.get("generated_code", "")
-        prompt = run_history_for_prompt(state) + create_decision_rule_prompt(
-            original_code, best_solution.get("model_metrics") or {})
+        prompt = (run_history_for_prompt(state) + (duplicate_warning + "\n\n" if duplicate_warning else "")
+                  + create_decision_rule_prompt(original_code, best_solution.get("model_metrics") or {}))
         response = llm.invoke([HumanMessage(content=prompt)])
         out = extract_json_from_output(response.content)
         modified_code = _extend_algorithm_selection(original_code, out.get("new_algorithm_selection_code", ""))

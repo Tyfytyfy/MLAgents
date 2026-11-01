@@ -66,8 +66,8 @@ def route_after_execution(state: MLState) -> str:
             if status == "error":
                 print("-> Execution FAILED. Routing to debugger_agent")
                 return "debugger_agent"
-            if status == "contract_failed":
-                print("-> Kontrakt strategii niezrealizowany. Wracam do code_generator_agent")
+            if status in ("contract_failed", "duplicate_retry"):
+                print(f"-> {status}: wracam do code_generator_agent")
                 return "code_generator_agent"
             print("-> Execution PASSED. Routing to validation_agent")
             return "validation_agent"
@@ -77,8 +77,8 @@ def route_after_execution(state: MLState) -> str:
             if status == "error":
                 print("-> Execution FAILED. Routing to debugger_agent")
                 return "debugger_agent"
-            if status == "contract_failed":
-                print("-> Kontrakt strategii niezrealizowany. Wracam do code_generator_agent")
+            if status in ("contract_failed", "duplicate_retry"):
+                print(f"-> {status}: wracam do code_generator_agent")
                 return "code_generator_agent"
             print("-> Execution PASSED. Routing to validation_agent")
             return "validation_agent"

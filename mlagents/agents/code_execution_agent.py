@@ -167,6 +167,24 @@ def code_executor_agent_node(state: MLState) -> MLState:
         # Konfiguracja, ktora nigdy sie nie wykonala, nie ma wyniku: pusty slownik.
         prev_metrics = dict((state.get("fingerprint_metrics") or {}).get(code_hash) or {})
 
+        # Jedna ponowna proba w tej samej iteracji, z informacja zwrotna (--executor-fixes).
+        # Przy T=0 ta sama para (lider, akcja) daje ten sam kod: stan pochlaniajacy, p=0.
+        # Zmierzone w qwen38_acc2: 25 ze 100 iteracji skonczylo sie duplikatem (mfeat 13/25),
+        # a ostrzezenie trafialo dopiero do nastepnej iteracji, czesto przy innej akcji.
+        # Duplikat wykrywamy przed wykonaniem, wiec ponowna proba kosztuje jedno wywolanie LLM.
+        if state.get("executor_fixes") and duplicate_retries_in_iteration(messages, current_iteration) < 1:
+            fb = duplicate_feedback(state, code_hash, prev_metrics)
+            print(f"!!! DUPLIKAT - ponowna proba z informacja zwrotna: {fb.splitlines()[1][:120]}")
+            msg = CodeExecutionMessage(
+                role="assistant", content="DUPLIKAT: ponowna generacja z informacja zwrotna",
+                type="code_execution", execution_status="duplicate_retry",
+                model_metrics={}, execution_logs=fb, error_details=fb,
+                saved_model_path="", feature_importance={})
+            return create_return_state(state, state.get("messages", []) + [msg],
+                                       response=None, duration=time.time() - start,
+                                       seen_code_hashes=seen_hashes,
+                                       duplicate_count=duplicate_count)
+
         # If too many duplicates in a row — escalate to improvement_agent to change strategy
         dup_status = "duplicate_escalate" if duplicate_count >= max_duplicates else "duplicate"
 
@@ -754,3 +772,36 @@ def save_iteration_metrics(state: MLState, execution_result: dict, iteration: in
                 f.write(execution_result["oof_csv"])
     except Exception as e:
         print(f"Failed to save metrics: {e}")
+
+
+def duplicate_retries_in_iteration(messages: list, iteration: int) -> int:
+    n = 0
+    for m in messages:
+        d = m.additional_kwargs if hasattr(m, "additional_kwargs") else (m if isinstance(m, dict) else {})
+        if (d.get("type") == "code_execution" and d.get("execution_status") == "duplicate_retry"
+                and d.get("iteration", iteration) == iteration):
+            n += 1
+    return n
+
+
+def duplicate_feedback(state: dict, code_hash: str, prev_metrics: dict) -> str:
+    """Co dokladnie sie powtorzylo: lider bez zmian albo wczesniejsza proba (z wynikiem)."""
+    focus = state.get("change_focus") or "initial generation"
+    sekcja = STRATEGY_SECTION.get(focus, "FEATURE_ENGINEERING")
+    lider = (state.get("current_best_solution") or {}).get("iteration")
+    log = state.get("trial_log") or []
+    lider_fp = next((t.get("fingerprint") for t in log if t.get("iteration") == lider
+                     and t.get("status") == "success"), None)
+    wynik = prev_metrics.get("accuracy")
+    wynik_txt = f" with accuracy {wynik:.4f}" if isinstance(wynik, (int, float)) else ""
+    if lider_fp == code_hash:
+        co = (f"Your code is the CURRENT LEADER UNCHANGED{wynik_txt}. The action '{focus}' requires a "
+              f"real change in the {sekcja} section, and you made none.")
+    else:
+        it = next((t.get("iteration") for t in log if t.get("fingerprint") == code_hash), None)
+        gdzie = f"in iteration {it}" if it is not None else "earlier"
+        co = (f"Your code repeats a configuration already evaluated {gdzie}{wynik_txt}. "
+              f"Evaluating it again gives no new information.")
+    return (f"DUPLICATE - NOT EXECUTED.\n{co}\n"
+            f"Implement '{focus}' DIFFERENTLY: a different model, technique or component in the "
+            f"{sekcja} section, or clearly different parameter values. Keep everything else valid.")
