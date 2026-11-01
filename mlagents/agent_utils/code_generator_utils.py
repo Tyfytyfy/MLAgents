@@ -844,10 +844,12 @@ YOUR TASK - write the new HYPERPARAMETERS section:
    - KNeighborsClassifier: n_neighbors randint(1, 40), weights ['uniform', 'distance']
    - RandomForest/ExtraTrees: n_estimators randint(100, 500), max_features [ 'sqrt', 0.3, 0.6, 1.0 ],
      min_samples_leaf randint(1, 8)
-   - HistGradientBoosting: learning_rate loguniform(1e-2, 0.3), max_leaf_nodes randint(8, 64),
-     l2_regularization loguniform(1e-4, 1e1)
-   - XGB/LightGBM/GradientBoosting: learning_rate loguniform(1e-2, 0.3), max_depth randint(2, 8),
+   - HistGradientBoosting: learning_rate loguniform(1e-2, 0.2), max_leaf_nodes randint(8, 64),
+     l2_regularization loguniform(1e-2, 1e1); set early_stopping=True on the classifier
+   - XGB/LightGBM/GradientBoosting: learning_rate loguniform(1e-2, 0.2), max_depth randint(2, 8),
      n_estimators randint(100, 500), subsample [0.6, 0.8, 1.0]
+   Boosting with a high learning rate and almost no regularization can DIVERGE on a refit
+   (accuracy collapsing to ~0.3 on one outer fold), so keep these upper bounds.
    - other models: the 2-3 parameters known to matter most.
    Tune AT MOST 3 parameters in total. Every candidate is refitted 3 x n_iter times inside each
    of the 10 outer folds, so cost multiplies fast.

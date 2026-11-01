@@ -37,7 +37,7 @@ from mlagents.meta.features import extract_meta_features
 from mlagents.paths import RESULTS_DIR, SUITE_CC18, SUITE_CTR23, SUITE_MGR26
 from mlagents.utils.data_utils import create_data_summary_from_string
 from mlagents.codegen.evaluation_template import CANONICAL_PROTOCOL_MARKER, enforce_evaluation_protocol
-from mlagents.codegen.report_eval import REPORT_SEEDS, report_eval
+from mlagents.codegen.report_eval import REPORT_SEEDS, TIME_LIMIT as REPORT_TIME_LIMIT, report_eval
 from analysis.history_ensemble import collect_members, evaluate as ensemble_evaluate, summarize as ensemble_summary
 from mlagents.workflow import create_ml_workflow, create_surrogate_workflow
 
@@ -448,10 +448,15 @@ def main():
                             # kanonicznej linii walidacji i SMAC mial tylko foldy selekcyjne.
                             if CANONICAL_PROTOCOL_MARKER not in code:
                                 code, _ = enforce_evaluation_protocol(code, n_splits=10, seed=42)
-                            rep = report_eval(code, cfg["_dataset_path"])
+                            rep = report_eval(code, cfg["_dataset_path"],
+                                              time_limit=max(REPORT_TIME_LIMIT, args.execution_timeout))
                             record.update({k: v for k, v in rep.items() if k != "report_scores"})
-                            print(f"--> raport (5 seedow): {rep['report_mean']:.4f} "
-                                  f"+/-{rep['report_std']:.4f}  (selekcja {record.get('best_value')})")
+                            if rep["report_mean"] is None:
+                                print("--> raport (5 seedow): zaden seed sie nie wykonal")
+                            else:
+                                print(f"--> raport (5 seedow): {rep['report_mean']:.4f} "
+                                      f"+/-{rep['report_std']:.4f} n={rep['report_n']}  "
+                                      f"(selekcja {record.get('best_value')})")
                         except Exception as exc:
                             print(f"--> ocena raportowa pominieta: {type(exc).__name__}: {exc}")
 

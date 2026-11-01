@@ -82,3 +82,18 @@ def test_kontekst_danych_ma_prawdziwe_kolumny_i_klasy(tmp_path):
     p = create_feature_engineering_update_prompt("kod", "derived_features", {}, ctx)
     assert "DOMAIN KNOWLEDGE" in p and "RADIUS_RATIO" in p
     assert "DOMAIN KNOWLEDGE" not in create_feature_engineering_update_prompt("kod", "scaling_method", {}, ctx)
+
+
+def test_strojenie_boostingu_ma_wczesne_zatrzymanie():
+    # steel-plates-fault, seed 21: HGB lr=0,254, l2=0,0075 rozjechal sie na jednym foldzie (0,27)
+    p = create_tuning_prompt(LIDER["generated_code"], "HistGradientBoostingClassifier")
+    assert "early_stopping=True" in p and "loguniform(1e-2, 0.3)" not in p
+
+
+def test_raport_dostaje_limit_czasu_petli(tmp_path, monkeypatch):
+    import mlagents.codegen.report_eval as re_
+    limity = []
+    monkeypatch.setattr(re_, "with_seed", lambda c, s: c)
+    monkeypatch.setattr(re_, "run_once", lambda c, p, t: limity.append(t) or 0.8)
+    assert re_.report_eval("kod", "d.csv", time_limit=1800)["report_n"] == 5
+    assert set(limity) == {1800}
