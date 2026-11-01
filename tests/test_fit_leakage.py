@@ -54,3 +54,27 @@ def test_metoda_fit_wlasnej_klasy_i_petla_po_foldach_nie_sa_przeciekiem():
 
 def test_szablon_sam_dopasowuje_w_foldach():
     assert supervised_fit_outside_folds(_skrypt("pass")) == []
+
+
+def test_statystyki_kolumn_w_sekcji_cech():
+    from mlagents.utils.fit_leakage import column_statistics_in_feature_engineering as f
+    kod = ("# === FEATURE_ENGINEERING_START ===\n"
+           "prog = X['a'].median()\n"                       # caly zbior: przeciek
+           "X['b_hi'] = (X['b'] > X['b'].quantile(0.9)).astype(int)\n"
+           "X['sr'] = X[['a', 'b']].mean(axis=1)\n"         # po wierszu: dozwolone
+           "X['r'] = X['a'] / (X['b'] + 1)\n"
+           "class T:\n    def fit(self, X, y=None):\n        self.m = X.median()\n        return self\n"
+           "# === FEATURE_ENGINEERING_END ===\n"
+           "srednia = X['a'].mean()\n")                      # poza sekcja cech: nie ta regula
+    opisy = f(kod)
+    assert [o.split(":")[0] for o in opisy] == ["linia 2", "linia 3"]
+
+
+def test_plik_z_testu_odbiorczego_mfeat_jest_odrzucany():
+    from mlagents.utils.fit_leakage import column_statistics_in_feature_engineering as f
+    kod = ("# === FEATURE_ENGINEERING_START ===\n"
+           "variances = X[numeric_cols].var()\n"
+           "for col in variances.nlargest(3).index:\n"
+           "    X[f'bin_{col}'] = (X[col] > X[col].median()).astype(int)\n"
+           "# === FEATURE_ENGINEERING_END ===\n")
+    assert len(f(kod)) == 3

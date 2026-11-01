@@ -598,9 +598,12 @@ def _data_action_instructions(change_focus: str) -> str:
     1. Analyze the "CURRENT WORKING CODE".
     2. Generate a NEW 'IMPORTS' section (include everything needed + new libraries like imblearn if needed).
     3. Generate a NEW 'FEATURE_ENGINEERING' section that implements the requirements. Every operation
-       there must be ROW-WISE (a new column computed from other columns of the same row) or use no
-       labels: nothing in this section may be fitted on y. Anything that learns from y belongs in
-       the Pipeline assigned to `model`.
+       there must be ROW-WISE: a new column computed only from other columns of the same row
+       (X['a'] / X['b'], X[cols].mean(axis=1)), or a FIXED constant threshold from domain knowledge.
+       FORBIDDEN in this section: column statistics over all rows (.mean(), .median(), .std(),
+       .var(), .quantile(), .nlargest(), .rank(), pd.qcut) and anything fitted on y - they see the
+       test fold and are rejected before execution. Anything learned from the data belongs in the
+       Pipeline assigned to `model`.
     4. Ensure variable names (data, X, y) are consistent with the rest of the code.
     5. DO NOT change the model, hyperparameters, or data loading.
 

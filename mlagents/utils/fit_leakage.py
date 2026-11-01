@@ -63,3 +63,40 @@ def supervised_fit_outside_folds(code: str) -> list[str]:
         if isinstance(etykiety, ast.Name) and (dane is None or isinstance(dane, ast.Name)):
             found.append(f"linia {call.lineno}: .{f.attr}() z etykietami na pelnych danych")
     return sorted(found, key=lambda s: int(s.split()[1].rstrip(":")))
+
+
+# Statystyki kolumn liczone na calym X: bez etykiet, ale z wierszami foldu testowego
+# (przeciek transdukcyjny). Zmierzone w tescie odbiorczym qwen na mfeat-fourier (1.11.2026):
+# 15 z 18 plikow, prog `X[col] > X[col].median()` i wybor kolumn po wariancji na calym X,
+# dziedziczone przez kolejnych liderow. Wersja po wierszach (axis=1) nie miesza wierszy.
+COLUMN_STATISTICS = {"mean", "median", "std", "var", "quantile", "nlargest", "nsmallest",
+                     "rank", "value_counts", "describe", "corr", "cov", "qcut"}
+
+
+def _row_wise(call: ast.Call) -> bool:
+    for k in call.keywords:
+        if k.arg == "axis" and isinstance(k.value, ast.Constant) and k.value.value in (1, "columns"):
+            return True
+    return False
+
+
+def column_statistics_in_feature_engineering(code: str) -> list[str]:
+    """Opisy statystyk kolumn na poziomie modulu w sekcji FEATURE_ENGINEERING."""
+    try:
+        tree = ast.parse(code or "")
+    except SyntaxError:
+        return []
+    linie, inside = set(), False
+    for nr, line in enumerate((code or "").splitlines(), 1):
+        m = re.match(r"\s*#\s*===\s*FEATURE_ENGINEERING_(START|END)\s*===", line)
+        if m:
+            inside = m.group(1) == "START"
+        elif inside:
+            linie.add(nr)
+    found = []
+    for call in _module_level_calls(tree):
+        f = call.func
+        nazwa = f.attr if isinstance(f, ast.Attribute) else (f.id if isinstance(f, ast.Name) else "")
+        if call.lineno in linie and nazwa in COLUMN_STATISTICS and not _row_wise(call):
+            found.append(f"linia {call.lineno}: .{nazwa}() po wierszach calego zbioru")
+    return sorted(set(found), key=lambda s: int(s.split()[1].rstrip(":")))

@@ -15,7 +15,10 @@ from mlagents.llm import get_llm
 
 from mlagents.agents.debugger_agent import extract_message_data
 from mlagents.paths import AGENT_SOLUTIONS_DIR, RESULTS_DIR
-from mlagents.control.compliance_log import LOG_NAME as COMPLIANCE_LOG, log_generation
+from mlagents.control.compliance_log import LOG_NAME as COMPLIANCE_LOG, append_jsonl, log_generation
+
+# Wynik kazdej proby na dysku (stan LangGraph ginie po przebiegu): zrodlo p i epsilon z Tw.2
+TRIAL_LOG = "trial_log.jsonl"
 from mlagents.control.strategy_contract import (STRATEGY_SECTION, contract_feedback,
                                                  config_fingerprint, check_contract,
                                                  extract_section_body)
@@ -54,6 +57,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
             print(f"Cleaned old code: {old_file.name}")
         # w iteracji 0 nie ma zamowionej akcji, wiec log zgodnosci jest jeszcze pusty
         Path(SOLUTIONS_DIR, COMPLIANCE_LOG).unlink(missing_ok=True)
+        Path(SOLUTIONS_DIR, TRIAL_LOG).unlink(missing_ok=True)
 
     code_gen_messages_count = 0
     for m in messages:
@@ -151,7 +155,8 @@ def code_executor_agent_node(state: MLState) -> MLState:
     # Log zgodnosci (zadanie 0.1): kazda zapisana generacja z zamowiona akcja, takze duplikat,
     # bo dla epsilon duplikat to "nic sie nie zmienilo", a nie brak obserwacji.
     log_generation(state, SOLUTIONS_DIR, current_iteration, revision, generated_code,
-                   duplicate=code_hash in seen_hashes)
+                   duplicate=code_hash in seen_hashes,
+                   leader_id=leader_id(state.get("current_best_solution")), fingerprint=code_hash)
 
     if code_hash in seen_hashes:
         duplicate_count += 1
@@ -270,6 +275,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
             end_time = time.time()
             trial_log[-1]["status"] = "rejected"
             trial_log[-1]["reason"] = opis.splitlines()[-1][:120]
+            append_jsonl(os.path.join(SOLUTIONS_DIR, TRIAL_LOG), {"revision": revision, **trial_log[-1]})
             return create_return_state(state, state.get("messages", []) + [msg],
                                        response=None, duration=end_time - start,
                                        seen_code_hashes=seen_hashes,
@@ -348,11 +354,13 @@ def code_executor_agent_node(state: MLState) -> MLState:
     trial_log[-1]["per_class"] = _metrics.get("per_class")
     trial_log[-1]["confusions"] = _metrics.get("confusions")
 
+    append_jsonl(os.path.join(SOLUTIONS_DIR, TRIAL_LOG), {"revision": revision, **trial_log[-1]})
     fingerprint_metrics = dict(state.get("fingerprint_metrics") or {})
     if execution_result["status"] == "success" and _metrics:
         fingerprint_metrics[code_hash] = _metrics
     return create_return_state(state, existing_messages + [execution_message], response,
                                duration=end - start, trial_log=trial_log,
+                               seen_code_hashes=seen_hashes,
                                fingerprint_metrics=fingerprint_metrics)
 
 # Budżet czasowy na jedno wykonanie wygenerowanego kodu.

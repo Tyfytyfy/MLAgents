@@ -173,6 +173,20 @@ def check_code(kod: str) -> tuple[bool, str]:
                        "`model`, np. Pipeline([('select', SelectKBest(k=10)), ('classifier', ...)]). "
                        "Nie trenuj niczego na poziomie modułu; usuń też dopasowania diagnostyczne.")
 
+    from mlagents.utils.fit_leakage import column_statistics_in_feature_engineering
+    statystyki = (column_statistics_in_feature_engineering(kod)
+                  if CANONICAL_PROTOCOL_MARKER in (kod or "") else [])
+    if statystyki:
+        lista = "\n".join(f"  - {p}" for p in statystyki)
+        return False, ("ANALIZA STATYCZNA — WYCIEK DANYCH, kod nie został uruchomiony.\n"
+                       f"{lista}\n"
+                       "Sekcja FEATURE_ENGINEERING liczy statystykę kolumny (średnia, mediana, "
+                       "wariancja, kwantyl, ranking) na CAŁYCH danych, razem z wierszami foldu "
+                       "testowego. Dozwolone są tylko operacje w obrębie wiersza (np. "
+                       "X['a'] / X['b'], X[cols].mean(axis=1)) i stałe progi z wiedzy dziedzinowej. "
+                       "Próg albo wybór kolumn liczony z danych musi być transformerem "
+                       "(fit/transform) w Pipeline'ie przypisanym do `model`.")
+
     protokol = inconsistent_validation_protocol(kod)
     if protokol:
         return False, ("ANALIZA STATYCZNA — NIEZGODNY PROTOKÓŁ WALIDACJI, kod nie został "

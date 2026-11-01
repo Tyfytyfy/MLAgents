@@ -71,3 +71,55 @@ def test_duplikat_dostaje_wynik_tej_samej_konfiguracji(tmp_path, monkeypatch, za
           "messages": [inne, {"type": "code_generation", "generated_code": kod}]}
     out = cea.code_executor_agent_node(st)
     assert out["messages"][-1]["model_metrics"] == oczekiwane
+
+
+@pytest.mark.parametrize("status", ["success", "error"])
+def test_wykonany_kod_trafia_do_widzianych_odciskow(tmp_path, monkeypatch, status):
+    # Sciezka wykonania nie oddawala listy odciskow: pamietany byl tylko kod odrzucony
+    # przy odsiewie, wiec qwen na mfeat-fourier wykonal identyczny plik w iteracjach 4, 7 i 8.
+    import mlagents.agents.code_execution_agent as cea
+    from mlagents.control.strategy_contract import config_fingerprint
+    class _Llm:                                 # analiza bledu przez LLM
+        def invoke(self, *a, **k):
+            from langchain_core.messages import AIMessage
+            return AIMessage(content="{}", usage_metadata={"input_tokens": 0, "output_tokens": 0,
+                                                           "total_tokens": 0})
+    monkeypatch.setattr(cea, "get_llm", lambda *a, **k: _Llm())
+    monkeypatch.setattr(cea, "execute_python_code_with_auto_install",
+                        lambda *a, **k: {"status": status, "logs": "Accuracy: 0.8\n",
+                                         "error": "" if status == "success" else "boom",
+                                         "metrics": {"accuracy": 0.8}})
+    kod = "from sklearn.svm import SVC\nmodel = SVC()\n"
+    st = {"iteration_count": 4, "solutions_base_dir": str(tmp_path),
+          "data_file_path": str(tmp_path / "vehicle.csv"), "data_summary": "",
+          "user_objective": "", "change_focus": "ensemble", "enforce_protocol": False,
+          "prescreen": False, "seen_code_hashes": ["inny"],
+          "messages": [{"type": "code_generation", "generated_code": kod}]}
+    out = cea.code_executor_agent_node(st)
+    assert out["seen_code_hashes"] == ["inny", config_fingerprint(kod)]
+
+
+def test_dziennik_prob_na_dysku_ma_lidera_i_odcisk(tmp_path, monkeypatch):
+    # do szacowania p z Tw.2: para (lider, akcja) i wynik kazdej proby, takze po przebiegu
+    import json
+    import mlagents.agents.code_execution_agent as cea
+    from mlagents.control.strategy_contract import config_fingerprint
+    monkeypatch.setattr(cea, "get_llm", lambda *a, **k: None)
+    monkeypatch.setattr(cea, "execute_python_code_with_auto_install",
+                        lambda *a, **k: {"status": "success", "logs": "Accuracy: 0.8\n", "error": "",
+                                         "metrics": {"accuracy": 0.8}})
+    kod = "from sklearn.svm import SVC\nmodel = SVC()\n"
+    lider = {"iteration": 0, "generated_code": "model = A()\n"}
+    st = {"iteration_count": 2, "solutions_base_dir": str(tmp_path),
+          "data_file_path": str(tmp_path / "vehicle.csv"), "data_summary": "",
+          "user_objective": "", "change_focus": "ensemble", "enforce_protocol": False,
+          "prescreen": False, "current_best_solution": lider,
+          "messages": [{"type": "code_generation", "generated_code": kod}]}
+    cea.code_executor_agent_node(st)
+    katalog = cea.get_solutions_dir(st)
+    proby = [json.loads(l) for l in open(f"{katalog}/{cea.TRIAL_LOG}")]
+    zgodnosc = [json.loads(l) for l in open(f"{katalog}/{cea.COMPLIANCE_LOG}")]
+    assert proby[-1]["fingerprint"] == config_fingerprint(kod) and proby[-1]["leader"]
+    assert zgodnosc[-1]["leader_id"] == proby[-1]["leader"]
+    assert zgodnosc[-1]["fingerprint"] == config_fingerprint(kod)
+    assert zgodnosc[-1]["leader_iteration"] == 0
