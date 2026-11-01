@@ -250,7 +250,8 @@ def llm_manifest() -> dict:
     except OSError:
         commit = ""
     return {
-        "git_commit": os.getenv("GIT_COMMIT") or commit or "unknown",
+        # obraz Dockera nie ma .git; wersje kodu niesie MLAGENTS_GIT_COMMIT z Dockerfile
+        "git_commit": os.getenv("GIT_COMMIT") or os.getenv("MLAGENTS_GIT_COMMIT") or commit or "unknown",
         "code_generator": llm.describe("code_generator_agent"),
         "temperature_applied": llm.temperature_applied("code_generator_agent"),
         "paid_roles": llm.paid_roles(),
