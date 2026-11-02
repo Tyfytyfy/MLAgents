@@ -1,6 +1,7 @@
 import re
 from datetime import timedelta
 
+from mlagents.codegen.evaluation_template import hide_test
 from mlagents.state import CodeGenerationMessage, MLState
 from mlagents.utils.extract_text import extract_hyperparameters_from_code, extract_algorithm_from_code
 
@@ -340,7 +341,7 @@ def create_algorithm_selection_prompt(current_code: str, performance_history: li
     history_summary = []
     for entry in performance_history[-5:]:
         algo = entry.get("algorithm", "unknown")
-        metrics = entry.get("metrics", {})
+        metrics = hide_test(entry.get("metrics", {}))
         history_summary.append(f"- {algo}: {metrics}")
 
     history_text = "\n".join(history_summary) if history_summary else "No previous attempts"

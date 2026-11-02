@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from mlagents.codegen.evaluation_template import hide_test
 from mlagents.state import MLState, ExplanationMessage
 
 
@@ -76,7 +77,7 @@ CONFIRMED MODEL TYPE: {model_type}
 
 Model Performance:
 - Validation Status: {validation_results.get('validation_status', '')}
-- Model Metrics: {execution_results.get('model_metrics', {})}
+- Model Metrics: {hide_test(execution_results.get('model_metrics', {}))}
 - Model Assessment: {validation_results.get('model_assessment', '')}
 
 REAL FEATURE IMPORTANCE (extracted from the {model_type} model):

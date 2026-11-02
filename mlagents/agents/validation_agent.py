@@ -4,6 +4,7 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
+from mlagents.codegen.evaluation_template import hide_test, strip_test_lines
 from mlagents.llm import get_llm
 
 from mlagents.agents.explanation_agent import get_execution_results_from_messages
@@ -87,8 +88,8 @@ def validation_agent_node(state: MLState) -> MLState:
 
     CURRENT EXECUTION RESULTS:
     - Status: {execution_results.get('execution_status', '')}
-    - Model Metrics: {execution_results.get('model_metrics', {})}
-    - Execution Logs: {execution_results.get('execution_logs', '')}
+    - Model Metrics: {hide_test(execution_results.get('model_metrics', {}))}
+    - Execution Logs: {strip_test_lines(execution_results.get('execution_logs', ''))}
 
     PERFORMANCE COMPARISON CONTEXT:
     {comparison_context}

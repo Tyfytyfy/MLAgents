@@ -35,6 +35,26 @@ TEST_FRACTION = 0.2
 N_SPLITS_INNER = 4          # 4 foldy po 80% zbioru = po 20% calosci, czyli skala jak dev
 PROTOCOL_CV10 = "cv10"
 PROTOCOL_622 = "holdout622"
+TEST_LINE_PREFIX = "TEST_JSON:"
+
+
+def hide_test(metrics):
+    """Metryki bez wyniku na zbiorze testowym - do wszystkiego, co widzi model jezykowy.
+
+    Wynik testowy jest liczony przy kazdym wykonaniu, ale czyta go tylko analiza po przebiegu
+    (run_controller_study.summarize). Gdyby trafil do promptu, wykonawca moglby kierowac
+    zmiany pod test i protokol 6:2:2 stracilby sens.
+    """
+    if not isinstance(metrics, dict):
+        return metrics
+    return {k: v for k, v in metrics.items() if k != "test"}
+
+
+def strip_test_lines(logs: str) -> str:
+    """Logi wykonania bez linii TEST_JSON (z tego samego powodu co hide_test)."""
+    if not logs or TEST_LINE_PREFIX not in logs:
+        return logs
+    return "\n".join(l for l in logs.splitlines() if not l.lstrip().startswith(TEST_LINE_PREFIX))
 
 # Sekcje odbierane generatorowi — ich treść jest zawsze zastępowana.
 MANAGED_SECTIONS = ("DATA_SPLITTING", "MODEL_TRAINING", "PREDICTION")

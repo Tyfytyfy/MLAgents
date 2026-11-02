@@ -2,6 +2,7 @@ import time
 from datetime import timedelta
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
+from mlagents.codegen.evaluation_template import hide_test
 from mlagents.llm import get_llm
 
 from mlagents.control.strategy_contract import decision_context
@@ -186,7 +187,7 @@ def get_improvement_context(state: MLState) -> str:
         msg_type = msg_data.get("type")
 
         if msg_type == "code_execution":
-            metrics = msg_data.get("model_metrics", {})
+            metrics = hide_test(msg_data.get("model_metrics", {}))
             error = msg_data.get("error_details", "")
             status = msg_data.get("execution_status", "")
 

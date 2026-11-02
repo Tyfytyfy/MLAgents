@@ -25,7 +25,7 @@ from mlagents.control.strategy_contract import (STRATEGY_SECTION, contract_feedb
 from mlagents.agent_utils.code_generator_utils import leader_id
 from mlagents.state import MLState, CodeExecutionMessage
 from mlagents.codegen.evaluation_template import (PROTOCOL_CV10, enforce_evaluation_protocol,
-                                                  missing_sections)
+                                                  missing_sections, strip_test_lines)
 from mlagents.utils.smoke_run import smoke_run
 from mlagents.utils.static_check import check_code as check_code_statically
 
@@ -107,7 +107,9 @@ def code_executor_agent_node(state: MLState) -> MLState:
     if state.get("enforce_protocol", True):
         generated_code, replaced = enforce_evaluation_protocol(
             generated_code, protocol=state.get("protocol") or PROTOCOL_CV10,
-            split_seed=int(state.get("split_seed") or 42))
+            # `or 42` zamienialo ziarno 0 na 42 - przy podziale zaleznym od ziarna przebiegu
+            # przebieg z ziarnem 0 dostalby cudzy podzial
+            split_seed=42 if state.get("split_seed") is None else int(state["split_seed"]))
         missing = missing_sections(generated_code)
         if replaced:
             print(f"=== PROTOKÓŁ NARZUCONY: {', '.join(replaced)} ===")
@@ -325,7 +327,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
         {execution_result['error']}
 
         Execution Logs:
-        {execution_result['logs']}
+        {strip_test_lines(execution_result['logs'])}
 
         Provide analysis of what went wrong and suggestions for fixes.
         """
@@ -350,7 +352,7 @@ def code_executor_agent_node(state: MLState) -> MLState:
         type="code_execution",
         execution_status=execution_result["status"],
         model_metrics=execution_result.get("metrics", {}),
-        execution_logs=execution_result["logs"],
+        execution_logs=strip_test_lines(execution_result["logs"]),
         error_details=execution_result.get("error", "") + "\n" + error_analysis,
         saved_model_path=execution_result.get("model_path", ""),
         feature_importance=execution_result.get("feature_importance", {})
