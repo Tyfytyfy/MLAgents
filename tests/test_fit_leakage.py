@@ -38,6 +38,20 @@ def test_wybor_cech_na_pelnych_danych_to_przeciek():
     assert not ok and "WYCIEK" in opis
 
 
+def test_ocena_cech_po_etykietach_na_pelnych_danych_to_przeciek():
+    # Z1, north-mini-code na vehicle: wybor kolumn po informacji wzajemnej przed foldami
+    kod = _skrypt("from sklearn.feature_selection import mutual_info_classif\n"
+                  "mi = mutual_info_classif(X, y, random_state=0)\n"
+                  "X = X[X.columns[mi.argsort()[-3:]]]")
+    (opis,) = supervised_fit_outside_folds(kod)
+    assert "mutual_info_classif() z etykietami" in opis
+    import sklearn.feature_selection as fs  # noqa: F401
+    assert supervised_fit_outside_folds(_skrypt("s = fs.chi2(X, y)"))
+    # wewnatrz wlasnego transformatora (w obrebie foldu) - poprawne
+    assert supervised_fit_outside_folds(_skrypt(
+        "class S:\n    def fit(self, X, y):\n        self.s = mutual_info_classif(X, y)")) == []
+
+
 def test_wybor_cech_w_pipelinie_i_cechy_wierszowe_sa_poprawne():
     from sklearn.pipeline import Pipeline  # noqa: F401  (tylko dla czytelnosci przykladu)
     kod = _skrypt("X['r'] = X['a'] / (X['b'] + 1)",

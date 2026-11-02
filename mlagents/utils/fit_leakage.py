@@ -14,6 +14,11 @@ import ast
 import re
 
 FIT_METHODS = {"fit", "fit_transform", "fit_resample"}
+# funkcje oceniajace cechy po etykietach: wolane na calym X, y wybieraja kolumny wierszami
+# foldu testowego. Zmierzone w Z1 na north-mini-code (vehicle, 2.11.2026): 63 z 63 plikow,
+# `mutual_info_classif(X, y)` i wybor 80% kolumn przed foldami
+LABEL_SCORE_FUNCTIONS = {"mutual_info_classif", "mutual_info_regression", "f_classif",
+                         "f_regression", "r_regression", "chi2", "permutation_importance"}
 # sekcje wstawiane przez szablon: tam dopasowanie jest w obrebie foldu
 TEMPLATE_SECTIONS = ("PREDICTION", "FEATURE_IMPORTANCE", "DATA_SPLITTING", "MODEL_TRAINING")
 
@@ -51,7 +56,12 @@ def supervised_fit_outside_folds(code: str) -> list[str]:
     found = []
     for call in _module_level_calls(tree):
         f = call.func
-        if not (isinstance(f, ast.Attribute) and f.attr in FIT_METHODS):
+        if isinstance(f, ast.Attribute) and f.attr in FIT_METHODS:
+            nazwa = f".{f.attr}()"
+        elif (isinstance(f, ast.Name) and f.id in LABEL_SCORE_FUNCTIONS) or (
+                isinstance(f, ast.Attribute) and f.attr in LABEL_SCORE_FUNCTIONS):
+            nazwa = f"{getattr(f, 'id', None) or f.attr}()"
+        else:
             continue
         if call.lineno in template:
             continue
@@ -61,7 +71,7 @@ def supervised_fit_outside_folds(code: str) -> list[str]:
                     else next((k.value for k in call.keywords if k.arg == "y"), None))
         dane = call.args[0] if call.args else None
         if isinstance(etykiety, ast.Name) and (dane is None or isinstance(dane, ast.Name)):
-            found.append(f"linia {call.lineno}: .{f.attr}() z etykietami na pelnych danych")
+            found.append(f"linia {call.lineno}: {nazwa} z etykietami na pelnych danych")
     return sorted(found, key=lambda s: int(s.split()[1].rstrip(":")))
 
 
