@@ -53,3 +53,29 @@ model = LogisticRegression()
 # === PREDICTION_START ===
 # === PREDICTION_END ===
 """
+
+
+def test_predykcje_kolumnowe_nie_gubia_wyniku_testowego(tmp_path):
+    # Z4 mfeat seed12 eta0.1: model zwracal predykcje (n, 1) i caly wynik testowy przepadal
+    import json
+    import subprocess
+    import sys
+
+    import numpy as np
+    import pandas as pd
+    from mlagents.codegen.evaluation_template import enforce_evaluation_protocol
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(200, 3))
+    pd.DataFrame({"a": X[:, 0], "b": X[:, 1], "c": X[:, 2], "t": (X[:, 0] > 0).astype(int)}).to_csv(
+        tmp_path / "data.csv", index=False)
+    kod = _SZKIELET.replace("model = LogisticRegression()", """class Kolumnowy(LogisticRegression):
+    def predict(self, X):
+        return super().predict(X).reshape(-1, 1)
+model = Kolumnowy()""")
+    skrypt = enforce_evaluation_protocol(kod, protocol="holdout622", split_seed=1)[0]
+    (tmp_path / "s.py").write_text(skrypt)
+    out = subprocess.run([sys.executable, "s.py"], cwd=tmp_path, capture_output=True, text=True).stdout
+    linie = [l for l in out.splitlines() if l.startswith("TEST_JSON:")]
+    wynik = json.loads(linie[-1].split(":", 1)[1])
+    assert "error" not in wynik and wynik["accuracy"] > 0.8

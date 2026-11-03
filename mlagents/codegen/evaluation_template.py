@@ -280,7 +280,8 @@ except Exception as _exc:
 try:
     _final = _clone(model)
     _final.fit(_X_sel, _y_sel)
-    _tp = _final.predict(_X_test)
+    # ravel: niektore modele zwracaja predykcje (n, 1); bez tego DataFrame ponizej wywracal caly wynik testowy
+    _tp = _np.asarray(_final.predict(_X_test)).ravel()
     _t_acc = float(_accuracy_score(_y_test, _tp))
     _t_f1w = float(_f1_score(_y_test, _tp, average="weighted", zero_division=0))
     _t_f1b = float(_f1_score(_y_test, _tp, average="binary", zero_division=0)) if len(_labels) == 2 else None
@@ -300,8 +301,11 @@ try:
     print("TEST_JSON: " + _json.dumps({{"n_test": int(len(_idx_test)), "accuracy": _t_acc,
                                        "f1_weighted": _t_f1w, "f1_binary": _t_f1b,
                                        "roc_auc": _t_auc, "ece": _ece}}))
-    _pd.DataFrame({{"row": _idx_test, "y_true": _np.asarray(_y_test),
-                   "y_pred": _np.asarray(_tp)}}).to_csv("test_predictions.csv", index=False)
+    try:
+        _pd.DataFrame({{"row": _idx_test, "y_true": _np.asarray(_y_test).ravel(),
+                       "y_pred": _tp}}).to_csv("test_predictions.csv", index=False)
+    except Exception as _exc:
+        print(f"test predictions not saved: {{_exc}}")
 except Exception as _exc:
     print(f"TEST_JSON: {{_json.dumps({{'error': str(_exc)[:200]}})}}")
 """
