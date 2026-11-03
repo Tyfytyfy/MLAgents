@@ -144,7 +144,11 @@ def extract_param_value(params_str: str, param_name: str, default_value):
         elif value_str.isdigit():
             return int(value_str)
         elif value_str.replace(".", "").isdigit():
-            return float(value_str)
+            # np. "100..." (wielokropek w kodzie modelu) - nie liczba, zostaje tekstem
+            try:
+                return float(value_str)
+            except ValueError:
+                return value_str
         elif value_str.startswith('"') or value_str.startswith("'"):
             return value_str.strip('"\'')
         else:
