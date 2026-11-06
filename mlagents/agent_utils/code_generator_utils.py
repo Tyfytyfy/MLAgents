@@ -878,7 +878,7 @@ def create_start_from_probe_note(portfolio_results: list | None) -> str:
         return ""
     best = portfolio_results[0]
     return (f"\nMANDATORY STARTING POINT: the measured best pipeline on this data is "
-            f"{best['model']} with {best['scaler']} ({best['accuracy']:.4f}, 10-fold). "
+            f"{best['model']} with {best['scaler']} ({best['accuracy']:.4f}, {best.get('n_splits', 10)}-fold). "
             f"The initial script MUST use exactly this classifier with default hyperparameters "
             f"and exactly this scaler (and only the imputation/encoding the data needs). "
             f"This overrides any scaler or algorithm suggested below.\n")

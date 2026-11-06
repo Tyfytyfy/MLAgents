@@ -7,6 +7,7 @@ zamiast od priora. Wyłączany flagą `enable_portfolio`.
 
 import time
 
+from mlagents.codegen.evaluation_template import N_SPLITS, N_SPLITS_INNER, PROTOCOL_622, RANDOM_SEED
 from mlagents.probe.portfolio import (format_for_prompt, reconcile_recommendations,
                                       run_portfolio)
 
@@ -23,8 +24,13 @@ def portfolio_probe_node(state) -> dict:
     started = time.time()
     print("=== SONDA PORTFELOWA ===")
     try:
+        holdout = state.get("protocol") == PROTOCOL_622
+        split_seed = state.get("split_seed")
         results = run_portfolio(csv_path, target,
-                                with_scalers=state.get("portfolio_with_scalers", False))
+                                with_scalers=state.get("portfolio_with_scalers", False),
+                                n_splits=N_SPLITS_INNER if holdout else N_SPLITS,
+                                split_seed=None if not holdout else
+                                (RANDOM_SEED if split_seed is None else int(split_seed)))
     except Exception as exc:
         print(f"SONDA: pominięta — {type(exc).__name__}: {exc}")
         return {"portfolio_results": []}

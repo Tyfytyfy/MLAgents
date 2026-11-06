@@ -26,7 +26,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from mlagents.codegen.evaluation_template import N_SPLITS, RANDOM_SEED
+from mlagents.codegen.evaluation_template import N_SPLITS, RANDOM_SEED, TEST_FRACTION
 
 TOP_K = 3
 
@@ -80,11 +80,19 @@ def default_scalers(with_scalers: bool = False) -> dict:
             "RobustScaler": RobustScaler(), "PowerTransformer": PowerTransformer()}
 
 
-def _prepare(csv_path: str, target: str | None) -> tuple[pd.DataFrame, pd.Series]:
+def _prepare(csv_path: str, target: str | None,
+             split_seed: int | None = None) -> tuple[pd.DataFrame, pd.Series]:
+    from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import LabelEncoder
     df = pd.read_csv(csv_path)
     col = target if (target and target in df.columns) else df.columns[-1]
     df = df.dropna(subset=[col])
+    if split_seed is not None:
+        # Ten sam podział co w szablonie oceny, przed podpróbkowaniem: wiersze testowe nie mogą
+        # wpłynąć na ranking, bo trafia on do promptów i wyznacza punkt startowy.
+        selection, _ = train_test_split(np.arange(len(df)), test_size=TEST_FRACTION,
+                                        random_state=split_seed, stratify=np.asarray(df[col]))
+        df = df.iloc[selection]
     if len(df) > MAX_ROWS:
         df = df.groupby(col, group_keys=False).apply(
             lambda g: g.sample(max(N_SPLITS, int(MAX_ROWS * len(g) / len(df))),
@@ -101,14 +109,19 @@ def _prepare(csv_path: str, target: str | None) -> tuple[pd.DataFrame, pd.Series
 
 
 def run_portfolio(csv_path: str, target: str | None = None, with_scalers: bool = False,
-                  n_splits: int = N_SPLITS, time_budget: float = 300.0) -> list[dict]:
-    """Zwraca listę {model, scaler, accuracy, std, seconds}, posortowaną malejąco."""
+                  n_splits: int = N_SPLITS, time_budget: float = 300.0,
+                  split_seed: int | None = None) -> list[dict]:
+    """Zwraca listę {model, scaler, accuracy, std, seconds, n_splits}, posortowaną malejąco.
+
+    Podane `split_seed` oznacza protokół z odłożonym testem: sonda widzi tylko wiersze selekcji,
+    te same, które zostawia szablon oceny.
+    """
     from sklearn.metrics import accuracy_score
     from sklearn.model_selection import StratifiedKFold
     from sklearn.pipeline import Pipeline
     from sklearn.base import clone
 
-    X, y = _prepare(csv_path, target)
+    X, y = _prepare(csv_path, target, split_seed)
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_SEED)
     splits = list(cv.split(X, y))
 
@@ -129,7 +142,7 @@ def run_portfolio(csv_path: str, target: str | None = None, with_scalers: bool =
                 continue
             results.append({"model": model_name, "scaler": scaler_name,
                             "accuracy": float(np.mean(scores)), "std": float(np.std(scores)),
-                            "seconds": round(time.time() - t0, 1)})
+                            "seconds": round(time.time() - t0, 1), "n_splits": n_splits})
     return sorted(results, key=lambda r: r["accuracy"], reverse=True)
 
 
