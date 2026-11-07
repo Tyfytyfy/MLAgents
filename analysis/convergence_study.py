@@ -99,7 +99,20 @@ def holm(pvalues: dict[str, float], alpha: float = 0.05) -> dict[str, dict]:
     return out
 
 
-def load_runs(root: str) -> list[dict]:
+def load_backfill(path: str | None) -> dict:
+    """Wyniki testowe uzupełnione po przebiegu (dok. 19 §1): (zbiór, η, ziarno) -> accuracy."""
+    if not path or not os.path.exists(path):
+        return {}
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            row = json.loads(line)
+            if row.get("test"):
+                out[(row["dataset"], str(row["eta"]), int(row["seed"]))] = row["test"]["accuracy"]
+    return out
+
+
+def load_runs(root: str, backfill: dict | None = None) -> list[dict]:
     runs = []
     for path in glob.glob(os.path.join(root, "eta*", "*", "seed*", "runs_*.jsonl")):
         parts = os.path.normpath(path).split(os.sep)
@@ -113,6 +126,9 @@ def load_runs(root: str) -> list[dict]:
         with open(logs[0], encoding="utf-8") as f:
             trials = [json.loads(line) for line in f]
         path_ = leader_path(trials)
+        key = (parts[-3], parts[-4][3:], int(parts[-2][4:]))
+        if record.get("test_accuracy") is None and backfill and key in backfill:
+            record = {**record, "test_accuracy": backfill[key], "test_backfilled": True}
         if path_:
             runs.append({"eta": parts[-4][3:], "dataset": parts[-3], "seed": int(parts[-2][4:]),
                          "record": record, "path": path_})
@@ -181,12 +197,15 @@ def main() -> None:
     ap.add_argument("--runs", required=True)
     ap.add_argument("--probe", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--backfill", default=None, help="jsonl z uzupełnionymi wynikami testowymi")
     args = ap.parse_args()
     with open(args.probe, encoding="utf-8") as f:
         probe = {(r["dataset"], int(r["split_seed"])): {"selection_score": float(r["selection_score"]),
                                                         "test_score": float(r["test_score"])}
                  for r in csv.DictReader(f)}
-    result = analyze(load_runs(args.runs), probe)
+    runs = load_runs(args.runs, load_backfill(args.backfill))
+    result = analyze(runs, probe)
+    result["backfilled_tests"] = sum(bool(r["record"].get("test_backfilled")) for r in runs)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
     print(json.dumps({k: v for k, v in result.items() if k != "H1"}, indent=2))
