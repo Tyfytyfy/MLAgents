@@ -78,3 +78,16 @@ def test_graf_powtorki_konczy_sie_przed_walidacja():
     nodes = set(create_replay_workflow().get_graph().nodes)
     assert {"code_generator_agent", "code_executor_agent", "debugger_agent"} <= nodes
     assert "validation_agent" not in nodes and "improvement_agent" not in nodes
+
+
+def test_sukces_jak_w_dowodzie_tw2_przy_stanie_tuz_pod_celem():
+    from experiments.replay_state import improved
+    # mfeat s12 stan 5 z pilotazu: lider 0,8419, cel 0,8425
+    assert improved(0.843, 0.8419, target=0.8425)          # dojscie do celu wystarcza
+    assert not improved(0.843, 0.8419)                     # definicja pilotazu zada > 0,8469
+    assert not improved(0.8424, 0.8419, target=0.8425)
+    # daleko od celu obie definicje to lider + delta
+    assert improved(0.80, 0.79, target=0.90) and improved(0.80, 0.79)
+    assert not improved(0.794, 0.79, target=0.90)
+    assert improved(0.795, 0.79, target=0.90)              # >= jak w kroku 2
+    assert not improved(None, 0.79, target=0.90)

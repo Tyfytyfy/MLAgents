@@ -7,7 +7,9 @@ po duplikacie, debugger) i konczy sie tam, gdzie przebieg poszedlby do walidacji
 
 Na zamowienie zapisujemy:
     compliant   czy wykonano zamowiona akcje wzgledem lidera (epsilon)
-    improved    czy wynik > lider + delta (p; poprawa w sensie Tw.2)
+    improved    sukces z kroku 2 dowodu Tw.2: wynik >= min(lider + delta, cel); bez --target
+                jak w pilotazu Z3: wynik > lider + delta
+    improved_strict  zawsze wynik > lider + delta (definicja pilotazu Z3, do porownan)
     executed    czy kod dal wynik
     duplicate   czy zamowienie skonczylo sie duplikatem
 
@@ -67,8 +69,22 @@ def _cleanup(dst: str, iteration: int) -> None:
             os.remove(f)
 
 
+def improved(acc: float | None, leader_acc: float | None, delta: float = DELTA,
+             target: float | None = None) -> bool:
+    """Sukces jak w kroku 2 dowodu Tw.2: lider rosnie co najmniej do min(lider + delta, cel).
+
+    Bez celu zostaje definicja pilotazu Z3 (wynik > lider + delta), ktora przy stanach tuz pod
+    celem zada wiecej, niz wymaga twierdzenie (dok. 19, odstepstwo 10.11.2026).
+    """
+    if acc is None or leader_acc is None:
+        return False
+    if target is None:
+        return acc > leader_acc + delta
+    return acc >= min(leader_acc + delta, target)
+
+
 def outcome(final: dict, run_dir: str, iteration: int, leader_acc: float | None,
-            delta: float = DELTA) -> dict:
+            delta: float = DELTA, target: float | None = None) -> dict:
     """Wynik jednego zamowienia z koncowego stanu i logow w katalogu zamowienia."""
     trials = [t for t in final.get("trial_log") or [] if t.get("iteration") == iteration]
     ok = [t for t in trials if t.get("status") == "success"]
@@ -84,7 +100,9 @@ def outcome(final: dict, run_dir: str, iteration: int, leader_acc: float | None,
         "executed": bool(ok),
         "accuracy": acc,
         "leader_accuracy": leader_acc,
-        "improved": bool(ok and acc is not None and leader_acc is not None and acc > leader_acc + delta),
+        "target": target,
+        "improved": bool(ok) and improved(acc, leader_acc, delta, target),
+        "improved_strict": bool(ok) and improved(acc, leader_acc, delta),
         "compliant": rec_for_exec.get("compliant"),
         "duplicate": bool(comp and comp[-1].get("duplicate") and not ok),
         "status": last.get("status") or ("duplicate" if comp and comp[-1].get("duplicate") else "none"),
@@ -95,7 +113,7 @@ def outcome(final: dict, run_dir: str, iteration: int, leader_acc: float | None,
 
 
 def replay_once(snapshot: dict, action: str, index: int, temperature: float, out: str,
-                generator: str = "prompt") -> dict:
+                generator: str = "prompt", target: float | None = None) -> dict:
     st = copy.deepcopy(snapshot)
     it = st["iteration_count"]
     src = get_solutions_dir(snapshot)
@@ -105,7 +123,8 @@ def replay_once(snapshot: dict, action: str, index: int, temperature: float, out
     run_dir = get_solutions_dir(st)
     _copy_history(src, run_dir, it)
     final = create_replay_workflow(generator).invoke(st, {"recursion_limit": 60})
-    rec = outcome(final, run_dir, it, (snapshot.get("current_best_solution") or {}).get("accuracy"))
+    rec = outcome(final, run_dir, it, (snapshot.get("current_best_solution") or {}).get("accuracy"),
+                  target=target)
     _cleanup(run_dir, it)
     return {"action": action, "index": index, "iteration": it, "temperature": temperature, **rec}
 
@@ -142,6 +161,7 @@ def main() -> None:
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--cells", type=int, default=1, help="liczba komorek do poprawki Bonferroniego")
     ap.add_argument("--generator", choices=["prompt", "tools"], default="prompt")
+    ap.add_argument("--target", type=float, help="cel y* stanu; sukces = wynik >= min(lider + delta, y*)")
     args = ap.parse_args()
 
     snapshot = load_snapshot(args.snapshot)
@@ -159,7 +179,8 @@ def main() -> None:
                 key = (stage, a, j)
                 if key not in done:   # wznawianie po przerwaniu bez powtorzen
                     rec = {"stage": stage, "snapshot": args.snapshot,
-                           **replay_once(snapshot, a, j, args.temperature, args.out, args.generator)}
+                           **replay_once(snapshot, a, j, args.temperature, args.out, args.generator,
+                                       args.target)}
                     with open(path, "a") as f:
                         f.write(json.dumps(rec) + "\n")
                     done[key] = rec
