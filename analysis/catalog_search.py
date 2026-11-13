@@ -64,6 +64,7 @@ def sample_config(rng: np.random.Generator) -> dict:
     elif family == "lightgbm":
         p = {"learning_rate": _loguniform(rng, 0.01, 0.3), "n_estimators": int(rng.integers(100, 601)),
              "num_leaves": int(rng.integers(15, 128)), "subsample": float(rng.uniform(0.6, 1.0)),
+             "subsample_freq": 1,   # bez tego LightGBM ignoruje subsample
              "colsample_bytree": float(rng.uniform(0.5, 1.0)), "reg_lambda": _loguniform(rng, 1e-3, 10)}
     else:
         p = {"learning_rate": _loguniform(rng, 0.01, 0.3), "n_estimators": int(rng.integers(100, 601)),
