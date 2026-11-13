@@ -35,7 +35,7 @@ from mlagents.probe.portfolio import _prepare
 
 FAMILIES = ["hist_gb", "random_forest", "extra_trees", "logistic", "svc", "knn", "lightgbm", "xgboost"]
 SCALERS = ["none", "standard", "quantile"]
-FIELDS = ["draw", "family", "scaler", "params", "score", "seconds"]
+FIELDS = ["draw", "family", "scaler", "params", "score", "seconds", "status"]
 
 
 def _loguniform(rng, low, high):
@@ -91,7 +91,8 @@ def build_pipeline(config: dict, threads: int = 2) -> Pipeline:
         model = KNeighborsClassifier(**p)
     elif family == "lightgbm":
         from lightgbm import LGBMClassifier
-        model = LGBMClassifier(random_state=RANDOM_SEED, n_jobs=threads, verbose=-1, **p)
+        model = LGBMClassifier(random_state=RANDOM_SEED, n_jobs=threads, verbose=-1,
+                               deterministic=True, force_row_wise=True, **p)
     else:
         from xgboost import XGBClassifier
         model = XGBClassifier(random_state=RANDOM_SEED, n_jobs=threads, **p)
@@ -113,6 +114,14 @@ def selection_folds(csv_path, target, split_seed: int):
     folds = list(StratifiedKFold(N_SPLITS_INNER, shuffle=True, random_state=RANDOM_SEED)
                  .split(X_sel, y_codes))
     return X_sel, y_codes, folds
+
+
+class DrawTimeout(Exception):
+    pass
+
+
+def _alarm(signum, frame):
+    raise DrawTimeout()
 
 
 def cv_score(pipe: Pipeline, X, y, folds) -> float:
@@ -143,8 +152,12 @@ def main() -> None:
     ap.add_argument("--target", type=float)
     ap.add_argument("--catalog-seed", type=int, default=20261112)
     ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--timeout", type=int, default=600,
+                    help="limit sekund na losowanie; przekroczenie liczy się jako wynik 0 (porażka G)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    import signal
+    signal.signal(signal.SIGALRM, _alarm)
 
     cfg = load_config(SUITES[args.suite], args.dataset)
     X, y, folds = selection_folds(cfg["_dataset_path"], cfg.get("target_column"), args.seed)
@@ -159,14 +172,21 @@ def main() -> None:
             writer.writeheader()
         for i in range(len(rows), args.n):
             c, started = configs[i], time.time()
+            status = "ok"
             try:
+                signal.alarm(args.timeout)
                 score = cv_score(build_pipeline(c, args.threads), X, y, folds)
+            except DrawTimeout:      # za wolne losowanie: porażka G, jak awaria
+                print(i, c["family"], "limit czasu", flush=True)
+                score, status = 0.0, "timeout"
             except Exception as e:   # losowanie, które się nie uczy, liczy się jako porażka G
                 print(i, c["family"], "blad:", e, flush=True)
-                score = 0.0
+                score, status = 0.0, "error"
+            finally:
+                signal.alarm(0)
             row = {"draw": i, "family": c["family"], "scaler": c["scaler"],
                    "params": json.dumps(c["params"]), "score": score,
-                   "seconds": round(time.time() - started, 1)}
+                   "seconds": round(time.time() - started, 1), "status": status}
             writer.writerow(row)
             f.flush()
             rows.append(row)
