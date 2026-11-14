@@ -341,6 +341,50 @@ with open("feature_importance.json", "w") as _f:
 """
 
 
+# Strażnik zadania. Z4 steel-plates-fault, eta = 1, ziarno 13 (dok. 19, 14.11.2026): kod lidera
+# „brał pierwsze dwie klasy” z siedmiu i usuwał resztę wierszy; selekcja 0,97 i test 1,0 dotyczyły
+# innego, łatwiejszego zadania, a bramka tego nie widziała. Przed oceną sprawdzamy więc, że po
+# wczytaniu danych kod ma tyle samo wierszy i te same liczności klas co dane wejściowe. Liczności,
+# a nie nazwy klas, bo przekodowanie etykiet (LabelEncoder) zadania nie zmienia.
+TASK_GUARD_BODY = """# --- STRAZNIK ZADANIA - generated, not written by the model ---
+_guard_counts = sorted(_pd.Series(_np.asarray(y)).astype(str).value_counts().tolist())
+if len(y) != {n_rows} or _guard_counts != {class_counts}:
+    raise RuntimeError(
+        "ZMIANA ZADANIA: po wczytaniu danych jest " + str(len(y)) + " wierszy i liczności klas "
+        + str(_guard_counts) + ", a dane wejściowe mają {n_rows} wierszy i liczności {class_counts}. "
+        "Nie usuwaj wierszy, nie łącz ani nie odrzucaj klas: ocena musi dotyczyć całego zadania.")
+# --- KONIEC STRAZNIKA ---
+"""
+TASK_GUARD_PATTERN = re.compile(r"^# --- STRAZNIK ZADANIA.*?^# --- KONIEC STRAZNIKA ---\n",
+                                re.DOTALL | re.MULTILINE)
+
+
+def strip_task_guard(code: str) -> str:
+    """Kod bez strażnika: dla próby na próbce danych, która z definicji ma mniej wierszy."""
+    return TASK_GUARD_PATTERN.sub("", code)
+
+
+def task_guard_from_data(csv_path: str, target: str | None) -> dict | None:
+    """Liczba wierszy z etykietą i posortowane liczności klas w danych wejściowych."""
+    import pandas as pd
+    if not target:
+        return None
+    try:
+        col = pd.read_csv(csv_path, usecols=[target])[target].dropna()
+    except (ValueError, KeyError, FileNotFoundError):
+        return None
+    return {"n_rows": int(len(col)), "class_counts": sorted(int(c) for c in col.astype(str).value_counts())}
+
+
+def _with_guard(body: str, task_guard: dict | None) -> str:
+    """Wstawia strażnika zaraz po importach protokołu, przed kodowaniem etykiet."""
+    if not task_guard:
+        return body
+    anchor = "import pandas as _pd\n"
+    guard = TASK_GUARD_BODY.format(n_rows=task_guard["n_rows"], class_counts=task_guard["class_counts"])
+    return body.replace(anchor, anchor + guard, 1)
+
+
 def _section_pattern(name: str) -> re.Pattern:
     return re.compile(
         rf"(^[ \t]*#\s*===\s*{name}_START\s*===[ \t]*\n)(.*?)(^[ \t]*#\s*===\s*{name}_END\s*===)",
@@ -349,12 +393,14 @@ def _section_pattern(name: str) -> re.Pattern:
 
 
 def canonical_bodies(n_splits: int = N_SPLITS, seed: int = RANDOM_SEED,
-                    protocol: str = PROTOCOL_CV10, split_seed: int = RANDOM_SEED) -> dict[str, str]:
+                    protocol: str = PROTOCOL_CV10, split_seed: int = RANDOM_SEED,
+                    task_guard: dict | None = None) -> dict[str, str]:
     if protocol == PROTOCOL_622:
         pred = TEST_HOLDOUT_BODY.format(n_splits=N_SPLITS_INNER, seed=seed,
                                         test_fraction=TEST_FRACTION, split_seed=split_seed)
     else:
         pred = PREDICTION_BODY.format(n_splits=n_splits, seed=seed)
+    pred = _with_guard(pred, task_guard)
     return {
         "DATA_SPLITTING": DATA_SPLITTING_BODY,
         "MODEL_TRAINING": MODEL_TRAINING_BODY,
@@ -365,14 +411,15 @@ def canonical_bodies(n_splits: int = N_SPLITS, seed: int = RANDOM_SEED,
 
 def enforce_evaluation_protocol(code: str, n_splits: int = N_SPLITS,
                                 seed: int = RANDOM_SEED, protocol: str = PROTOCOL_CV10,
-                                split_seed: int = RANDOM_SEED) -> tuple[str, list[str]]:
+                                split_seed: int = RANDOM_SEED,
+                                task_guard: dict | None = None) -> tuple[str, list[str]]:
     """Zastępuje sekcje ewaluacyjne treścią kanoniczną.
 
     Zwraca (kod_po_podmianie, lista_podmienionych_sekcji). Sekcje nieobecne w kodzie
     są zgłaszane jako brakujące przez `missing_sections`.
     """
     replaced = []
-    for name, body in canonical_bodies(n_splits, seed, protocol, split_seed).items():
+    for name, body in canonical_bodies(n_splits, seed, protocol, split_seed, task_guard).items():
         pattern = _section_pattern(name)
         if not pattern.search(code):
             continue

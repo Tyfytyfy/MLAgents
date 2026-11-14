@@ -58,7 +58,9 @@ def smoke_run(kod: str, sciezka_csv: str, cel: str | None = None) -> tuple[bool,
         csv = os.path.join(tmp, "data.csv")
         proba.to_csv(csv, index=False)
 
-        kod_p = _reduce_cost(kod)
+        # próbka ma mniej wierszy niż dane, więc strażnik zadania odrzuciłby każdy kod
+        from mlagents.codegen.evaluation_template import strip_task_guard
+        kod_p = _reduce_cost(strip_task_guard(kod))
         kod_p = re.sub(r"pd\.read_csv\s*\(\s*['\"][^'\"]*['\"]",
                        f"pd.read_csv(r'{csv}'", kod_p)
         plik = os.path.join(tmp, "proba.py")

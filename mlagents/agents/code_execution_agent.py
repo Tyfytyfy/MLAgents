@@ -25,6 +25,7 @@ from mlagents.control.strategy_contract import (STRATEGY_SECTION, contract_feedb
 from mlagents.agent_utils.code_generator_utils import leader_id
 from mlagents.state import MLState, CodeExecutionMessage
 from mlagents.codegen.evaluation_template import (PROTOCOL_CV10, enforce_evaluation_protocol,
+                                                  task_guard_from_data,
                                                   missing_sections, strip_test_lines)
 from mlagents.utils.smoke_run import smoke_run
 from mlagents.utils.static_check import check_code as check_code_statically
@@ -109,7 +110,12 @@ def code_executor_agent_node(state: MLState) -> MLState:
             generated_code, protocol=state.get("protocol") or PROTOCOL_CV10,
             # `or 42` zamienialo ziarno 0 na 42 - przy podziale zaleznym od ziarna przebiegu
             # przebieg z ziarnem 0 dostalby cudzy podzial
-            split_seed=42 if state.get("split_seed") is None else int(state["split_seed"]))
+            split_seed=42 if state.get("split_seed") is None else int(state["split_seed"]),
+            # strażnik zadania: te same wiersze i liczności klas co w danych wejściowych
+            task_guard=task_guard_from_data(
+                state.get("data_file_path") or "",
+                (state.get("target_analysis") or {}).get("target_variable"))
+            if state.get("task_guard", True) else None)
         missing = missing_sections(generated_code)
         if replaced:
             print(f"=== PROTOKÓŁ NARZUCONY: {', '.join(replaced)} ===")
