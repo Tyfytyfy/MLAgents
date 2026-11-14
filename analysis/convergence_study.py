@@ -198,13 +198,18 @@ def main() -> None:
     ap.add_argument("--probe", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--backfill", default=None, help="jsonl z uzupełnionymi wynikami testowymi")
+    ap.add_argument("--exclude", nargs="*", default=[], metavar="ZBIOR|ETA|ZIARNO",
+                    help="przebiegi wyłączone z analizy (odstępstwo w dok. 19), np. steel-plates-fault|1|13")
     args = ap.parse_args()
     with open(args.probe, encoding="utf-8") as f:
         probe = {(r["dataset"], int(r["split_seed"])): {"selection_score": float(r["selection_score"]),
                                                         "test_score": float(r["test_score"])}
                  for r in csv.DictReader(f)}
     runs = load_runs(args.runs, load_backfill(args.backfill))
+    excluded = {tuple(x.split("|")) for x in args.exclude}
+    runs = [r for r in runs if (r["dataset"], r["eta"], str(r["seed"])) not in excluded]
     result = analyze(runs, probe)
+    result["excluded_runs"] = sorted("|".join(x) for x in excluded)
     result["backfilled_tests"] = sum(bool(r["record"].get("test_backfilled")) for r in runs)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
