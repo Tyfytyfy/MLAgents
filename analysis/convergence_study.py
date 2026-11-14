@@ -73,6 +73,24 @@ def bootstrap_pairs(diffs: dict[str, list[float]], n_boot: int = N_BOOT, seed: i
     return out / len(per_dataset)
 
 
+def summarize_clustered(groups: dict[str, dict[int, list[float]]], n_boot: int = N_BOOT, seed: int = 0) -> dict:
+    """Jak summarize_difference, ale losujemy ziarna razem ze wszystkimi ich ramionami (plan §3):
+    ramiona jednego ziarna dzielą sondę i podział, więc nie są niezależne (recenzja krytyka 14.11)."""
+    rng = np.random.default_rng(seed)
+    per = [[np.asarray(v) for v in by_seed.values()] for by_seed in groups.values() if by_seed]
+    point = float(np.mean([np.mean(np.concatenate(g)) for g in per]))
+    boot = np.zeros(n_boot)
+    for g in per:
+        idx = rng.integers(0, len(g), size=(n_boot, len(g)))
+        boot += np.array([np.mean(np.concatenate([g[i] for i in row])) for row in idx])
+    boot /= len(per)
+    p = 2 * min((boot <= 0).mean(), (boot >= 0).mean())
+    return {"mean_difference": point, "ci95": [float(np.quantile(boot, .025)), float(np.quantile(boot, .975))],
+            "p_two_sided": float(min(1.0, max(p, 1 / n_boot))),
+            "n_pairs": sum(len(v) for g in groups.values() for v in g.values()),
+            "n_seeds": sum(len(g) for g in groups.values()), "resampling": "ziarna z ramionami"}
+
+
 def summarize_difference(diffs: dict[str, list[float]]) -> dict:
     boot = bootstrap_pairs(diffs)
     point = float(np.mean([np.mean(v) for v in diffs.values() if len(v)]))
@@ -177,9 +195,12 @@ def analyze(runs: list[dict], probe: dict) -> dict:
     h3_test = summarize_difference(paired(by_key, "0.1", "1", test))  # obok, poza rodziną
 
     gains = defaultdict(list)
+    gains_by_seed = defaultdict(lambda: defaultdict(list))
     for run in usable:
         if test(run) is not None:
             gains[run["dataset"]].append(test(run) - probe[(run["dataset"], run["seed"])]["test_score"])
+            gains_by_seed[run["dataset"]][run["seed"]].append(
+                test(run) - probe[(run["dataset"], run["seed"])]["test_score"])
 
     return {"n_runs": len(usable),
             "H1": h1,
@@ -189,7 +210,8 @@ def analyze(runs: list[dict], probe: dict) -> dict:
             "H3_test_side_note": h3_test,
             "family_holm": holm({"H2": h2["p_tost"], "H3_rmst": h3_rmst["p_two_sided"],
                                  "H3_selection": h3_selection["p_two_sided"]}),
-            "test_gain_over_probe": summarize_difference(dict(gains)),
+            "test_gain_over_probe": summarize_clustered({d: dict(v) for d, v in gains_by_seed.items()}),
+            "test_gain_over_probe_runs_resampled_old": summarize_difference(dict(gains)),
             "test_gain_per_dataset": {d: {"mean": float(np.mean(v)), "n": len(v)} for d, v in gains.items()}}
 
 
