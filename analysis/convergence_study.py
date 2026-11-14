@@ -114,7 +114,8 @@ def load_backfill(path: str | None) -> dict:
 
 def load_runs(root: str, backfill: dict | None = None) -> list[dict]:
     runs = []
-    for path in glob.glob(os.path.join(root, "eta*", "*", "seed*", "runs_*.jsonl")):
+    # posortowane: kolejność glob zależy od systemu plików, a bootstrap od kolejności przebiegów
+    for path in sorted(glob.glob(os.path.join(root, "eta*", "*", "seed*", "runs_*.jsonl"))):
         parts = os.path.normpath(path).split(os.sep)
         with open(path, encoding="utf-8") as f:
             record = json.loads(f.readline())

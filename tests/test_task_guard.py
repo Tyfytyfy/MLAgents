@@ -62,7 +62,7 @@ def test_straznik_z_danych():
     with tempfile.TemporaryDirectory() as d:
         pd.DataFrame({"x": [1, 2, 3, 4, 5], "t": ["a", "b", "a", None, "c"]}).to_csv(os.path.join(d, "data.csv"), index=False)
         g = task_guard_from_data(os.path.join(d, "data.csv"), "t")
-        assert g == {"n_rows": 4, "class_counts": [1, 1, 2]}
+        assert g == {"n_rows": 4, "class_counts": [1, 1, 2]}   # pusta komórka to brak
         assert task_guard_from_data(os.path.join(d, "data.csv"), "brak") is None
 
 
@@ -86,10 +86,20 @@ def test_usuniecie_wierszy_jest_odrzucane(dane):
     assert wynik.returncode != 0 and "ZMIANA ZADANIA" in wynik.stderr
 
 
-def test_bez_straznika_nic_sie_nie_zmienia(dane):
+def test_bez_straznika_kod_jak_przed_zmiana(dane):
+    # bez strażnika kod musi być taki jak przed wprowadzeniem strażnika: strażnik jest jedyną różnicą
+    from mlagents.codegen.evaluation_template import strip_task_guard
     kod = _KOD.format(zmiana="")
-    assert enforce_evaluation_protocol(kod, protocol="holdout622", split_seed=1)[0] == \
-        enforce_evaluation_protocol(kod, protocol="holdout622", split_seed=1, task_guard=None)[0]
+    z = enforce_evaluation_protocol(kod, protocol="holdout622", split_seed=1,
+                                    task_guard={"n_rows": 300, "class_counts": [1, 2]})[0]
+    bez = enforce_evaluation_protocol(kod, protocol="holdout622", split_seed=1)[0]
+    assert "STRAZNIK" not in bez and strip_task_guard(z) == bez
+
+
+def test_klasa_na_nie_jest_brakiem(tmp_path):
+    pd.DataFrame({"x": range(6), "t": ["NA", "a", "NA", "b", "", "None"]}).to_csv(tmp_path / "d.csv", index=False)
+    g = task_guard_from_data(str(tmp_path / "d.csv"), "t")
+    assert g == {"n_rows": 5, "class_counts": [1, 1, 1, 2]}
 
 
 def test_proba_na_probce_nie_odrzuca_przez_straznika(dane):

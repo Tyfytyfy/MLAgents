@@ -352,7 +352,9 @@ if len(y) != {n_rows} or _guard_counts != {class_counts}:
     raise RuntimeError(
         "ZMIANA ZADANIA: po wczytaniu danych jest " + str(len(y)) + " wierszy i liczności klas "
         + str(_guard_counts) + ", a dane wejściowe mają {n_rows} wierszy i liczności {class_counts}. "
-        "Nie usuwaj wierszy, nie łącz ani nie odrzucaj klas: ocena musi dotyczyć całego zadania.")
+        "Nie usuwaj, nie podpróbkowuj ani nie dodawaj wierszy (braki uzupełniaj w Pipeline, "
+        "resampling tylko wewnątrz Pipeline z imblearn, przy limicie czasu tańszy estymator) "
+        "i nie łącz ani nie odrzucaj klas: ocena musi dotyczyć całego zadania.")
 # --- KONIEC STRAZNIKA ---
 """
 TASK_GUARD_PATTERN = re.compile(r"^# --- STRAZNIK ZADANIA.*?^# --- KONIEC STRAZNIKA ---\n",
@@ -368,12 +370,17 @@ def task_guard_from_data(csv_path: str, target: str | None) -> dict | None:
     """Liczba wierszy z etykietą i posortowane liczności klas w danych wejściowych."""
     import pandas as pd
     if not target:
+        print("STRAŻNIK ZADANIA WYŁĄCZONY: brak nazwy kolumny celu")
         return None
     try:
-        col = pd.read_csv(csv_path, usecols=[target])[target].dropna()
-    except (ValueError, KeyError, FileNotFoundError):
+        # Etykiety czytamy dosłownie: klasa „NA” albo „None” to klasa, nie brak (recenzja 14.11).
+        # Za brak uznajemy tylko pustą komórkę.
+        col = pd.read_csv(csv_path, usecols=[target], dtype=str, keep_default_na=False)[target]
+    except (ValueError, KeyError, FileNotFoundError) as e:
+        print(f"STRAŻNIK ZADANIA WYŁĄCZONY: {type(e).__name__}: {e}")
         return None
-    return {"n_rows": int(len(col)), "class_counts": sorted(int(c) for c in col.astype(str).value_counts())}
+    col = col[col.str.strip() != ""]
+    return {"n_rows": int(len(col)), "class_counts": sorted(int(c) for c in col.value_counts())}
 
 
 def _with_guard(body: str, task_guard: dict | None) -> str:

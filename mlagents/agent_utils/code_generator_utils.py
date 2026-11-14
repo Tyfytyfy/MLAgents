@@ -119,12 +119,13 @@ def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: 
                  X[categorical_cols] = SimpleImputer().fit_transform(X[categorical_cols])
          - This applies to EVERY operation on categorical_cols: imputing, encoding, transforming.
          - Many datasets have NO categorical columns — your code must handle this gracefully.
-         - Also check dropna() — NEVER use errors='ignore' with dropna(), it does not support it:
-         WRONG:
-             data = data.dropna(subset=['col'], errors='ignore')
-         CORRECT:
-             if 'col' in data.columns:
-                 data = data.dropna(subset=['col'])
+         - NEVER drop, sample, subsample, duplicate or resample ROWS of X / y, and NEVER drop, merge
+           or binarize CLASSES of y. The evaluation must cover the whole task: the framework checks
+           the number of rows and the class counts and rejects the code ("ZMIANA ZADANIA").
+           Missing values: impute them inside the Pipeline (SimpleImputer etc.), do not dropna().
+           Class imbalance: resample only INSIDE the Pipeline (imblearn.pipeline.Pipeline).
+           Too slow: use a cheaper estimator or estimator-level subsampling (e.g. subsample=,
+           max_samples=), never shrink the data.
 
      7. CRITICAL PIPELINE RULE:
          - DO NOT call `fit_transform` on X before `train_test_split`.
