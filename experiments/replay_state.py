@@ -23,8 +23,8 @@ p(s, k) jest 0 albo 1 i to jest wlasnie kanal F0 (K1a). Probkowanie wymaga --tem
     python -m experiments.replay_state STAN.pkl.gz --out results/replay/x --two-stage 30 150
 
 Zrownoleglenie (--shard LO HI): proces liczy tylko zamowienia etapu 2 o indeksach [LO, HI) i nie
-zapisuje summary.json. Ziarno zamowienia zalezy od indeksu, nie od procesu, wiec wynik jest ten sam
-co przy jednym procesie; po zlaczeniu plikow replay.jsonl uruchomienie bez --shard tylko podsumowuje.
+zapisuje summary.json. Ziarno zamowienia zalezy od indeksu, nie od procesu, a zamowienia sa rozlaczne, wiec
+rozklad wyniku jest ten sam co przy jednym procesie (bez gwarancji bitowej powtarzalnosci LLM); po zlaczeniu plikow replay.jsonl uruchomienie bez --shard tylko podsumowuje.
 """
 
 import argparse
@@ -174,6 +174,8 @@ def main() -> None:
     ap.add_argument("--shard", nargs=2, type=int, metavar=("LO", "HI"),
                     help="tylko zamowienia etapu 2 o indeksach [LO, HI); bez podsumowania")
     args = ap.parse_args()
+    if args.shard and not args.two_stage:
+        ap.error("--shard dziala tylko z --two-stage (zaweza etap 2)")
 
     snapshot = load_snapshot(args.snapshot)
     os.makedirs(args.out, exist_ok=True)
