@@ -91,3 +91,13 @@ def test_sukces_jak_w_dowodzie_tw2_przy_stanie_tuz_pod_celem():
     assert not improved(0.794, 0.79, target=0.90)
     assert improved(0.795, 0.79, target=0.90)              # >= jak w kroku 2
     assert not improved(None, 0.79, target=0.90)
+
+
+def test_shard_zaweza_tylko_etap_2():
+    from experiments.replay_state import in_shard
+    assert in_shard(1, 5, (92, 100)) and in_shard(2, 5, None)
+    assert in_shard(2, 92, (92, 100)) and in_shard(2, 99, (92, 100))
+    assert not in_shard(2, 100, (92, 100)) and not in_shard(2, 91, (92, 100))
+    # rozlaczne przedzialy pokrywaja reszte dokladnie raz
+    shards = [(92, 96), (96, 100), (100, 104), (104, 108), (108, 112), (112, 116), (116, 120)]
+    assert all(sum(in_shard(2, j, sh) for sh in shards) == 1 for j in range(92, 120))

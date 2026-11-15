@@ -21,6 +21,10 @@ Przy temperaturze 0 kazde zamowienie z tego samego stanu daje ten sam pierwszy k
 p(s, k) jest 0 albo 1 i to jest wlasnie kanal F0 (K1a). Probkowanie wymaga --temperature > 0.
 
     python -m experiments.replay_state STAN.pkl.gz --out results/replay/x --two-stage 30 150
+
+Zrownoleglenie (--shard LO HI): proces liczy tylko zamowienia etapu 2 o indeksach [LO, HI) i nie
+zapisuje summary.json. Ziarno zamowienia zalezy od indeksu, nie od procesu, wiec wynik jest ten sam
+co przy jednym procesie; po zlaczeniu plikow replay.jsonl uruchomienie bez --shard tylko podsumowuje.
 """
 
 import argparse
@@ -135,6 +139,11 @@ def lower_bound(k: int, n: int, alpha: float) -> float:
     return 0.0 if k == 0 else float(beta.ppf(alpha, k, n - k + 1))
 
 
+def in_shard(stage: int, index: int, shard: tuple[int, int] | None) -> bool:
+    """Czy zamowienie nalezy do tego procesu: --shard zaweza tylko etap 2."""
+    return shard is None or stage != 2 or shard[0] <= index < shard[1]
+
+
 def summarize(rows: list[dict], alpha: float = 0.05, cells: int = 1) -> dict:
     out = {}
     for a in sorted({r["action"] for r in rows}):
@@ -162,6 +171,8 @@ def main() -> None:
     ap.add_argument("--cells", type=int, default=1, help="liczba komorek do poprawki Bonferroniego")
     ap.add_argument("--generator", choices=["prompt", "tools"], default="prompt")
     ap.add_argument("--target", type=float, help="cel y* stanu; sukces = wynik >= min(lider + delta, y*)")
+    ap.add_argument("--shard", nargs=2, type=int, metavar=("LO", "HI"),
+                    help="tylko zamowienia etapu 2 o indeksach [LO, HI); bez podsumowania")
     args = ap.parse_args()
 
     snapshot = load_snapshot(args.snapshot)
@@ -177,6 +188,8 @@ def main() -> None:
         for a in actions:
             for j in range(offset, offset + n):
                 key = (stage, a, j)
+                if not in_shard(stage, j, args.shard):
+                    continue
                 if key not in done:   # wznawianie po przerwaniu bez powtorzen
                     rec = {"stage": stage, "snapshot": args.snapshot,
                            **replay_once(snapshot, a, j, args.temperature, args.out, args.generator,
@@ -192,7 +205,11 @@ def main() -> None:
         s1 = summarize(run(1, args.actions, n1, 0))
         top = sorted(s1, key=lambda a: (s1[a]["p_hat"], s1[a]["eps_hat"]), reverse=True)[:args.top]
         print("etap 1:", json.dumps(s1, indent=1), "\nwskazane:", top)
-        result = summarize(run(2, top, n2, n1), cells=args.cells)
+        rows2 = run(2, top, n2, n1)
+        if args.shard:
+            print("shard", args.shard, "gotowy:", len(rows2), "zamowien")
+            return
+        result = summarize(rows2, cells=args.cells)
     else:
         result = summarize(run(1, args.actions, args.n, 0), cells=args.cells)
     print(json.dumps(result, indent=1))
