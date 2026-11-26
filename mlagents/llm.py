@@ -109,6 +109,28 @@ def paid_roles(roles=ROLES) -> dict[str, str]:
     return out
 
 
+_CALLS: dict[tuple[str, str], int] = {}
+
+
+def _all_roles_sampling(role: str | None, temperature: float, seed: int | None):
+    """MLAGENTS_ALL_TEMPERATURE / MLAGENTS_SEED_BASE: ta sama temperatura we wszystkich rolach.
+
+    Domyślnie temperaturę >0 i ziarno dostaje tylko generator kodu, a role analizy idą z T = 0,
+    więc kolejne powtórki dają identyczny plan (144 z 144 przebiegów Z4: jeden plan na zbiór).
+    Bez tych zmiennych zachowanie się nie zmienia.
+    """
+    raw = os.getenv("MLAGENTS_ALL_TEMPERATURE", "").strip()
+    if raw:
+        temperature = float(raw)
+    base = os.getenv("MLAGENTS_SEED_BASE", "").strip()
+    if base and seed is None:
+        import hashlib
+        key = (base, role or "")
+        _CALLS[key] = _CALLS.get(key, 0) + 1
+        seed = int(hashlib.sha256(f"{base}|{role}|{_CALLS[key]}".encode()).hexdigest()[:8], 16) % 2**31
+    return temperature, seed
+
+
 def get_llm(role: str | None = None, temperature: float = 0.0, seed: int | None = None):
     """`seed` trafia tylko do modeli zgodnych z OpenAI (ollama, openai); Anthropic go nie ma."""
     provider, model = _provider_and_model(role)
@@ -116,6 +138,8 @@ def get_llm(role: str | None = None, temperature: float = 0.0, seed: int | None 
         raise RuntimeError(f"MLAGENTS_LOCAL_ONLY=1, a rola '{role}' wskazuje dostawce "
                            f"'{provider}' (model '{model}'). Na serwerze badan wolno uzyc tylko "
                            f"lokalnego modelu - sprawdz LLM_PROVIDER i LLM_MODEL_{(role or '').upper()}.")
+
+    temperature, seed = _all_roles_sampling(role, temperature, seed)
 
     if provider == "anthropic":
         from mlagents.llm_anthropic import build_anthropic
@@ -127,17 +151,27 @@ def get_llm(role: str | None = None, temperature: float = 0.0, seed: int | None 
                                effort=os.getenv("LLM_EFFORT") or None)
 
     from langchain_openai import ChatOpenAI
+    from mlagents.llm_events import callbacks_for
+    events = callbacks_for(role, model or DEFAULT_MODEL, temperature, seed)
     if provider == "ollama":
         # Modele rozumujace (qwen3.x) generuja lancuch mysli do osobnego pola, a tresc
         # odpowiedzi zostaje pusta, jesli limit tokenow wyczerpie sie w trakcie. Zmierzone
         # na qwen3.5:4b: 132 s i pusta odpowiedz przy rozumowaniu wlaczonym, 7 tokenow
         # i poprawny JSON przy wylaczonym.
-        extra = {}
+        extra = {"callbacks": events} if events else {}
         szablon = os.getenv("LOCAL_CHAT_TEMPLATE_KWARGS", "").strip()
         if szablon:
-            extra["extra_body"] = {"chat_template_kwargs": json.loads(szablon)}
+            extra.setdefault("extra_body", {})["chat_template_kwargs"] = json.loads(szablon)
         if seed is not None:
             extra["seed"] = seed
+        # bez limitu zapetlona odpowiedz kosztuje 3 x 600 s; puste zmienne = zachowanie jak dotad
+        if os.getenv("LOCAL_MAX_TOKENS", "").strip():
+            # langchain wysyła max_completion_tokens; starsze serwery zgodne z OpenAI czytają tylko max_tokens,
+            # więc limit idzie w obu polach (działanie sprawdza pilotaż: finish_reason "length" w zdarzeniach)
+            extra["max_tokens"] = int(os.environ["LOCAL_MAX_TOKENS"])
+            extra.setdefault("extra_body", {})["max_tokens"] = int(os.environ["LOCAL_MAX_TOKENS"])
+        if os.getenv("LOCAL_MAX_RETRIES", "").strip():
+            extra["max_retries"] = int(os.environ["LOCAL_MAX_RETRIES"])
         return ChatOpenAI(model=model, temperature=temperature,
                           base_url=os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_URL),
                           api_key=os.getenv("OLLAMA_API_KEY", "ollama"), timeout=600,

@@ -145,7 +145,9 @@ def create_feature_message_from_config(updated_config: dict, content_text: str):
                 role="assistant",
                 content=content_text,
                 type="feature_engineering",
-                feature_plan=updated_config.get('plan', ''),
+                # prompt każe zwrócić `feature_plan`, a czytane było tylko `plan`, więc tekst planu
+                # nie docierał do generatora (puste w 144 z 144 stanów Z4; poprawka 25.11.2026)
+                feature_plan=updated_config.get('plan') or updated_config.get('feature_plan', ''),
                 preprocessing_steps=updated_config.get('preprocessing_steps', []),
                 encoding_method=updated_config.get('encoding_method', ''),
                 scaling_method=updated_config.get('scaling_method', ''),

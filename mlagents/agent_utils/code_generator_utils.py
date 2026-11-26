@@ -26,8 +26,21 @@ Think: what alternative way can you implement "{change_focus}" that is meaningfu
 """
 
 
+def without_plan(prompt: str) -> str:
+    """Wariant „bez planu” (kontrola WorldCIST): znika sekcja planu cech i polecenie jego realizacji.
+
+    Sam pusty plan nie wystarcza, bo szablon wstawia wtedy domyślny StandardScaler.
+    """
+    prompt = re.sub(r"[ ]*FEATURE ENGINEERING REQUIREMENTS:\n.*?(?=[ ]*ALGORITHM RECOMMENDATIONS)", "", prompt,
+                    flags=re.DOTALL)
+    return re.sub(r"[ ]*1\. Implement the Plan:.*?(?=[ ]*3\. Generate a Complete Script)", "", prompt, flags=re.DOTALL)
+
+
 def create_no_change_focus_generator_prompt(user_objective: str, data_analysis: dict, target_analysis: dict,
                                             feature_engineering: dict):
+    if feature_engineering.get("omit_plan"):
+        rest = {k: v for k, v in feature_engineering.items() if k != "omit_plan"}
+        return without_plan(create_no_change_focus_generator_prompt(user_objective, data_analysis, target_analysis, rest))
     recommended = target_analysis.get("recommended_algorithms", [])
     if recommended:
         algo_lines = ["Use one of these recommended algorithms (pick the BEST fit for this problem):"]

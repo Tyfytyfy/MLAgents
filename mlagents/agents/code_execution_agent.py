@@ -166,7 +166,12 @@ def code_executor_agent_node(state: MLState) -> MLState:
                    duplicate=code_hash in seen_hashes,
                    leader_id=leader_id(state.get("current_best_solution")), fingerprint=code_hash)
 
-    if code_hash in seen_hashes:
+    # Odcisk trafia do seen_hashes takze po awarii, a nie widzi FEATURE_ENGINEERING, wiec poprawna naprawa
+    # debuggera bywa odrzucana bez wykonania. Tryb 'executed' liczy duplikaty tylko wobec kodu z wynikiem.
+    is_duplicate = code_hash in seen_hashes
+    if state.get("duplicate_check") == "executed":
+        is_duplicate = code_hash in (state.get("fingerprint_metrics") or {})
+    if is_duplicate:
         duplicate_count += 1
         print(f"!!! DUPLICATE CODE DETECTED (hash={code_hash[:8]}, attempt {duplicate_count}/{max_duplicates}) !!!")
         # Wynik TEJ SAMEJ konfiguracji, a nie ostatniego udanego wykonania. Wczesniej duplikat

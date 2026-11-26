@@ -163,8 +163,10 @@ def create_replay_workflow(generator: str = "prompt"):
     return workflow.compile()
 
 
-def create_ml_workflow(with_explanation: bool = False, generator: str = "prompt"):
-    """generator: 'prompt' (dzisiejszy, oddaje caly skrypt) albo 'tools' (przyrostowy,
+def create_ml_workflow(with_explanation: bool = False, generator: str = "prompt", entry: str = "data_agent"):
+    """entry: wezel startowy; `code_generator_agent` uruchamia caly graf od zapisanego planu (WorldCIST).
+
+    generator: 'prompt' (dzisiejszy, oddaje caly skrypt) albo 'tools' (przyrostowy,
     z narzedziami). Nazwa wezla w grafie jest ta sama, wiec routing nie wymaga zmian."""
     workflow = StateGraph(MLState)
     generator_node = with_snapshot(
@@ -180,7 +182,7 @@ def create_ml_workflow(with_explanation: bool = False, generator: str = "prompt"
     workflow.add_node('validation_agent', validation_agent_node)
     workflow.add_node('improvement_agent', improvement_agent_node)
 
-    workflow.set_entry_point('data_agent')
+    workflow.set_entry_point(entry)
     workflow.add_edge('data_agent', 'target_agent')
     workflow.add_edge('target_agent', 'portfolio_probe')
     workflow.add_edge('portfolio_probe', 'feature_agent')
