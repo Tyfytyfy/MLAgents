@@ -4,35 +4,76 @@ from langchain_core.messages import HumanMessage
 
 
 def extract_json_from_output(result: str):
-    if "```json" in result:
-        json_str = result.split("```json")[1].split("```")[0].strip()
-    else:
-        json_str = result
+    """Pierwszy obiekt JSON z odpowiedzi modelu; {} gdy go nie ma.
 
+    Tolerancja (bez ruszania treści stringów, czyli kodu): blok ```json, tekst przed/po obiekcie
+    (np. nadmiarowa klamra), dosłowne znaki nowej linii w stringach, komentarze // i /* */ POZA stringami."""
+    candidates = []
+    if "```json" in result:
+        candidates.append(result.split("```json")[1].split("```")[0].strip())
+    candidates.append(result)
     try:
-        return json.loads(json_str)
+        return json.loads(candidates[0])
     except json.JSONDecodeError as e:
         print(f"JSON parsing error: {e}")
-        print(f"Raw JSON string: {json_str}")
+        print(f"Raw JSON string: {candidates[0]}")
+    for text in candidates:
+        for variant in (text, _strip_comments(text)):
+            obj = _first_object(variant)
+            if obj is not None:
+                print("JSON odzyskany tolerancyjnie (pierwszy obiekt, treść stringów nietknięta)")
+                return obj
+    print("Still failed after cleaning")
+    return {}
 
-        clean_json = clean_json_response(json_str)
-        print(f"Cleaned JSON: {clean_json}")
 
+def _first_object(text: str):
+    decoder = json.JSONDecoder(strict=False)
+    i = text.find("{")
+    while i != -1:
         try:
-            return json.loads(clean_json)
-        except json.JSONDecodeError as e2:
-            print(f"Still failed after cleaning: {e2}")
-            return {}
+            obj, _ = decoder.raw_decode(text, i)
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+        i = text.find("{", i + 1)
+    return None
+
+
+def _strip_comments(text: str) -> str:
+    """Usuwa komentarze // i /* */ tylko poza literałami stringów JSON."""
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+        elif c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j == -1 else j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
 
 def clean_json_response(json_str: str) -> str:
-    import re
-
-    json_str = re.sub(r'//.*', '', json_str)
-    json_str = re.sub(r'/\*.*?\*/', '', json_str, flags=re.DOTALL)
-    json_str = re.sub(r'\s+', ' ', json_str)
-    json_str = json_str.strip()
-
-    return json_str
+    """Pozostawione dla zgodności: usuwa komentarze poza stringami (bez sklejania białych znaków)."""
+    return _strip_comments(json_str).strip()
 
 def extract_requirements_with_llm(user_objective: str, llm) -> dict:
     requirements_prompt = f"""

@@ -224,3 +224,20 @@ def test_reguly_algorytmow_i_planu():
             ns["f"](boom)
         except KeyError as e:
             assert failing_role(e) == want, (name, failing_role(e))
+
+
+def test_merge_rerun_replaces_keys(tmp_path):
+    from experiments.worldcist.merge_rerun import merge
+    main, rerun, out = tmp_path / "m", tmp_path / "r", tmp_path / "o"
+    main.mkdir(); rerun.mkdir()
+    k_old, k_keep = ["a", "north", "d__s0", 0, 0], ["a", "qwen", "d__s0", 0, 0]
+    w = lambda p, rows: p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    w(main / "loops.jsonl", [{"key": k_old, "s0": False}, {"key": k_keep, "s0": True}])
+    w(rerun / "loops.jsonl", [{"key": k_old, "s0": True}])
+    w(main / "events.jsonl", [{"key": k_old, "stage": "code", "v": "old"}, {"key": k_keep, "stage": "code"}])
+    w(rerun / "events.jsonl", [{"key": k_old, "stage": "code", "v": "new"}])
+    w(main / "plans.jsonl", [{"key": ["a", "d__s0", 0], "ok": True}])
+    assert merge(main, rerun, out) == {"replaced": 1, "kept": 1, "events": 2}
+    rows = {tuple(json.loads(l)["key"]): json.loads(l) for l in (out / "loops.jsonl").read_text().splitlines()}
+    assert rows[tuple(k_old)]["s0"] is True and rows[tuple(k_keep)]["s0"] is True
+    assert [json.loads(l).get("v") for l in (out / "events.jsonl").read_text().splitlines()] == [None, "new"]

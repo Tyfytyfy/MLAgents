@@ -9,6 +9,7 @@ export LANGCHAIN_TRACING_V2=false LANGSMITH_TRACING=false
 : "${MODELS:?}" "${SUITE:?}" "${OUT:?}"
 STAGE=${1:?plans, loops, controls albo repeat}; shift
 REPS=${REPS:-1}; DRAWS=${DRAWS:-1}; WORKERS=${WORKERS:-2}; ITER=${ITER:-8}
+CODERS=${CODERS:-$MODELS}   # wykonawcy w loops/controls/repeat (domyślnie wszyscy); planiści zawsze z MODELS
 NAMES=("$@"); [ ${#NAMES[@]} -eq 0 ] && mapfile -t NAMES < <(basename -a "$SUITE"/*/)
 mkdir -p "$OUT"
 exec 9> "$OUT/.lock"; flock -n 9 || { echo "inny przebieg już używa $OUT"; exit 1; }
@@ -28,9 +29,9 @@ run() {  # run <plan|code> <model> [dodatkowe opcje]: zbiory dzielone na WORKERS
 fail=0
 case $STAGE in
   plans)    for m in none default $MODELS; do run plan "$m" || fail=1; done ;;
-  loops)    for m in $MODELS; do run code "$m" --iterations "$ITER" --draws "$DRAWS" --planners $MODELS || fail=1; done ;;
-  controls) for m in $MODELS; do run code "$m" --iterations 1 --draws "$DRAWS" --planners none default || fail=1; done ;;
-  repeat)   for m in $MODELS; do run code "$m" --iterations "$ITER" --draws 2 --planners "$m" || fail=1; done ;;  # runda 3: przekątna, 2. powtórka
+  loops)    for m in $CODERS; do run code "$m" --iterations "$ITER" --draws "$DRAWS" --planners $MODELS || fail=1; done ;;
+  controls) for m in $CODERS; do run code "$m" --iterations 1 --draws "$DRAWS" --planners none default || fail=1; done ;;
+  repeat)   for m in $CODERS; do run code "$m" --iterations "$ITER" --draws 2 --planners "$m" || fail=1; done ;;  # runda 3: przekątna, 2. powtórka
   *) echo "nieznany etap $STAGE"; exit 2 ;;
 esac
 for f in plans loops orders; do [ -f "$OUT/$f.jsonl" ] && echo "$f: $(wc -l < "$OUT/$f.jsonl") wierszy"; done
