@@ -74,13 +74,22 @@ def load(out: Path, suite: Path, baseline: dict | None):
 
 
 def it0_vs_controls(loops: pd.DataFrame, orders: pd.DataFrame) -> dict:
-    """Iteracja 0: plan modelu (z pętli, holdout kodu iteracji 0) wobec braku planu i planu z reguł, na wykonawcę."""
+    """Iteracja 0: plan modelu (holdout kodu iteracji 0 z pętli) wobec braku planu i planu z reguł, na wykonawcę.
+
+    Obie strony na tych samych podziałach i tej samej regule: tylko przebiegi z ocenionym działającym kodem (bez imputacji),
+    plus odsetek przebiegów, które taki kod mają (porażki zostają widoczne, a nie wliczone jako 1/K tylko z jednej strony)."""
     out = {}
-    if "bal_acc_it0" in loops and not orders.empty:
-        for c, g in loops.groupby("coder"):
-            out[c] = {"model_plan": float(g.bal_acc_it0.mean()) if g.bal_acc_it0.notna().any() else None,
-                      **{p: (float(h.bal_acc.mean()) if h.bal_acc.notna().any() else None)
-                         for p, h in orders[orders.coder == c].groupby("planner")}}
+    if "bal_acc_it0" not in loops or orders.empty:
+        return out
+    orders = orders[orders.dataset.isin(set(loops.dataset))]
+    for c, g in loops.groupby("coder"):
+        d = {"model_plan": {"mean": float(g.bal_acc_it0.mean()) if g.bal_acc_it0.notna().any() else None,
+                            "share_with_code": float(g.bal_acc_it0.notna().mean()), "n": int(len(g))}}
+        for p, h in orders[orders.coder == c].groupby("planner"):
+            ok = h.bal_acc.where(h.s2 == 1)
+            d[p] = {"mean": float(ok.mean()) if ok.notna().any() else None, "share_with_code": float(ok.notna().mean()),
+                    "n": int(len(h))}
+        out[c] = d
     return out
 
 
@@ -178,6 +187,20 @@ def cluster_ci(df: pd.DataFrame, y: str, seed: int = 0) -> list[float] | None:
     rng = np.random.default_rng(seed)
     m = g[rng.integers(0, len(g), (B, len(g)))].mean(1)
     return [float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))]
+
+
+def level_ci(df: pd.DataFrame, factor: str, y: str, seed: int = 0) -> dict:
+    """Średnia poziomu czynnika (po komórkach par) z bootstrapem zbiorów bazowych; orientacyjnie (6 klastrów)."""
+    M = base_matrix(df, factor, y)
+    rng, out = np.random.default_rng(seed), {}
+    idx = rng.integers(0, len(M), (B, len(M)))
+    for lev in M.columns:
+        v = M[lev].values
+        if np.isnan(v).any() or len(v) < 3:
+            continue
+        m = v[idx].mean(1)
+        out[lev] = {"mean": float(v.mean()), "ci": [float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))]}
+    return out
 
 
 def _unused_range_ci(df: pd.DataFrame, factor: str, y: str, seed: int = 0) -> list[float] | None:
@@ -279,14 +302,14 @@ def _adherence_summary(cells: list[dict], seed: int = 0) -> dict:
         groups = sorted({(c["dataset"], c.get("rep", 0), c.get("draw", 0), c["coder"]) for c in sel})
         for _ in range(B // 5):
             perm = {g: None for g in groups}
-            s = 0.0
+            s, n_perm = 0.0, 0
             for c in sel:
                 g = (c["dataset"], c.get("rep", 0), c.get("draw", 0), c["coder"])
                 if perm[g] is None:
                     perm[g] = rng.permutation(len(c["M"]))
-                o, e, _n = lift(c, perm[g])
-                s += o - e
-            cnt += s / n >= obs - 1e-12
+                o, e, k = lift(c, perm[g])
+                s, n_perm = s + o - e, n_perm + k
+            cnt += s / max(1, n_perm) >= obs - 1e-12    # liczba składników zależy od permutacji (puste pola)
         by = {}
         for c in sel:
             o, e, k = lift(c)
@@ -322,17 +345,26 @@ FAILURE_CATEGORIES = [("no_code", r"No generated code"), ("leakage_static", r"WY
                       ("smoke_run", r"PRÓBNE URUCHOMIENIE"), ("timeout", r"timed out|imeout"), ("syntax", r"SyntaxError")]
 
 
+FAILURE_GROUP = {"no_code": "contract", "section_markers": "contract", "leakage_static": "harness_rule",
+                 "smoke_run": "execution", "undefined_names": "execution", "syntax": "execution", "timeout": "execution",
+                 "other": "execution"}
+
+
 def failure_category(e: dict) -> str:
-    if e.get("status") != "error":
+    st = str(e.get("status"))
+    if st == "success":
         return "ok"
+    if st.startswith("duplicate"):
+        return "duplicate"
     m = str(e.get("error", ""))
     return next((k for k, rx in FAILURE_CATEGORIES if re.search(rx, m)), "other")
 
 
-def failure_taxonomy(out: Path, rounds=("__s0", "__s1")) -> dict:
-    """Na wykonawcę: rozkład wyników prób wykonania i odsetek iteracji, w których porażkę 1. próby naprawił debugger."""
-    res = {}
-    rows = [r for r in read_rows(out / "loops.jsonl") if r["dataset"].endswith(rounds)]
+def failure_taxonomy(out: Path, datasets) -> dict:
+    """Na wykonawcę: rozkład wyników prób wykonania (ważony liczbą prób) i odsetek iteracji, w których porażkę 1. próby
+    naprawił debugger (późniejsza próba z wynikiem; duplikat nie jest naprawą). Tylko podane zbiory-podziały."""
+    res, datasets = {}, set(datasets)
+    rows = [r for r in read_rows(out / "loops.jsonl") if r["dataset"] in datasets]
     for coder in sorted({r["coder"] for r in rows}):
         cnt, fail, fixed = defaultdict(int), 0, 0
         for r in (r for r in rows if r["coder"] == coder):
@@ -346,7 +378,11 @@ def failure_taxonomy(out: Path, rounds=("__s0", "__s1")) -> dict:
                     fail += 1
                     fixed += any(v[1:])
         tot = sum(cnt.values())
+        groups = defaultdict(int)
+        for k, n in cnt.items():
+            groups[FAILURE_GROUP.get(k, k)] += n
         res[coder] = {"attempts": tot, "shares": {k: n / tot for k, n in sorted(cnt.items())} if tot else {},
+                      "group_shares": {k: n / tot for k, n in sorted(groups.items())} if tot else {},
                       "iterations_failed_first": fail, "repaired": fixed, "repair_rate": fixed / fail if fail else None}
     return res
 
@@ -420,6 +456,11 @@ def analyze(plans, meta, loops, orders, events) -> dict:
         res["h3_survivors_only"] = {f: factor_test(full.dropna(subset=["bal_acc_survivors"]), f, "bal_acc_survivors")
                                     for f in ("planner", "coder")}
         res["ci"] = {y: cluster_ci(full, y) for y in ("s0", "iter_ok", "s2", "delta_probe")}
+        res["coder_ci"] = {y: level_ci(full, "coder", y) for y in ("s0", "iter_ok")}
+        res["counts_complete"] = {"loops": int(len(full)), "datasets": len(keep),
+                                  "model_plans": int(sum(1 for (p, d, _), r in plans.items() if d in keep and p not in NO_LLM)),
+                                  "model_plans_ok": int(sum(r["ok"] for (p, d, _), r in plans.items() if d in keep and p not in NO_LLM)),
+                                  "orders": int(orders.dataset.isin(keep).sum()) if not orders.empty else 0}
         res["eval_missing"] = int(full.eval_missing.sum())
         res["generator_empty"] = int(full.generator_empty.sum())
         res["dup_only_iterations"] = int(full.dup_only_iters.sum())
@@ -437,7 +478,8 @@ def analyze(plans, meta, loops, orders, events) -> dict:
                    "H2 kod realizuje dostany plan": res["adherence"].get("all", {}).get("p")}
         # H3 bez mocy (power.py: 0,12-0,13 przy rozstępie 4 pp) -> opis: rozstęp średnich planistów z przedziałem
         res["h3_planner_quality"] = {"test": res["factors"]["bal_acc"]["planner"],
-                                     "survivors_only": res["h3_survivors_only"]["planner"]}
+                                     "survivors_only": res["h3_survivors_only"]["planner"],
+                                     "excluding_plan_failures": factor_test(full[~full.plan_failed], "planner", "bal_acc")}
         res["primary"] = {"p": primary, "holm": holm(primary)}
     if not orders.empty:
         res["controls"] = pair_table(orders, ("s0", "s1", "s2", "s3", "bal_acc", "delta_probe"))
@@ -454,7 +496,7 @@ def main() -> None:
     baseline = json.loads(args.baseline.read_text(encoding="utf-8")) if args.baseline else None
     plans, meta, loops, orders = load(args.out, args.suite, baseline)
     res = analyze(plans, meta, loops, orders, events_summary(args.out))
-    res["failures"] = failure_taxonomy(args.out)
+    res["failures"] = failure_taxonomy(args.out, res.get("complete_datasets", []))
     args.json.write_text(json.dumps(res, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
     print("zapisano", args.json, "| komplet zbiorów:", res.get("complete_datasets"), "| główne:", res.get("primary"))
 

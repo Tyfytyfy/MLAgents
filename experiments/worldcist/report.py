@@ -22,6 +22,11 @@ def f(x, d=2, pct=False):
     return f"{100 * x:.0f}\\%" if pct else f"{x:.{d}f}"
 
 
+def fp(p) -> str:
+    """p z permutacji: przy dolnej granicy (1/(B+1)) piszemy ≤ 0.001."""
+    return "--" if p is None else ("\\le 0.001" if p <= 0.0011 else f"= {p:.3f}")
+
+
 def macro(key: str, value: str) -> str:
     return f"\\newcommand{{\\{key}}}{{{value}}}"
 
@@ -29,20 +34,39 @@ def macro(key: str, value: str) -> str:
 def numbers(a: dict) -> str:
     adh = a.get("adherence", {}).get("all", {})
     prim = a.get("primary", {})
-    c = a.get("counts", {})
-    out = [macro("NumPlans", c.get("plans", "--")), macro("NumRuns", c.get("loops", "--")),
-           macro("NumControls", c.get("orders", "--")), macro("NumDatasets", len({d.split("__")[0] for d in a.get("complete_datasets", [])})),
+    c = a.get("counts_complete", {})
+    out = [macro("NumPlans", c.get("model_plans", "--")), macro("NumPlansOk", c.get("model_plans_ok", "--")),
+           macro("NumPlansFailed", c["model_plans"] - c["model_plans_ok"] if "model_plans" in c else "--"),
+           macro("NumRuns", c.get("loops", "--")), macro("NumControls", c.get("orders", "--")), macro("NumDatasets", len({d.split("__")[0] for d in a.get("complete_datasets", [])})),
            macro("NumSplits", len(a.get("complete_datasets", []))),
            macro("AdhRaw", f(adh.get("raw_rate"), pct=True)), macro("AdhOwn", f(adh.get("own"), pct=True)),
            macro("AdhChance", f(adh.get("chance"), pct=True)), macro("AdhLift", f(adh.get("lift"))),
-           macro("AdhN", adh.get("n", "--")), macro("AdhP", f(adh.get("p"), 3))]
+           macro("AdhN", adh.get("n", "--")), macro("AdhP", fp(adh.get("p")))]
+    for k, tag in (("scaler_ok", "Scaler"), ("drop_ok", "Drop"), ("algo_ok", "Algo")):
+        d = a.get("adherence", {}).get(k, {})
+        out += [macro(f"Adh{tag}Own", f(d.get("own"), pct=True)), macro(f"Adh{tag}Chance", f(d.get("chance"), pct=True))]
     for k, tag in (("H1 wykonawca -> S0", "HOne"), ("H2 kod realizuje dostany plan", "HTwo")):
         out.append(macro(f"P{tag}", f((prim.get("p") or {}).get(k), 3)))
-        out.append(macro(f"PHolm{tag}", f((prim.get("holm") or {}).get(k), 3)))
+        out.append(macro(f"PHolm{tag}", fp((prim.get("holm") or {}).get(k))))
     h3 = a.get("h3_planner_quality", {})
     t = h3.get("test", {})
     out += [macro("HThreeRange", f(t.get("range"), 3)), macro("HThreeNull", f(t.get("null_mean"), 3)),
             macro("HThreeNullHi", f(t.get("null_p95"), 3)), macro("HThreeP", f(t.get("p"), 3))]
+    for key, tag in (("excluding_plan_failures", "Ex"), ("survivors_only", "Surv")):
+        t = h3.get(key, {})
+        out += [macro(f"HThree{tag}Range", f(t.get("range"), 3)), macro(f"HThree{tag}NullHi", f(t.get("null_p95"), 3)),
+                macro(f"HThree{tag}P", f(t.get("p"), 3)), macro(f"HThree{tag}Bases", t.get("bases", "--"))]
+    dec = a.get("decomposition", {})
+    for y, tag in (("s0", "SZero"), ("iter_ok", "Work"), ("bal_acc", "Bal")):
+        d = dec.get(y, {})
+        tot = sum(d.get(k, 0) for k in ("planner", "coder", "residual")) or None
+        for k, kt in (("planner", "Plan"), ("coder", "Exec"), ("residual", "Res")):
+            out.append(macro(f"Dec{tag}{kt}", f(d.get(k) / tot if tot and d.get(k) is not None else None, pct=True)))
+    r = next(iter(a.get("reasoning", {}).values()), {})
+    for y, tag in (("s0", "SZero"), ("iter_ok", "Work"), ("bal_acc", "Bal")):
+        for role, rt in (("planner", "Plan"), ("coder", "Exec")):
+            d = r.get(y, {}).get(role, {})
+            out += [macro(f"R{rt}{tag}", f(d.get("diff"), 3)), macro(f"R{rt}{tag}P", f(d.get("p"), 2))]
     mix = a.get("mixing", {}).get("delta_probe", {})
     out += [macro("MixDiff", f(mix.get("diff"), 3)), macro("MixP", f(mix.get("p"), 3)),
             macro("MixPos", f"{mix.get('bases_positive', '--')}/{mix.get('bases', '--')}")]
@@ -77,9 +101,6 @@ def adherence_table(a: dict) -> str:
             + "\n\\end{tabular}\n\\end{table}\n")
 
 
-CAT = (("smoke_run", "smoke"), ("undefined_names", "undef."), ("leakage_static", "leak"), ("section_markers", "markers"))
-
-
 def coder_means(a: dict, metric: str) -> dict:
     """Średnia wykonawcy po planistach-modelach (komórki par; kontrole bez LLM pominięte)."""
     acc = {}
@@ -93,24 +114,35 @@ def coder_means(a: dict, metric: str) -> dict:
 def executor_table(a: dict) -> str:
     """Wykonawcy: sukces, naprawa przez debuggera, rozkład porażek prób wykonania (eksploracyjnie)."""
     s0, it, fl = coder_means(a, "s0"), coder_means(a, "iter_ok"), a.get("failures", {})
+    ci = a.get("coder_ci", {})
+    pci = lambda y, c: (lambda d: f"{f(d['mean'], pct=True)} [{f(d['ci'][0], pct=True)}--{f(d['ci'][1], pct=True)}]"
+                        if d else f(None))(ci.get(y, {}).get(c))
     rows = []
     for c in sorted(s0, key=lambda c: -it.get(c, 0)):
-        d = fl.get(c, {}) or fl.get(c.replace("_think", "+think"), {})
-        d = d or next((v for k, v in fl.items() if k.replace(":", "_").replace("-", "_").replace("+", "_") == c), {})
-        sh = d.get("shares", {})
-        rows.append(" & ".join([name(c), f(s0.get(c), pct=True), f(it.get(c), pct=True), f(d.get("repair_rate"), pct=True),
-                                f(sh.get("ok", 0 if sh else None), pct=True)] + [f(sh.get(k, 0 if sh else None), pct=True) for k, _ in CAT]) + " \\\\")
-    return ("\\begin{table}\\centering\\caption{Executors, averaged over the five model planners. S0: first attempt scores; "
-            "working: share of iterations with working code; repaired: iterations whose failed first attempt the debugger fixed; "
-            "right: outcome shares of all execution attempts (smoke: crash on a small sample; undef.: undefined names; "
-            "leak: static leakage check; markers: missing section markers). Exploratory.}\\label{tab:executors}\n\\scriptsize\n"
-            "\\begin{tabular}{lrrrrrrrr}\nexecutor & S0 & working & repaired & ok & " + " & ".join(l for _, l in CAT)
-            + " \\\\ \\hline\n" + "\n".join(rows) + "\n\\end{tabular}\n\\end{table}\n")
+        d = next((v for k, v in fl.items() if k.replace(":", "_").replace("-", "_").replace("+", "_") == c), {})
+        sh = d.get("group_shares", {})
+        g = lambda k: f(sh.get(k, 0 if sh else None), pct=True)
+        rows.append(" & ".join([name(c), pci("s0", c), pci("iter_ok", c), f(d.get("repair_rate"), pct=True),
+                                g("ok"), g("duplicate"), g("contract"), g("harness_rule"), g("execution")]) + " \\\\")
+    return ("\\begin{table}\\centering\\caption{Executors. S0 and working iterations: mean over the five model planners "
+            "with a bootstrap interval over datasets (6 clusters, indicative). Right part, exploratory and defined after "
+            "inspecting the data, pooled over execution attempts: repaired = iterations whose failed first attempt was fixed "
+            "by a later attempt; outcome shares: ok, duplicate of earlier code, contract (no code, missing section markers), "
+            "harness rule (static leakage check), execution (crash on a small sample, undefined names, syntax, timeout).}"
+            "\\label{tab:executors}\n\\scriptsize\n\\setlength{\\tabcolsep}{3pt}\n"
+            "\\begin{tabular}{lllrrrrrr}\nexecutor & S0 & working & repaired & ok & dup. & contract & rule & exec. "
+            "\\\\ \\hline\n" + "\n".join(rows) + "\n\\end{tabular}\n\\end{table}\n")
 
 
-def sensitivity_numbers(a: dict, sens: dict | None) -> str:
-    """North z parserem sprzed poprawki (protokół §9 w. 4) obok analizy głównej."""
-    out = []
+def sensitivity_numbers(a: dict, sens: dict | None, parser: dict | None = None) -> str:
+    """North z parserem sprzed poprawki (protokół §9 w. 4) obok analizy głównej; odzyski parsera na wykonawcę."""
+    out = [macro("PHolmHOneOld", fp(((sens or {}).get("primary", {}).get("holm") or {}).get("H1 wykonawca -> S0")))]
+    rec = {k: v.get("recovered", 0) for k, v in (parser or {}).items()}
+    north = next((v for k, v in rec.items() if k.startswith("north")), None)
+    others = [v for k, v in rec.items() if not k.startswith("north")]
+    out += [macro("ParserRecNorth", north if north is not None else "--"),
+            macro("ParserErrNorth", next((v["parse_errors"] for k, v in (parser or {}).items() if k.startswith("north")), "--")),
+            macro("ParserRecOthersMax", max(others) if others else "--")]
     for tag, src in (("Main", a), ("Old", sens or {})):
         for metric, m in (("s0", "SZero"), ("iter_ok", "Work")):
             v = next((x for c, x in coder_means(src, metric).items() if c.startswith("north")), None)
@@ -174,12 +206,14 @@ def main() -> None:
     ap.add_argument("--paper", type=Path, required=True)
     ap.add_argument("--md", type=Path, required=True)
     ap.add_argument("--sensitivity", type=Path, help="analysis.json katalogu main (North ze starym parserem)")
+    ap.add_argument("--parser", type=Path, help="parser_recoveries.json")
     args = ap.parse_args()
     a = json.loads(args.analysis.read_text(encoding="utf-8"))
     g = args.paper / "generated"
     g.mkdir(parents=True, exist_ok=True)
     sens = json.loads(args.sensitivity.read_text(encoding="utf-8")) if args.sensitivity else None
-    (g / "numbers.tex").write_text(numbers(a) + sensitivity_numbers(a, sens), encoding="utf-8")
+    parser = json.loads(args.parser.read_text(encoding="utf-8")) if args.parser else None
+    (g / "numbers.tex").write_text(numbers(a) + sensitivity_numbers(a, sens, parser), encoding="utf-8")
     (g / "tab_executors.tex").write_text(executor_table(a), encoding="utf-8")
     (g / "tab_pairs.tex").write_text(pair_table(a, "delta_probe", "Balanced accuracy on held-out data minus the "
                                                 "LLM-free probe, per planner--executor pair (diagonal: one model in all roles). "
