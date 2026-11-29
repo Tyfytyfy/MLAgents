@@ -322,6 +322,21 @@ def _adherence_summary(cells: list[dict], seed: int = 0) -> dict:
     return out
 
 
+def adherence_self_vs_foreign(cells: list[dict]) -> dict:
+    """Odsetek spełnionych pól dostanego planu, osobno gdy planista = wykonawca (własny plan) i gdy inny model
+    (eksploracyjnie; wszystkie przypadki z wymaganiem w polu, nie tylko informatywne)."""
+    out = defaultdict(list)
+    for c in cells:
+        coder = c["coder"].replace(":", "_").replace("-", "_").replace("+", "_")
+        for i, p in enumerate(c["planners"]):
+            v = c["M"][i, i]
+            if not np.isnan(v) and c["req"][i] is not None:
+                k = "self" if p.replace("-", "_") == coder else "foreign"
+                out[(c["field"], k)].append(float(v))
+                out[("all", k)].append(float(v))
+    return {f"{f}|{k}": {"rate": float(np.mean(v)), "n": len(v)} for (f, k), v in sorted(out.items())}
+
+
 def no_plan_prior(orders: pd.DataFrame, plans: dict, meta: dict) -> dict:
     """Jak często kod BEZ planu spełnia plan modelu (prior wykonawcy): punkt odniesienia dla zgodności."""
     out = defaultdict(list)
@@ -473,7 +488,9 @@ def analyze(plans, meta, loops, orders, events) -> dict:
         res["holdout_categories"] = full.holdout_category.fillna("bez kodu").value_counts().to_dict()
         res["violations"] = {"true": int((full.violation == True).sum()), "undetermined": int((full.has_code & full.evaluated & full.holdout_category.eq("ok") & full.violation.isna()).sum())}  # noqa: E712
         res["crashes"] = full.crash_role.dropna().value_counts().to_dict()
-        res["adherence"] = adherence_summary(adherence_cells(full, plans, meta))
+        acells = adherence_cells(full, plans, meta)
+        res["adherence"] = adherence_summary(acells)
+        res["adherence_self_vs_foreign"] = adherence_self_vs_foreign(acells)
         primary = {"H1 wykonawca -> S0": res["factors"]["s0"]["coder"].get("p"),
                    "H2 kod realizuje dostany plan": res["adherence"].get("all", {}).get("p")}
         # H3 bez mocy (power.py: 0,12-0,13 przy rozstępie 4 pp) -> opis: rozstęp średnich planistów z przedziałem

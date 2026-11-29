@@ -42,6 +42,10 @@ def numbers(a: dict) -> str:
            macro("AdhRaw", f(adh.get("raw_rate"), pct=True)), macro("AdhOwn", f(adh.get("own"), pct=True)),
            macro("AdhChance", f(adh.get("chance"), pct=True)), macro("AdhLift", f(adh.get("lift"))),
            macro("AdhN", adh.get("n", "--")), macro("AdhP", fp(adh.get("p")))]
+    sf = a.get("adherence_self_vs_foreign", {})
+    for k, tag in (("all", "All"), ("scaler_ok", "Scaler"), ("drop_ok", "Drop"), ("algo_ok", "Algo")):
+        for who, wt in (("self", "Self"), ("foreign", "Foreign")):
+            out.append(macro(f"Adh{tag}{wt}", f(sf.get(f"{k}|{who}", {}).get("rate"), pct=True)))
     for k, tag in (("scaler_ok", "Scaler"), ("drop_ok", "Drop"), ("algo_ok", "Algo")):
         d = a.get("adherence", {}).get(k, {})
         out += [macro(f"Adh{tag}Own", f(d.get("own"), pct=True)), macro(f"Adh{tag}Chance", f(d.get("chance"), pct=True))]
