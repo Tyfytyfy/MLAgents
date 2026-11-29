@@ -24,7 +24,7 @@ def f(x, d=2, pct=False):
 
 def fp(p) -> str:
     """p z permutacji: przy dolnej granicy (1/(B+1)) piszemy ≤ 0.001."""
-    return "--" if p is None else ("\\le 0.001" if p <= 0.0011 else f"= {p:.3f}")
+    return "--" if p is None else ("\\le 0.001" if p <= 0.0011 else f"= {p:.4f}" if p < 0.01 else f"= {p:.3f}")
 
 
 def macro(key: str, value: str) -> str:
@@ -84,8 +84,8 @@ def pair_table(a: dict, metric: str, caption: str, label: str, pct: bool) -> str
             v = f(pairs.get(f"{p}|{c}", {}).get(metric), 3, pct)
             cells.append(f"\\textbf{{{v}}}" if p == c else v)
         rows.append(" & ".join([name(p)] + cells) + " \\\\")
-    return ("\\begin{table}\\centering\\caption{" + caption + "}\\label{" + label + "}\n\\scriptsize\n\\begin{tabular}{l"
-            + "c" * len(coders) + "}\n" + "\n".join(rows) + "\n\\end{tabular}\n\\end{table}\n")
+    return ("\\begin{table}\\centering\\caption{" + caption + "}\\label{" + label + "}\n\\scriptsize\n\\resizebox{\\linewidth}{!}{\\begin{tabular}{l"
+            + "c" * len(coders) + "}\n" + "\n".join(rows) + "\n\\end{tabular}}\n\\end{table}\n")
 
 
 def adherence_table(a: dict) -> str:
@@ -130,8 +130,8 @@ def executor_table(a: dict) -> str:
             "by a later attempt; outcome shares: ok, duplicate of earlier code, contract (no code, missing section markers), "
             "harness rule (static leakage check), execution (crash on a small sample, undefined names, syntax, timeout).}"
             "\\label{tab:executors}\n\\scriptsize\n\\setlength{\\tabcolsep}{3pt}\n"
-            "\\begin{tabular}{lllrrrrrr}\nexecutor & S0 & working & repaired & ok & dup. & contract & rule & exec. "
-            "\\\\ \\hline\n" + "\n".join(rows) + "\n\\end{tabular}\n\\end{table}\n")
+            "\\resizebox{\\linewidth}{!}{\\begin{tabular}{lllrrrrrr}\nexecutor & S0 & working & repaired & ok & dup. & contract & rule & exec. "
+            "\\\\ \\hline\n" + "\n".join(rows) + "\n\\end{tabular}}\n\\end{table}\n")
 
 
 def sensitivity_numbers(a: dict, sens: dict | None, parser: dict | None = None) -> str:
