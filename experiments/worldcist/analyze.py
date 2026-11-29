@@ -6,6 +6,7 @@ Jednostką wnioskowania jest zbiór bazowy (6). Wnioski są warunkowe na te zbio
 """
 
 import argparse
+import re
 import itertools
 import json
 from collections import defaultdict
@@ -314,6 +315,42 @@ def no_plan_prior(orders: pd.DataFrame, plans: dict, meta: dict) -> dict:
     return {f"{c}|{f}": {"rate": float(np.mean(v)), "n": len(v)} for (c, f), v in out.items()}
 
 
+# ---------------------------------------------------------------- porażki (eksploracyjnie, protokół §9 w. 4)
+
+FAILURE_CATEGORIES = [("no_code", r"No generated code"), ("leakage_static", r"WYCIEK"),
+                      ("section_markers", r"znacznik|brakuje sekcji|brak sekcji"), ("undefined_names", r"nieistniej"),
+                      ("smoke_run", r"PRÓBNE URUCHOMIENIE"), ("timeout", r"timed out|imeout"), ("syntax", r"SyntaxError")]
+
+
+def failure_category(e: dict) -> str:
+    if e.get("status") != "error":
+        return "ok"
+    m = str(e.get("error", ""))
+    return next((k for k, rx in FAILURE_CATEGORIES if re.search(rx, m)), "other")
+
+
+def failure_taxonomy(out: Path, rounds=("__s0", "__s1")) -> dict:
+    """Na wykonawcę: rozkład wyników prób wykonania i odsetek iteracji, w których porażkę 1. próby naprawił debugger."""
+    res = {}
+    rows = [r for r in read_rows(out / "loops.jsonl") if r["dataset"].endswith(rounds)]
+    for coder in sorted({r["coder"] for r in rows}):
+        cnt, fail, fixed = defaultdict(int), 0, 0
+        for r in (r for r in rows if r["coder"] == coder):
+            per_it = defaultdict(list)
+            for e in r.get("executions") or []:
+                c = failure_category(e)
+                cnt[c] += 1
+                per_it[e.get("iteration")].append(c == "ok")
+            for v in per_it.values():
+                if v and not v[0]:
+                    fail += 1
+                    fixed += any(v[1:])
+        tot = sum(cnt.values())
+        res[coder] = {"attempts": tot, "shares": {k: n / tot for k, n in sorted(cnt.items())} if tot else {},
+                      "iterations_failed_first": fail, "repaired": fixed, "repair_rate": fixed / fail if fail else None}
+    return res
+
+
 # ---------------------------------------------------------------- koszt i role
 
 def events_summary(out: Path) -> dict:
@@ -417,6 +454,7 @@ def main() -> None:
     baseline = json.loads(args.baseline.read_text(encoding="utf-8")) if args.baseline else None
     plans, meta, loops, orders = load(args.out, args.suite, baseline)
     res = analyze(plans, meta, loops, orders, events_summary(args.out))
+    res["failures"] = failure_taxonomy(args.out)
     args.json.write_text(json.dumps(res, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
     print("zapisano", args.json, "| komplet zbiorów:", res.get("complete_datasets"), "| główne:", res.get("primary"))
 
