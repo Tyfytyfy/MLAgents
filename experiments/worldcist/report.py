@@ -178,8 +178,12 @@ def sensitivity_numbers(a: dict, sens: dict | None, parser: dict | None = None, 
 def results_figure(a: dict, path: Path) -> bool:
     """Rys. 2: (a) zgodność kodu z planem wobec poziomu przypadku, (b) wykonawcy: pierwsza próba i działające iteracje."""
     adh, ci = a.get("adherence", {}), a.get("coder_ci", {})
-    if not adh or not ci:
-        return False
+    fields_ok = all(adh.get(k, {}).get("own") is not None and adh.get(k, {}).get("chance") is not None
+                    for k in ("scaler_ok", "drop_ok", "algo_ok"))
+    ci_ok = all((v or {}).get("ci") and None not in v["ci"] and v.get("mean") is not None
+                for m in ("s0", "iter_ok") for v in ci.get(m, {}).values())
+    if not fields_ok or not ci_ok or not ci.get("iter_ok"):
+        return False   # za mało danych (np. test na atrapach): rysunek pomijamy
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
