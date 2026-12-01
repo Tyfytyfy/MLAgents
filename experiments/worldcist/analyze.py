@@ -493,7 +493,7 @@ def analyze(plans, meta, loops, orders, events) -> dict:
         res["adherence_self_vs_foreign"] = adherence_self_vs_foreign(acells)
         primary = {"H1 wykonawca -> S0": res["factors"]["s0"]["coder"].get("p"),
                    "H2 kod realizuje dostany plan": res["adherence"].get("all", {}).get("p")}
-        # H3 bez mocy (power.py: 0,12-0,13 przy rozstępie 4 pp) -> opis: rozstęp średnich planistów z przedziałem
+        # H3 bez mocy (power_5x5.txt: 0,12 przy 1 podziale, 0,17 przy 2, rozstęp 4 pp) -> opis: rozstęp średnich planistów z przedziałem
         res["h3_planner_quality"] = {"test": res["factors"]["bal_acc"]["planner"],
                                      "survivors_only": res["h3_survivors_only"]["planner"],
                                      "excluding_plan_failures": factor_test(full[~full.plan_failed], "planner", "bal_acc")}

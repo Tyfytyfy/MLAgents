@@ -74,6 +74,17 @@ def numbers(a: dict) -> str:
     mix = a.get("mixing", {}).get("delta_probe", {})
     out += [macro("MixDiff", f(mix.get("diff"), 3)), macro("MixP", f(mix.get("p"), 3)),
             macro("MixPos", f"{mix.get('bases_positive', '--')}/{mix.get('bases', '--')}")]
+    mw = a.get("mixing", {}).get("iter_ok", {})
+    out += [macro("MixWorkDiff", f(mw.get("diff"), 3)), macro("MixWorkP", f(mw.get("p"), 2)),
+            macro("MixWorkPos", f"{mw.get('bases_positive', '--')}/{mw.get('bases', '--')}")]
+    # test planisty tą samą statystyką co H1 (protokół §4), z porażkami planu i bez nich
+    for y, tag in (("s0", "SZero"), ("iter_ok", "Work")):
+        out += [macro(f"Plan{tag}P", f(a.get("factors", {}).get(y, {}).get("planner", {}).get("p"), 2)),
+                macro(f"Plan{tag}ExP", f(a.get("factors_excluding_plan_failures", {}).get(y, {}).get("planner", {}).get("p"), 2))]
+    lb = adh.get("lift_by_coder", {})
+    out += [macro("AdhLiftMin", f(min(lb.values()) if lb else None)), macro("AdhLiftMax", f(max(lb.values()) if lb else None)),
+            macro("AdhAllSelfN", sf.get("all|self", {}).get("n", "--")), macro("AdhAllForeignN", sf.get("all|foreign", {}).get("n", "--")),
+            macro("NumViolations", a.get("violations", {}).get("true", "--"))]
     return "\n".join(out) + "\n"
 
 
@@ -98,9 +109,10 @@ def adherence_table(a: dict) -> str:
     for k, lab in (("scaler_ok", "scaler"), ("drop_ok", "dropped columns"), ("algo_ok", "first algorithm"), ("all", "all fields")):
         d = adh.get(k, {})
         rows.append(f"{lab} & {d.get('n', 0)} & {f(d.get('own'), pct=True)} & {f(d.get('chance'), pct=True)} & "
-                    f"{f(d.get('lift'))} & {f(d.get('p'), 3)} \\\\")
+                    f"{f(d.get('lift'))} & ${fp(d.get('p')).replace('= ', '')}$ \\\\")
     return ("\\begin{table}\\centering\\caption{Does the executor's first code implement the plan it received? "
-            "Informative cases only (plans differ in the field).}\\label{tab:adherence}\n\\scriptsize\n"
+            "Informative draft--field cases only (plans differ in the field); chance = mean over the plans of all planners for "
+            "the split, the received one included (conservative). $p$: 1000 permutations.}\\label{tab:adherence}\n\\scriptsize\n"
             "\\begin{tabular}{lrrrrr}\nfield & $n$ & own plan & chance & lift & $p$ \\\\ \\hline\n" + "\n".join(rows)
             + "\n\\end{tabular}\n\\end{table}\n")
 
@@ -126,28 +138,41 @@ def executor_table(a: dict) -> str:
         d = next((v for k, v in fl.items() if k.replace(":", "_").replace("-", "_").replace("+", "_") == c), {})
         sh = d.get("group_shares", {})
         g = lambda k: f(sh.get(k, 0 if sh else None), pct=True)
-        rows.append(" & ".join([name(c), pci("s0", c), pci("iter_ok", c), f(d.get("repair_rate"), pct=True),
+        cost = a.get("cost_per_successful_pipeline", {}).get(c, {}).get("seconds")
+        rows.append(" & ".join([name(c), pci("s0", c), pci("iter_ok", c), f"{cost / 60:.0f}" if cost else "--", f(d.get("repair_rate"), pct=True),
                                 g("ok"), g("duplicate"), g("contract"), g("harness_rule"), g("execution")]) + " \\\\")
     return ("\\begin{table}\\centering\\caption{Executors. S0 and working iterations: mean over the five model planners "
-            "with a bootstrap interval over datasets (6 clusters, indicative). Right part, exploratory and defined after "
+            "with a bootstrap interval over datasets (6 clusters, indicative); min/pipe = loop wall-clock minutes per run with an "
+            "evaluated pipeline (shared GPU). Right part, exploratory and defined after "
             "inspecting the data, pooled over execution attempts: repaired = iterations whose failed first attempt was fixed "
             "by a later attempt; outcome shares: ok, duplicate of earlier code, contract (no code, missing section markers), "
             "harness rule (static leakage check), execution (crash on a small sample, undefined names, syntax, timeout).}"
             "\\label{tab:executors}\n\\scriptsize\n\\setlength{\\tabcolsep}{3pt}\n"
-            "\\resizebox{\\linewidth}{!}{\\begin{tabular}{lllrrrrrr}\nexecutor & S0 & working & repaired & ok & dup. & contract & rule & exec. "
+            "\\resizebox{\\linewidth}{!}{\\begin{tabular}{lllrrrrrrr}\nexecutor & S0 & working & min/pipe & repaired & ok & dup. & contract & rule & exec. "
             "\\\\ \\hline\n" + "\n".join(rows) + "\n\\end{tabular}}\n\\end{table}\n")
 
 
-def sensitivity_numbers(a: dict, sens: dict | None, parser: dict | None = None) -> str:
-    """North z parserem sprzed poprawki (protokół §9 w. 4) obok analizy głównej; odzyski parsera na wykonawcę."""
-    out = [macro("PHolmHOneOld", fp(((sens or {}).get("primary", {}).get("holm") or {}).get("H1 wykonawca -> S0")))]
+def sensitivity_numbers(a: dict, sens: dict | None, parser: dict | None = None, base: dict | None = None) -> str:
+    """North z parserem sprzed poprawki (protokół §9 w. 4) obok tej samej rundy po poprawce; odzyski parsera na wykonawcę.
+
+    Runda 2 szła już z nowym parserem, więc porównanie przed/po liczy się na rundzie 1: `sens` to analiza katalogu main
+    ograniczona do rundy 1, `base` to analiza main_merged rundy 1 (domyślnie `a`, gdy jest tylko jedna runda)."""
+    if base is None:
+        if sens and len(a.get("complete_datasets", [])) > len(sens.get("complete_datasets", [])):
+            raise SystemExit("analiza główna ma więcej podziałów niż wrażliwość: podaj --sensitivity-base z tej samej rundy")
+        base = a
+    if sens and sorted(sens.get("complete_datasets", [])) != sorted(base.get("complete_datasets", [])):
+        raise SystemExit("--sensitivity i --sensitivity-base mają różne podziały")
+    h1 = "H1 wykonawca -> S0"
+    out = [macro("PHolmHOneOld", fp(((sens or {}).get("primary", {}).get("holm") or {}).get(h1))),
+           macro("PHolmHOneNew", fp((base.get("primary", {}).get("holm") or {}).get(h1)))]
     rec = {k: v.get("recovered", 0) for k, v in (parser or {}).items()}
     north = next((v for k, v in rec.items() if k.startswith("north")), None)
     others = [v for k, v in rec.items() if not k.startswith("north")]
     out += [macro("ParserRecNorth", north if north is not None else "--"),
             macro("ParserErrNorth", next((v["parse_errors"] for k, v in (parser or {}).items() if k.startswith("north")), "--")),
             macro("ParserRecOthersMax", max(others) if others else "--")]
-    for tag, src in (("Main", a), ("Old", sens or {})):
+    for tag, src in (("Main", base), ("Old", sens or {})):
         for metric, m in (("s0", "SZero"), ("iter_ok", "Work")):
             v = next((x for c, x in coder_means(src, metric).items() if c.startswith("north")), None)
             out.append(macro(f"North{m}{tag}", f(v, pct=True)))
@@ -211,13 +236,15 @@ def main() -> None:
     ap.add_argument("--md", type=Path, required=True)
     ap.add_argument("--sensitivity", type=Path, help="analysis.json katalogu main (North ze starym parserem)")
     ap.add_argument("--parser", type=Path, help="parser_recoveries.json")
+    ap.add_argument("--sensitivity-base", type=Path, help="analysis.json main_merged z tej samej rundy co --sensitivity")
     args = ap.parse_args()
     a = json.loads(args.analysis.read_text(encoding="utf-8"))
     g = args.paper / "generated"
     g.mkdir(parents=True, exist_ok=True)
     sens = json.loads(args.sensitivity.read_text(encoding="utf-8")) if args.sensitivity else None
     parser = json.loads(args.parser.read_text(encoding="utf-8")) if args.parser else None
-    (g / "numbers.tex").write_text(numbers(a) + sensitivity_numbers(a, sens, parser), encoding="utf-8")
+    base = json.loads(args.sensitivity_base.read_text(encoding="utf-8")) if args.sensitivity_base else None
+    (g / "numbers.tex").write_text(numbers(a) + sensitivity_numbers(a, sens, parser, base), encoding="utf-8")
     (g / "tab_executors.tex").write_text(executor_table(a), encoding="utf-8")
     (g / "tab_pairs.tex").write_text(pair_table(a, "delta_probe", "Balanced accuracy on held-out data minus the "
                                                 "LLM-free probe, per planner--executor pair (diagonal: one model in all roles). "
