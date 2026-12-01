@@ -179,6 +179,57 @@ def sensitivity_numbers(a: dict, sens: dict | None, parser: dict | None = None, 
     return "\n".join(out) + "\n"
 
 
+def results_figure(a: dict, path: Path) -> bool:
+    """Rys. 2: (a) zgodność kodu z planem wobec poziomu przypadku, (b) wykonawcy: pierwsza próba i działające iteracje."""
+    adh, ci = a.get("adherence", {}), a.get("coder_ci", {})
+    if not adh or not ci:
+        return False
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    blue, orange, ink, ink2 = "#257de0", "#f47230", "#191919", "#666666"
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": ink2, "axes.labelcolor": ink, "xtick.color": ink2,
+                         "ytick.color": ink2, "axes.spines.top": False, "axes.spines.right": False})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(6.6, 2.6), gridspec_kw={"width_ratios": [1, 1.35]})
+    fields = [("scaler_ok", "scaling"), ("drop_ok", "dropped\ncolumns"), ("algo_ok", "first\nalgorithm")]
+    x, w = np.arange(len(fields)), 0.36
+    own = [100 * adh[k]["own"] for k, _ in fields]
+    ch = [100 * adh[k]["chance"] for k, _ in fields]
+    ax1.bar(x - w / 2 - 0.01, own, w, color=blue, label="plan it received")
+    ax1.bar(x + w / 2 + 0.01, ch, w, color=orange, label="any plan (chance)")
+    for xi, v in zip(x - w / 2, own):
+        ax1.text(xi, v + 2, f"{v:.0f}", ha="center", va="bottom", fontsize=7, color=ink)
+    ax1.set_xticks(x, [l for _, l in fields])
+    ax1.set_ylim(0, 108)
+    ax1.set_yticks(range(0, 101, 20))
+    ax1.set_ylabel("% of cases the code matches")
+    ax1.yaxis.grid(True, color="#e6e6e6", lw=0.6)
+    ax1.set_axisbelow(True)
+    ax1.legend(frameon=False, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.27), ncol=2, handlelength=1)
+    ax1.set_title("(a) Does the code follow the plan?", fontsize=8, loc="left", color=ink)
+    coders = sorted(ci["iter_ok"], key=lambda c: ci["iter_ok"][c]["mean"])
+    y = np.arange(len(coders))
+    for k, (metric, col, lab, dy) in enumerate((("s0", orange, "first attempt works", -0.13),
+                                                ("iter_ok", blue, "rounds with working code", 0.13))):
+        m = [100 * ci[metric][c]["mean"] for c in coders]
+        lo = [100 * ci[metric][c]["ci"][0] for c in coders]
+        hi = [100 * ci[metric][c]["ci"][1] for c in coders]
+        ax2.hlines(y + dy, lo, hi, color=col, lw=2, alpha=0.45)
+        ax2.plot(m, y + dy, "o", ms=5, color=col, mec="white", mew=1, label=lab)
+    ax2.set_yticks(y, [name(c) for c in coders])
+    ax2.set_xlim(0, 100)
+    ax2.set_xlabel("%  (dot: mean, line: 95% interval over datasets)", fontsize=7)
+    ax2.xaxis.grid(True, color="#e6e6e6", lw=0.6)
+    ax2.set_axisbelow(True)
+    ax2.legend(frameon=False, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.27), ncol=2, handlelength=1)
+    ax2.set_title("(b) Executors", fontsize=8, loc="left", color=ink)
+    fig.tight_layout(w_pad=1.5)
+    fig.savefig(path)
+    plt.close(fig)
+    return True
+
+
 def heatmap(a: dict, path: Path) -> bool:
     pairs = a.get("pairs", {})
     if not pairs:
@@ -252,6 +303,7 @@ def main() -> None:
                                                 "tab:pairs", False), encoding="utf-8")
     (g / "tab_adherence.tex").write_text(adherence_table(a), encoding="utf-8")
     heatmap(a, g / "fig_pairs.pdf")
+    results_figure(a, g / "fig_results.pdf")
     args.md.write_text(markdown(a), encoding="utf-8")
     print("zapisano", g, args.md)
 
