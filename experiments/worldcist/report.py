@@ -130,25 +130,21 @@ def coder_means(a: dict, metric: str) -> dict:
 def executor_table(a: dict) -> str:
     """Wykonawcy: sukces, naprawa przez debuggera, rozkład porażek prób wykonania (eksploracyjnie)."""
     s0, it, fl = coder_means(a, "s0"), coder_means(a, "iter_ok"), a.get("failures", {})
-    ci = a.get("coder_ci", {})
-    pci = lambda y, c: (lambda d: f"{f(d['mean'], pct=True)} [{f(d['ci'][0], pct=True)}--{f(d['ci'][1], pct=True)}]"
-                        if d else f(None))(ci.get(y, {}).get(c))
     rows = []
     for c in sorted(s0, key=lambda c: -it.get(c, 0)):
         d = next((v for k, v in fl.items() if k.replace(":", "_").replace("-", "_").replace("+", "_") == c), {})
         sh = d.get("group_shares", {})
         g = lambda k: f(sh.get(k, 0 if sh else None), pct=True)
         cost = a.get("cost_per_successful_pipeline", {}).get(c, {}).get("seconds")
-        rows.append(" & ".join([name(c), pci("s0", c), pci("iter_ok", c), f"{cost / 60:.0f}" if cost else "--", f(d.get("repair_rate"), pct=True),
+        rows.append(" & ".join([name(c), f"{cost / 60:.0f}" if cost else "--", f(d.get("repair_rate"), pct=True),
                                 g("ok"), g("duplicate"), g("contract"), g("harness_rule"), g("execution")]) + " \\\\")
-    return ("\\begin{table}\\centering\\caption{Executors. S0 and working iterations: mean over the five model planners "
-            "with a bootstrap interval over datasets (6 clusters, indicative); min/pipe = loop wall-clock minutes per run with an "
+    return ("\\begin{table}\\centering\\caption{Executors (success rates with intervals: Fig.~\\ref{fig:results}b). min/pipe = loop wall-clock minutes per run with an "
             "evaluated pipeline (shared GPU). Right part, exploratory and defined after "
             "inspecting the data, pooled over execution attempts: repaired = iterations whose failed first attempt was fixed "
             "by a later attempt; outcome shares: ok, duplicate of earlier code, contract (no code, missing section markers), "
             "harness rule (static leakage check), execution (crash on a small sample, undefined names, syntax, timeout).}"
             "\\label{tab:executors}\n\\scriptsize\n\\setlength{\\tabcolsep}{3pt}\n"
-            "\\resizebox{\\linewidth}{!}{\\begin{tabular}{lllrrrrrrr}\nexecutor & S0 & working & min/pipe & repaired & ok & dup. & contract & rule & exec. "
+            "\\resizebox{\\linewidth}{!}{\\begin{tabular}{lrrrrrrr}\nexecutor & min/pipe & repaired & ok & dup. & contract & rule & exec. "
             "\\\\ \\hline\n" + "\n".join(rows) + "\n\\end{tabular}}\n\\end{table}\n")
 
 
@@ -197,7 +193,7 @@ def results_figure(a: dict, path: Path) -> bool:
     own = [100 * adh[k]["own"] for k, _ in fields]
     ch = [100 * adh[k]["chance"] for k, _ in fields]
     ax1.bar(x - w / 2 - 0.01, own, w, color=blue, label="plan it received")
-    ax1.bar(x + w / 2 + 0.01, ch, w, color=orange, label="any plan (chance)")
+    ax1.bar(x + w / 2 + 0.01, ch, w, color="#b3b3b3", label="all planners' plans (chance)")
     for xi, v in zip(x - w / 2, own):
         ax1.text(xi, v + 2, f"{v:.0f}", ha="center", va="bottom", fontsize=7, color=ink)
     ax1.set_xticks(x, [l for _, l in fields])
@@ -210,7 +206,7 @@ def results_figure(a: dict, path: Path) -> bool:
     ax1.set_title("(a) Does the code follow the plan?", fontsize=8, loc="left", color=ink)
     coders = sorted(ci["iter_ok"], key=lambda c: ci["iter_ok"][c]["mean"])
     y = np.arange(len(coders))
-    for k, (metric, col, lab, dy) in enumerate((("s0", orange, "first attempt works", -0.13),
+    for k, (metric, col, lab, dy) in enumerate((("s0", orange, "run's first script works", -0.13),
                                                 ("iter_ok", blue, "rounds with working code", 0.13))):
         m = [100 * ci[metric][c]["mean"] for c in coders]
         lo = [100 * ci[metric][c]["ci"][0] for c in coders]
@@ -219,10 +215,10 @@ def results_figure(a: dict, path: Path) -> bool:
         ax2.plot(m, y + dy, "o", ms=5, color=col, mec="white", mew=1, label=lab)
     ax2.set_yticks(y, [name(c) for c in coders])
     ax2.set_xlim(0, 100)
-    ax2.set_xlabel("%  (dot: mean, line: 95% interval over datasets)", fontsize=7)
+    ax2.set_xlabel("%  (dot: mean, line: bootstrap interval over datasets)", fontsize=7)
     ax2.xaxis.grid(True, color="#e6e6e6", lw=0.6)
     ax2.set_axisbelow(True)
-    ax2.legend(frameon=False, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.27), ncol=2, handlelength=1)
+    ax2.legend(frameon=False, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.27), ncol=2, columnspacing=0.8, handlelength=1)
     ax2.set_title("(b) Executors", fontsize=8, loc="left", color=ink)
     fig.tight_layout(w_pad=1.5)
     fig.savefig(path)
