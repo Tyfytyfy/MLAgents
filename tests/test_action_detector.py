@@ -1,4 +1,4 @@
-"""Detektor akcji na AST: przypadki, w których regexy się myliły (docs/worldcist/weryfikacja_akcji_probka.md)."""
+"""Detektor akcji na AST: przypadki, w których regexy się myliły (par_automation/weryfikacja_akcji_probka.md)."""
 from mlagents.control.action_detector import detect_actions
 
 BASE = """

@@ -1,6 +1,6 @@
 """Detektor wykonanych akcji na drzewie składni (AST), następca regexów z `strategy_contract.executed_actions`.
 
-Po co: weryfikacja na prawdziwych diffach (docs/worldcist/architektura_ifac_vs_teraz.md, część 4) pokazała, że regexy
+Po co: weryfikacja na prawdziwych diffach (par_automation/architektura_ifac_vs_teraz.md, część 4) pokazała, że regexy
 mylą się w około połowie przypadków „akcji nie wykonano”. Przyczyny i odpowiedź tutaj:
 
 - nazwy klas liczone w całym pliku, także w importach  → liczymy tylko klasy faktycznie TWORZONE (wywołania);

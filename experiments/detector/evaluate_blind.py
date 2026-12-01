@@ -3,8 +3,8 @@
 Wejście: klucz próbki (rundy z wynikami obu detektorów) i pliki JSON Lines z ocenami {"id", "requested_done", "actions"}.
 Wynik: zgodność co do wykonania zamówionej akcji, zgodność całego zbioru akcji, precyzja i czułość dla każdej akcji.
 
-  python -m experiments.detector.evaluate_blind --key results/worldcist_r2/slepa_probka_klucz.json \
-      --labels results/worldcist_r2/blind_A_labels.jsonl results/worldcist_r2/blind_B_labels.jsonl
+  python -m experiments.detector.evaluate_blind --key par_automation/dane/slepa_probka_klucz.json \
+      --labels par_automation/dane/blind_A_labels.jsonl par_automation/dane/blind_B_labels.jsonl
 """
 import argparse
 import json
