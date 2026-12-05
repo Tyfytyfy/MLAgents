@@ -74,6 +74,17 @@ def numbers(a: dict) -> str:
     mix = a.get("mixing", {}).get("delta_probe", {})
     out += [macro("MixDiff", f(mix.get("diff"), 3)), macro("MixP", f(mix.get("p"), 3)),
             macro("MixPos", f"{mix.get('bases_positive', '--')}/{mix.get('bases', '--')}")]
+    # treść planu w iteracji 0 (plan_content_it0, eksploracyjnie, dodane 5.12)
+    pc = a.get("plan_content_it0", {})
+    for y, tag in (("s0", "SZero"), ("s1", "SOne"), ("bal_acc_it0", "Bal")):
+        t = pc.get("between_plans", {}).get(y, {})
+        out += [macro(f"ItZero{tag}Range", f(t.get("range"), 3)), macro(f"ItZero{tag}NullHi", f(t.get("null_p95"), 3)),
+                macro(f"ItZero{tag}P", f(t.get("p"), 2)), macro(f"ItZero{tag}Bases", t.get("bases", "--"))]
+    for ctrl, ct in (("none", "None"), ("default", "Rule")):
+        for y, tag in (("s1", "SOne"), ("bal_acc", "Bal")):
+            d = pc.get(f"model_minus_{ctrl}", {}).get(y, {})
+            out += [macro(f"ItZero{ct}{tag}Diff", f(d.get("diff"), 3)), macro(f"ItZero{ct}{tag}P", f(d.get("p"), 2)),
+                    macro(f"ItZero{ct}{tag}Pos", f"{d.get('bases_positive', '--')}/{d.get('bases', '--')}")]
     mw = a.get("mixing", {}).get("iter_ok", {})
     out += [macro("MixWorkDiff", f(mw.get("diff"), 3)), macro("MixWorkP", f(mw.get("p"), 2)),
             macro("MixWorkPos", f"{mw.get('bases_positive', '--')}/{mw.get('bases', '--')}")]

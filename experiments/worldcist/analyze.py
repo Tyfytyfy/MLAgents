@@ -93,6 +93,40 @@ def it0_vs_controls(loops: pd.DataFrame, orders: pd.DataFrame) -> dict:
     return out
 
 
+def plan_content_it0(loops: pd.DataFrame, orders: pd.DataFrame) -> dict:
+    """Treść planu w iteracji 0, zanim wykonawca cokolwiek przeplanuje (najczystszy test treści planu; dodane 5.12,
+    po danych, więc eksploracyjnie).
+
+    (a) Między planami modeli: test planisty (ten sam co H1, rozstęp średnich) na S0, S1 i jakości działającego kodu
+        iteracji 0, bez nieudanych planów, żeby mierzyć treść poprawnego planu, a nie porażkę planisty.
+    (b) Plan modelu wobec kontroli (brak planu, plan z reguł): różnica na (zbiór bazowy, wykonawca), uśredniona
+        w zbiorze bazowym; permutacja znaków po zbiorach (najmniejsze p = 2/64). Jakość tylko z działającego kodu,
+        po obu stronach ta sama reguła (jak it0_vs_controls); osobno odsetek przebiegów z działającym kodem (S1)."""
+    ok = loops[~loops.plan_failed]
+    out = {"between_plans": {y: factor_test(ok, "planner", y) for y in ("s0", "s1", "bal_acc_it0")}}
+    if orders.empty:
+        return out
+    orders = orders[orders.dataset.isin(set(loops.dataset))].assign(
+        bal_acc_ok=lambda d: d.bal_acc.where(d.s2 == 1))
+    model = {"s1": cells(ok, "s1").groupby(["base", "coder"]).s1.mean(),
+             "bal_acc": cells(ok, "bal_acc_it0").groupby(["base", "coder"]).bal_acc_it0.mean()}
+    for ctrl, g in orders.groupby("planner"):
+        ctl = {"s1": cells(g, "s1").groupby(["base", "coder"]).s1.mean(),
+               "bal_acc": cells(g, "bal_acc_ok").groupby(["base", "coder"]).bal_acc_ok.mean()}
+        res = {}
+        for y in ("s1", "bal_acc"):
+            d = (model[y] - ctl[y]).dropna().groupby(level="base").mean()
+            if len(d) < 2:
+                res[y] = {"diff": None, "p": None}
+                continue
+            x = d.values
+            signs = np.array(list(itertools.product([1, -1], repeat=len(x))))
+            res[y] = {"diff": float(x.mean()), "p": float((np.abs((signs * x).mean(1)) >= abs(x.mean()) - 1e-12).mean()),
+                      "bases_positive": int((x > 0).sum()), "bases": len(x)}
+        out[f"model_minus_{ctrl}"] = res
+    return out
+
+
 def complete_datasets(df: pd.DataFrame) -> list[str]:
     """Zbiory__podziały z kompletem par planista x wykonawca; niepełne nie wchodzą do porównań."""
     if df.empty:
@@ -485,6 +519,7 @@ def analyze(plans, meta, loops, orders, events) -> dict:
         res["cost_per_successful_pipeline"] = {c: {"seconds": float(g.seconds.sum() / max(1, (g.s2 == 1).sum()))}
                                                for c, g in full.groupby("coder")}
         res["it0_vs_controls"] = it0_vs_controls(full, orders)
+        res["plan_content_it0"] = plan_content_it0(full, orders)
         res["holdout_categories"] = full.holdout_category.fillna("bez kodu").value_counts().to_dict()
         res["violations"] = {"true": int((full.violation == True).sum()), "undetermined": int((full.has_code & full.evaluated & full.holdout_category.eq("ok") & full.violation.isna()).sum())}  # noqa: E712
         res["crashes"] = full.crash_role.dropna().value_counts().to_dict()
