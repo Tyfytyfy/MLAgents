@@ -17,3 +17,4 @@ w `par_automation/` i `docs/worldcist/` dało się odtworzyć. Pisane pod układ
 | `wc_rerun.py` | detektor AST na rundach z `compliance_log.jsonl` (North fold 1 z powtórki) |
 | `wc_thacc.py` | przyrost accuracy dla akcji Thompsona, krzywe w rundach (`thompson_accuracy.json`) |
 | `wc_action_detector.py` | kopia detektora AST + przebieg po wszystkich rundach (`detektor_ast_rundy.json`); wersja kanoniczna: `mlagents/control/action_detector.py` |
+| `wc_tokens.py` | tokeny wykonawcy na udany potok (`docs/worldcist/uzupelnienia_5_12.md`) |
