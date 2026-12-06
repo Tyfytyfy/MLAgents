@@ -15,7 +15,8 @@ from mlagents.llm import get_llm
 
 from mlagents.agents.debugger_agent import extract_message_data
 from mlagents.paths import AGENT_SOLUTIONS_DIR, RESULTS_DIR
-from mlagents.control.compliance_log import LOG_NAME as COMPLIANCE_LOG, append_jsonl, log_generation
+from mlagents.control.compliance_log import LOG_NAME as COMPLIANCE_LOG, append_jsonl, log_generation, saved_code
+from mlagents.control.enf import ENF_LOG, enf_check
 
 # Wynik kazdej proby na dysku (stan LangGraph ginie po przebiegu): zrodlo p i epsilon z Tw.2
 TRIAL_LOG = "trial_log.jsonl"
@@ -239,14 +240,33 @@ def code_executor_agent_node(state: MLState) -> MLState:
     # sterownika. Zmierzone: gdy wykonawca ignoruje akcje, wszystkie ramiona maja ten sam
     # rozklad nagrody i Thompson nie rozni sie od losowania (p=0,70). Wymuszenie
     # (ponowna generacja z informacja zwrotna) to osobna flaga, bo kosztuje wywolania LLM.
+    # Ramie ENF (contract_detector="ast"): odrzucanie robi detektor AST ponizej; contract_ok liczony jak w kontroli
+    # (regex, nie scisle), bo od niego zalezy aktualizacja sterownika - jedyna roznica ramion to odrzucanie kodu.
+    _enf_ast = state.get("contract_detector") == "ast"
     contract_ok, contract_reason = (check_contract(change_focus, poprzedni_kod, generated_code,
-                                                   strict=bool(state.get("enforce_contract")))
+                                                   strict=bool(state.get("enforce_contract")) and not _enf_ast)
                                     if change_focus else (None, ""))
     if contract_ok is False:
         print(f"KONTRAKT: akcja '{change_focus}' NIE odzwierciedlona w kodzie - {contract_reason[:120]}")
 
-    if change_focus and state.get("enforce_contract", False):
+    if change_focus and state.get("enforce_contract", False) and _enf_ast:
+        # Wymuszenie tylko na kodzie z generatora; naprawy debuggera przechodza (protokol §6.1).
+        _ostatni_gen = next((d for d in (extract_message_data(m) or {} for m in reversed(messages))
+                             if d and d.get("type") == "code_generation"), {})
+        _z_debuggera = _ostatni_gen.get("source") == "debugger"
+        _best_it = (state.get("current_best_solution") or {}).get("iteration")
+        _lider = saved_code(SOLUTIONS_DIR, _best_it) if _best_it is not None else None
+        ok, _d, powod = (None, None, "") if _z_debuggera else enf_check(change_focus, _lider, generated_code)
+        append_jsonl(os.path.join(SOLUTIONS_DIR, ENF_LOG), {
+            "iteration": current_iteration, "revision": revision, "requested": change_focus,
+            "leader_iteration": _best_it, "source": "debugger" if _z_debuggera else "generator",
+            "D": _d, "accepted": ok, "attempt": proby_kontraktu,
+            "rejected": ok is False and proby_kontraktu < max_prob_kontraktu})
+        if ok is None:
+            ok = True       # brak rozstrzygniecia: bez odrzucenia
+    elif change_focus and state.get("enforce_contract", False):
         ok, powod = contract_ok, contract_reason
+    if change_focus and state.get("enforce_contract", False):
         if not ok and proby_kontraktu < max_prob_kontraktu:
             proby_kontraktu += 1
             sek = STRATEGY_SECTION.get(change_focus, "FEATURE_ENGINEERING")

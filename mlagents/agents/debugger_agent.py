@@ -389,7 +389,8 @@ Return format:
         generated_code=parsed_result["generated_code"],
         pipeline_code=parsed_result["generated_code"],
         model_code="",
-        hyperparameters={}
+        hyperparameters={},
+        source="debugger",      # ramie ENF: naprawy debuggera nie sa wymuszane (par_automation/protokol_v2.md §6.1)
     )
 
     existing_messages = state.get("messages", [])
