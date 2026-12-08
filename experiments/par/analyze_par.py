@@ -67,6 +67,9 @@ def extract_run(row: dict, run_dir: Path, tag: str) -> tuple[dict, list]:
     for r in comp:
         if r.get("iteration", 0) >= 1:
             last[r["iteration"]] = r          # ostatnia rewizja iteracji
+    enf_by_it = defaultdict(list)
+    for e in row.get("enf") or []:
+        enf_by_it[e.get("iteration")].append(e)
     rounds = []
     no_leader = missing = 0
     for it, r in sorted(last.items()):
@@ -90,7 +93,8 @@ def extract_run(row: dict, run_dir: Path, tag: str) -> tuple[dict, list]:
                        "executed": (req in d) if d is not None else None,
                        "clean_strict": (d == {req}) if d is not None else None,
                        "clean_narrow": is_clean_narrow(req, d),
-                       "duplicate": bool(r.get("duplicate")), "I_sek": sek, "I_lin": lin})
+                       "duplicate": bool(r.get("duplicate")), "I_sek": sek, "I_lin": lin,
+                       **enf_round(req, enf_by_it.get(it, []))})
     it_s1 = row.get("iter_s1") or {}
     done = int(row.get("iterations_done") or 0)
     traj = defaultdict(list)
@@ -113,6 +117,30 @@ def extract_run(row: dict, run_dir: Path, tag: str) -> tuple[dict, list]:
            "req1": last.get(1, {}).get("requested"),
            "dir_sha256": _dir_sha(run_dir)}
     return run, rounds
+
+
+def enf_round(req: str, es: list) -> dict:
+    """Przepływ rundy w ENF (§3.1: także pierwszy zaakceptowany kod). Puste w kontroli."""
+    if not es:
+        return {}
+    es = sorted(es, key=lambda e: e.get("revision", 0))
+    gen = [e for e in es if e.get("source") != "debugger"]
+    first_ok = next((e for e in gen if e.get("accepted") is True), None)
+    decisive = next((e for e in gen if e.get("accepted") is True or e.get("rejected") is False), None)
+    if not gen:
+        out = "brak_decyzji_generatora"
+    elif first_ok is not None and first_ok is decisive:
+        out = f"przyjety_po_{gen.index(first_ok)}_odrzuceniach"
+    elif decisive is not None and decisive.get("accepted") is False:
+        out = "wykonany_mimo_odrzucen"
+    elif decisive is not None and decisive.get("accepted") is None:
+        out = "bez_rozstrzygniecia_D_None"
+    else:
+        out = "inne"
+    dbg = decisive is not None and any(e.get("source") == "debugger" and e.get("revision", 0) > decisive.get("revision", 0)
+                                       for e in es)
+    return {"enf_outcome": out, "enf_debugger_after": dbg, "enf_n_gen": len(gen),
+            "enf_first_ok_clean_narrow": is_clean_narrow(req, set(first_ok["D"])) if first_ok and first_ok.get("D") is not None else None}
 
 
 def _dir_sha(d: Path) -> str:
@@ -206,7 +234,7 @@ def dataset_sensitivity(values: dict) -> dict:
     pats = np.array([[1 if (i >> j) & 1 else -1 for j in range(len(m))] for i in range(2 ** len(m))])
     p = float(np.mean((pats * m).mean(1) >= m.mean() - 1e-12))
     lo, hi = t_ci(m) if len(m) > 1 else (None, None)
-    return {"n_zbiorow": len(m), "srednia": float(m.mean()), "t95": [lo, hi], "p_znakow_dokladny": p,
+    return {"n_zbiorow": len(m), "srednia": float(m.mean()), "t95": [lo, hi], "p_zmiana_znakow_srednich_dokladny": p,
             "srednie": {k: float(np.mean(v)) for k, v in values.items()}}
 
 
@@ -244,7 +272,8 @@ def family_a(runs, rounds, rng) -> dict:
             v = np.mean(a) - np.mean(b)
             d.append(v); ds[k[1]].append(v); per[k[0]].append(v)
         res[f"E1_{wersja}"] = {"n_par": len(d), "wylaczone_pary": wyl, "srednia_roznica": float(np.mean(d)),
-                               "t95": t_ci(d), "p_signflip": signflip(d, rng),
+                               "t95": t_ci(d), "dolna_t95_jednostronna": t_ci(d, one_sided=True)[0],
+                               "p_signflip": signflip(d, rng),
                                "wg_wykonawcy": {c: {"n": len(v), "srednia": float(np.mean(v))} for c, v in per.items()},
                                "zbiory": dataset_sensitivity(ds)}
     for tag in ("on", "off"):
@@ -278,6 +307,18 @@ def family_a(runs, rounds, rng) -> dict:
     res["rundy_poza_pomiarem"] = {t: {"bez_lidera": sum(R[(t, k)]["rounds_no_leader"] for k in pairs),
                                       "brak_pliku": sum(R[(t, k)]["rounds_missing_file"] for k in pairs)}
                                   for t in ("on", "off")}
+    # przepływ rund ENF (recenzent G4; §3.1 pierwszy zaakceptowany kod)
+    xs = [x for k in pairs for x in rd[("on", k)] if x["D"] is not None]
+    flow = defaultdict(lambda: [0, 0, 0])
+    for x in xs:
+        f = flow[(x.get("enf_outcome", "brak_wpisu"), bool(x.get("enf_debugger_after")))]
+        f[0] += 1; f[1] += x["clean_narrow"]; f[2] += x["executed"]
+    fa = [x for x in xs if x.get("enf_first_ok_clean_narrow") is not None]
+    res["E5_przeplyw"] = {"|".join(map(str, k)): {"n": v[0], "czysto_wasko": v[1] / v[0], "wykonana": v[2] / v[0]}
+                          for k, v in sorted(flow.items())}
+    res["E5_pierwszy_zaakceptowany"] = {"n": len(fa),
+                                        "czysto_wasko_pierwszy": float(np.mean([x["enf_first_ok_clean_narrow"] for x in fa])) if fa else None,
+                                        "czysto_wasko_ostatni": float(np.mean([x["clean_narrow"] for x in fa])) if fa else None}
     # E2 koszt
     tk = [(R[("on", k)]["tokens_in"] or 0) + (R[("on", k)]["tokens_out"] or 0)
           - (R[("off", k)]["tokens_in"] or 0) - (R[("off", k)]["tokens_out"] or 0) for k in pairs]
