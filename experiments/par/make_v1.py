@@ -172,6 +172,7 @@ def main() -> None:
     ap.add_argument("--roots", nargs=2, required=True, help="on:katalog off:katalog")
     ap.add_argument("--m-key", type=Path)
     ap.add_argument("--m-root", type=Path)
+    ap.add_argument("--m-rounds", type=Path, help="rounds.jsonl z M: bierzemy tylko rundy z wykonanym kodem (§3.1)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--retest", action="store_true")
     args = ap.parse_args()
@@ -194,8 +195,16 @@ def main() -> None:
         rng = random.Random(20261207)
         src = [("E", x) for x in sample_e(rounds, rng)]
         mk = [r for r in json.loads(args.m_key.read_text(encoding="utf-8")) if r.get("ast") is not None]
+        if args.m_rounds:
+            ok = set()
+            for l in args.m_rounds.open(encoding="utf-8"):
+                x = json.loads(l)
+                pl, cd, ds, rep_, dr = x["key"]
+                ok.add((f"main/loops/{pl}/{cd}/r{rep_}_d{dr}/{ds}", x["it"], x["rev"]))
+            mk = [r for r in mk if any((r["dir"].replace(p_, "main/"), r["it"], r["rev"]) in ok
+                                       for p_ in ("main/", "main_north2/"))]
         src += [("M", r) for r in rng.sample(mk, 30)]
-        name, title = "V1", "V1 — ślepa ocena rund (230)"
+        name, title = "V1", "V1 — ślepa ocena rund (230), wersja 2"
 
     items, key = [], []
     for s, x in src:
@@ -222,7 +231,7 @@ def main() -> None:
         iid = f"{pref}{ids[pos]}"
         out_items.append(dict(items[j], id=iid))
         out_key.append(dict(key[j], id=iid, pozycja=pos))
-    page = render(out_items, title, name)
+    page = render(out_items, title, name + "_w2")
     (args.out / f"{name}_arkusz.html").write_text(page, encoding="utf-8")
     kj = json.dumps(out_key, ensure_ascii=False, indent=1)
     (args.out / f"{name}_klucz.json").write_text(kj, encoding="utf-8")

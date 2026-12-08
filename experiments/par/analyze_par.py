@@ -63,10 +63,17 @@ def extract_run(row: dict, run_dir: Path, tag: str) -> tuple[dict, list]:
     cpath = run_dir / "compliance_log.jsonl"
     if cpath.exists():
         comp = [json.loads(l) for l in cpath.open(encoding="utf-8")]
-    last = {}
+    executed = set()                          # (iteracja, rewizja) kodu, który został wykonany
+    tpath = run_dir / "trial_log.jsonl"
+    if tpath.exists():
+        executed = {(t.get("iteration"), t.get("revision")) for t in map(json.loads, tpath.open(encoding="utf-8"))}
+    last, reqs = {}, {}
     for r in comp:
         if r.get("iteration", 0) >= 1:
-            last[r["iteration"]] = r          # ostatnia rewizja iteracji
+            reqs[r["iteration"]] = r
+            if (r["iteration"], r.get("revision")) in executed:
+                last[r["iteration"]] = r      # ostatni WYKONANY kod iteracji (§3.1); duplikaty i odrzucone bez wykonania pomijamy
+    no_exec = sum(1 for it, r in reqs.items() if it not in last and r.get("requested"))
     enf_by_it = defaultdict(list)
     for e in row.get("enf") or []:
         enf_by_it[e.get("iteration")].append(e)
@@ -111,8 +118,11 @@ def extract_run(row: dict, run_dir: Path, tag: str) -> tuple[dict, list]:
            "cv_accuracy": row.get("cv_accuracy"), "attempt": row.get("attempt", 0),
            "enf_rejections": sum(1 for e in enf if e.get("rejected")),
            "enf_forced_exec": sum(1 for e in enf if e.get("accepted") is False and not e.get("rejected")),
-           "enf_decisions": len(enf), "s0": bool(row.get("s0")), "s1": bool(row.get("s1")),
-           "rounds_no_leader": no_leader, "rounds_missing_file": missing,
+           "enf_decisions": len(enf),
+           "enf_gen_entries": sum(1 for e in enf if e.get("source") != "debugger"),
+           "enf_gen_decided": sum(1 for e in enf if e.get("source") != "debugger" and e.get("accepted") is not None), "s0": bool(row.get("s0")), "s1": bool(row.get("s1")),
+           "rounds_no_leader": no_leader, "rounds_missing_file": missing, "rounds_no_exec": no_exec,
+           "exec_statuses": Counter(e.get("status") for e in row.get("executions") or [] if (e.get("iteration") or 0) >= 1),
            "code0_sha": hashlib.sha256((saved_code(run_dir, 0) or "").encode()).hexdigest()[:16],
            "req1": last.get(1, {}).get("requested"),
            "dir_sha256": _dir_sha(run_dir)}
@@ -305,6 +315,7 @@ def family_a(runs, rounds, rng) -> dict:
     res["E3_wrazliwosc_bez_duplikatow"] = {"srednia_roznica": float(np.mean(d2)), "t95": t_ci(d2),
                                            "p_signflip_margines_0.10": signflip(np.array(d2) + 0.10, rng)}
     res["rundy_poza_pomiarem"] = {t: {"bez_lidera": sum(R[(t, k)]["rounds_no_leader"] for k in pairs),
+                                      "bez_wykonania": sum(R[(t, k)].get("rounds_no_exec", 0) for k in pairs),
                                       "brak_pliku": sum(R[(t, k)]["rounds_missing_file"] for k in pairs)}
                                   for t in ("on", "off")}
     # przepływ rund ENF (recenzent G4; §3.1 pierwszy zaakceptowany kod)
@@ -336,9 +347,15 @@ def family_a(runs, rounds, rng) -> dict:
     res["E4_akcje"] = {"rozklad": {t: dict(c) for t, c in act.items()}, "entropia": ent}
     # E5 odrzucenia
     on = [R[("on", k)] for k in pairs]
-    res["E5"] = {"decyzje": sum(r["enf_decisions"] for r in on), "odrzucenia": sum(r["enf_rejections"] for r in on),
-                 "wykonane_mimo": sum(r["enf_forced_exec"] for r in on),
-                 "duplikaty_rund_on": sum(x["duplicate"] for k in pairs for x in rd[("on", k)])}
+    xs_on = [x for k in pairs for x in rd[("on", k)] if x.get("enf_outcome")]
+    st = {t: sum((Counter(R[(t, k)].get("exec_statuses") or {}) for k in pairs), Counter()) for t in ("on", "off")}
+    res["E5"] = {"wpisy_generatora": sum(r.get("enf_gen_entries", 0) for r in on),
+                 "rozstrzygniecia_generatora": sum(r.get("enf_gen_decided", 0) for r in on),
+                 "odrzucenia": sum(r["enf_rejections"] for r in on),
+                 "rundy_z_odrzuceniem": sum(1 for x in xs_on if x["enf_n_gen"] > 1 or x["enf_outcome"] == "wykonany_mimo_odrzucen"),
+                 "rundy_wg_wyniku": dict(Counter(x["enf_outcome"] for x in xs_on)),
+                 "statusy_wykonan_rund_1_7": {t: dict(c) for t, c in st.items()},
+                 "uwaga": "rundy z D != None; duplikaty ze statusów wykonań (duplicate*), nie z flagi compliance_log"}
     return res
 
 
@@ -499,9 +516,11 @@ def holdout_pairs(runs, paths: dict) -> dict:
             r = json.loads(l)
             h[(tag, r["key"][1], r["key"][2], r["key"][4])] = r
     keys = sorted({(r["coder"], r["dataset"], r["draw"]) for r in runs if not r.get("plan_failed")})
-    d = [h[("on", *k)]["accuracy"] - h[("off", *k)]["accuracy"] for k in keys
-         if h.get(("on", *k), {}).get("holdout_ok") and h.get(("off", *k), {}).get("holdout_ok")]
-    out = {"n_par": len(d), "srednia_roznica": float(np.mean(d)), "t95": t_ci(d)}
+    ok = [k for k in keys if h.get(("on", *k), {}).get("holdout_ok") and h.get(("off", *k), {}).get("holdout_ok")]
+    out = {"n_par": len(ok)}
+    for m in ("accuracy", "balanced_accuracy"):
+        d = [h[("on", *k)][m] - h[("off", *k)][m] for k in ok]
+        out[m] = {"srednia_roznica": float(np.mean(d)), "t95": t_ci(d)}
     for tag in paths:
         rs = [v for k, v in h.items() if k[0] == tag]
         out[tag] = {"n": len(rs), "kategorie": dict(Counter(r["category"] for r in rs)),
@@ -545,6 +564,19 @@ def a1(runs, rng, nboot=2000) -> dict:
             t2[x, y, z] += 1
     t1b = t2.sum(0)        # rząd 1 na przejściach od rundy 3
     lr2 = 2 * (_ll(t2.reshape(4, 2)) - _ll(t1b))
+    def stats_of(ss):
+        tt, aa, bb = _markov(ss)
+        q2 = np.zeros((2, 2, 2))
+        for s_ in ss:
+            for x, y_, z in zip(s_, s_[1:], s_[2:]):
+                q2[x, y_, z] += 1
+        return 2 * (_ll(tt) - _ll(tt.sum(0))), 2 * (_ll(q2.reshape(4, 2)) - _ll(q2.sum(0))), 1 - aa - bb
+    obs = stats_of(seqs)
+    null = np.array([stats_of([list(rng.permutation(s_)) for s_ in seqs]) for _ in range(nboot)])
+    perm = {"p_rzad1_perm_w_przebiegu": float((1 + np.sum(null[:, 0] >= obs[0] - 1e-9)) / (nboot + 1)),
+            "p_rzad2_perm_w_przebiegu": float((1 + np.sum(null[:, 1] >= obs[1] - 1e-9)) / (nboot + 1)),
+            "trwalosc_H0_srednia": float(np.nanmean(null[:, 2])),
+            "trwalosc_nadwyzka": float(obs[2] - np.nanmean(null[:, 2]))}
     boot = []
     for _ in range(nboot):
         s = [seqs[i] for i in rng.integers(0, len(seqs), len(seqs))]
@@ -553,9 +585,10 @@ def a1(runs, rng, nboot=2000) -> dict:
     return {"przebiegi": len(seqs), "przejscia": t.tolist(), "a_P(nie->dziala)": a, "b_P(dziala->nie)": b,
             "trwalosc_1-a-b": 1 - a - b, "trwalosc_boot95": [float(np.nanpercentile(boot, 2.5)), float(np.nanpercentile(boot, 97.5))],
             "MTTF_rund": 1 / b if b else None, "MTTR_rund": 1 / a if a else None,
-            "LR_rzad1_vs_niezaleznosc": 2 * (ll1 - ll0), "p_rzad1": float(stats.chi2.sf(2 * (ll1 - ll0), 1)),
-            "LR_rzad2_vs_rzad1": float(lr2), "p_rzad2": float(stats.chi2.sf(lr2, 2)),
-            "uwaga": "cenzura przy horyzoncie 7 rund; p eksploracyjne"}
+            "LR_rzad1_vs_niezaleznosc": 2 * (ll1 - ll0), "p_rzad1_chi2": float(stats.chi2.sf(2 * (ll1 - ll0), 1)),
+            "LR_rzad2_vs_rzad1": float(lr2), "p_rzad2_chi2": float(stats.chi2.sf(lr2, 2)), **perm,
+            "uwaga": "p z χ² łączy przebiegi o różnej dostępności (mieszanina udaje zależność); miarodajne p z permutacji "
+                     "rund w przebiegu; MTTF/MTTR to średnie po mieszaninie; cenzura przy horyzoncie 7; eksploracyjne"}
 
 
 def _vc_balanced(rows, y):
@@ -579,7 +612,8 @@ def _vc_balanced(rows, y):
     return {"modele": A, "zbiory": B, "losowania_na_komorke": n,
             "skladowe": {k: float(v) for k, v in vc.items()},
             "udzialy": {k: float(v / tot) if tot else None for k, v in vc.items()},
-            "ICC_losowania": float(vc["losowanie"] / tot) if tot else None}
+            "udzial_losowania": float(vc["losowanie"] / tot) if tot else None,
+            "ICC_powtarzalnosci": float(1 - vc["losowanie"] / tot) if tot else None}
 
 
 def _vc_reml(rows, y):
@@ -588,13 +622,24 @@ def _vc_reml(rows, y):
     import statsmodels.formula.api as smf
     df = pd.DataFrame([{"y": float(r[y]), "m": r["coder"], "z": r["dataset"], "mz": r["coder"] + "|" + r["dataset"], "g": 1}
                        for r in rows if r.get(y) is not None])
-    fit = smf.mixedlm("y ~ 1", df, groups="g", re_formula="0",
-                      vc_formula={"model": "0 + C(m)", "zbior": "0 + C(z)", "model_x_zbior": "0 + C(mz)"}).fit(reml=True)
+    import warnings
+    mod = smf.mixedlm("y ~ 1", df, groups="g", re_formula="0",
+                      vc_formula={"model": "0 + C(m)", "zbior": "0 + C(z)", "model_x_zbior": "0 + C(mz)"})
+    fits = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for meth in ("lbfgs", "powell", "nm", "bfgs"):
+            try:
+                fits.append(mod.fit(reml=True, method=[meth], maxiter=5000))
+            except Exception:
+                pass
+    fit = max(fits, key=lambda f: f.llf)
     vc = dict(zip(fit.model.exog_vc.names, map(float, fit.vcomp)))
     vc["losowanie"] = float(fit.scale)
     tot = sum(vc.values())
     return {"n": len(df), "skladowe": vc, "udzialy": {k: v / tot for k, v in vc.items()},
-            "ICC_losowania": vc["losowanie"] / tot, "zbiezne": bool(fit.converged)}
+            "udzial_losowania": vc["losowanie"] / tot, "ICC_powtarzalnosci": 1 - vc["losowanie"] / tot,
+            "zbiezne": bool(fit.converged), "llf": float(fit.llf)}
 
 
 def _kendall_w(R):
@@ -630,7 +675,9 @@ def r1(runs, rounds) -> dict:
             if min(cnt.values()) < 2:
                 out[nazwa][y] = {"brak": "za mało losowań w komórce"}
                 continue
-            out[nazwa][y] = {"momenty_zrownowazone": _vc_balanced(sub_y, y), "REML": _vc_reml(sub_y, y)}
+            zrown = len(set(cnt.values())) == 1          # momenty tylko w układzie zrównoważonym, bez obcinania
+            out[nazwa][y] = {"momenty_zrownowazone": _vc_balanced(sub_y, y) if zrown else "układ niezrównoważony",
+                             "REML": _vc_reml(sub_y, y), "komorki_n": sorted(set(cnt.values()))}
     # W Kendalla: ranking modeli według średniego iter_ok₁₋₇ na wspólnych zbiorach, sędziowie = losowania
     draws = sorted({r["draw"] for r in rs})
     models = sorted({r["coder"] for r in rs})
@@ -643,7 +690,8 @@ def r1(runs, rounds) -> dict:
     for s in ("s0", "s1"):
         cells = defaultdict(list)
         for r in runs:
-            cells[(r["coder"], r["dataset"])].append(bool(r.get(s)))
+            if not r.get("plan_failed"):          # §8 pkt 3: nieudane plany wyłączone wszędzie
+                cells[(r["coder"], r["dataset"])].append(bool(r.get(s)))
         res = {}
         for k in range(1, len(draws) + 1):
             from math import comb
