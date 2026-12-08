@@ -107,7 +107,7 @@ def extract_run(row: dict, run_dir: Path, tag: str) -> tuple[dict, list]:
            "cv_accuracy": row.get("cv_accuracy"), "attempt": row.get("attempt", 0),
            "enf_rejections": sum(1 for e in enf if e.get("rejected")),
            "enf_forced_exec": sum(1 for e in enf if e.get("accepted") is False and not e.get("rejected")),
-           "enf_decisions": len(enf),
+           "enf_decisions": len(enf), "s0": bool(row.get("s0")), "s1": bool(row.get("s1")),
            "rounds_no_leader": no_leader, "rounds_missing_file": missing,
            "code0_sha": hashlib.sha256((saved_code(run_dir, 0) or "").encode()).hexdigest()[:16],
            "req1": last.get(1, {}).get("requested"),
@@ -448,6 +448,207 @@ def cmd_stats(args) -> None:
     print(json.dumps(res, ensure_ascii=False, indent=1, default=float)[:args.print_chars])
 
 
+# ------------------------------------------------------------------------------------------------ opisy (extra)
+
+def holdout_pairs(runs, paths: dict) -> dict:
+    """E4: holdout parami (ENF − kontrola), dwustronnie; kategorie i naruszenia testu atrap w każdym ramieniu."""
+    h = {}
+    for tag, p in paths.items():
+        for l in Path(p).open(encoding="utf-8"):
+            r = json.loads(l)
+            h[(tag, r["key"][1], r["key"][2], r["key"][4])] = r
+    keys = sorted({(r["coder"], r["dataset"], r["draw"]) for r in runs if not r.get("plan_failed")})
+    d = [h[("on", *k)]["accuracy"] - h[("off", *k)]["accuracy"] for k in keys
+         if h.get(("on", *k), {}).get("holdout_ok") and h.get(("off", *k), {}).get("holdout_ok")]
+    out = {"n_par": len(d), "srednia_roznica": float(np.mean(d)), "t95": t_ci(d)}
+    for tag in paths:
+        rs = [v for k, v in h.items() if k[0] == tag]
+        out[tag] = {"n": len(rs), "kategorie": dict(Counter(r["category"] for r in rs)),
+                    "naruszenia_atrap": sum(bool(r.get("violation")) for r in rs),
+                    "accuracy_srednia": float(np.mean([r["accuracy"] for r in rs if r.get("holdout_ok")]))}
+    return out
+
+
+def _seqs(runs):
+    return [[int(r["working"][k]) for k in range(1, 8)] for r in runs if not r.get("plan_failed")]
+
+
+def _markov(seqs):
+    t = np.zeros((2, 2))
+    for s in seqs:
+        for a, b in zip(s, s[1:]):
+            t[a, b] += 1
+    b = t[1, 0] / t[1].sum() if t[1].sum() else float("nan")
+    a = t[0, 1] / t[0].sum() if t[0].sum() else float("nan")
+    return t, a, b
+
+
+def _ll(counts):
+    c = np.asarray(counts, float)
+    tot = c.sum(-1, keepdims=True)
+    m = c > 0
+    return float(np.sum(c[m] * np.log((c / np.where(tot == 0, 1, tot))[m])))
+
+
+def a1(runs, rng, nboot=2000) -> dict:
+    """A1: łańcuch Markowa rund 1–7 (działa / nie działa)."""
+    from scipy import stats
+    seqs = _seqs(runs)
+    t, a, b = _markov(seqs)
+    # rząd 0 wobec rzędu 1 na tych samych przejściach (warunkowo na pierwszej rundzie)
+    nxt = t.sum(0)
+    ll0, ll1 = _ll(nxt), _ll(t)
+    t2 = np.zeros((2, 2, 2))
+    for s in seqs:
+        for x, y, z in zip(s, s[1:], s[2:]):
+            t2[x, y, z] += 1
+    t1b = t2.sum(0)        # rząd 1 na przejściach od rundy 3
+    lr2 = 2 * (_ll(t2.reshape(4, 2)) - _ll(t1b))
+    boot = []
+    for _ in range(nboot):
+        s = [seqs[i] for i in rng.integers(0, len(seqs), len(seqs))]
+        _, aa, bb = _markov(s)
+        boot.append(1 - aa - bb)
+    return {"przebiegi": len(seqs), "przejscia": t.tolist(), "a_P(nie->dziala)": a, "b_P(dziala->nie)": b,
+            "trwalosc_1-a-b": 1 - a - b, "trwalosc_boot95": [float(np.nanpercentile(boot, 2.5)), float(np.nanpercentile(boot, 97.5))],
+            "MTTF_rund": 1 / b if b else None, "MTTR_rund": 1 / a if a else None,
+            "LR_rzad1_vs_niezaleznosc": 2 * (ll1 - ll0), "p_rzad1": float(stats.chi2.sf(2 * (ll1 - ll0), 1)),
+            "LR_rzad2_vs_rzad1": float(lr2), "p_rzad2": float(stats.chi2.sf(lr2, 2)),
+            "uwaga": "cenzura przy horyzoncie 7 rund; p eksploracyjne"}
+
+
+def _vc_balanced(rows, y):
+    """Metoda momentów, układ zrównoważony model × zbiór z powtórzeniami (losowania)."""
+    A = sorted({r["coder"] for r in rows}); B = sorted({r["dataset"] for r in rows})
+    cell = defaultdict(list)
+    for r in rows:
+        if r.get(y) is not None:
+            cell[(r["coder"], r["dataset"])].append(float(r[y]))
+    n = min(len(v) for v in cell.values())
+    X = np.array([[cell[(i, j)][:n] for j in B] for i in A])          # a × b × n
+    a, b = X.shape[:2]
+    g = X.mean(); mi = X.mean((1, 2)); mj = X.mean((0, 2)); mij = X.mean(2)
+    msa = b * n * np.sum((mi - g) ** 2) / (a - 1)
+    msb = a * n * np.sum((mj - g) ** 2) / (b - 1)
+    msab = n * np.sum((mij - mi[:, None] - mj[None, :] + g) ** 2) / ((a - 1) * (b - 1))
+    mse = np.sum((X - mij[..., None]) ** 2) / (a * b * (n - 1))
+    vc = {"model": max((msa - msab) / (b * n), 0), "zbior": max((msb - msab) / (a * n), 0),
+          "model_x_zbior": max((msab - mse) / n, 0), "losowanie": mse}
+    tot = sum(vc.values())
+    return {"modele": A, "zbiory": B, "losowania_na_komorke": n,
+            "skladowe": {k: float(v) for k, v in vc.items()},
+            "udzialy": {k: float(v / tot) if tot else None for k, v in vc.items()},
+            "ICC_losowania": float(vc["losowanie"] / tot) if tot else None}
+
+
+def _vc_reml(rows, y):
+    """REML, efekty losowe skrzyżowane model, zbiór, model × zbiór (układ niezrównoważony, bez obcinania danych)."""
+    import pandas as pd
+    import statsmodels.formula.api as smf
+    df = pd.DataFrame([{"y": float(r[y]), "m": r["coder"], "z": r["dataset"], "mz": r["coder"] + "|" + r["dataset"], "g": 1}
+                       for r in rows if r.get(y) is not None])
+    fit = smf.mixedlm("y ~ 1", df, groups="g", re_formula="0",
+                      vc_formula={"model": "0 + C(m)", "zbior": "0 + C(z)", "model_x_zbior": "0 + C(mz)"}).fit(reml=True)
+    vc = dict(zip(fit.model.exog_vc.names, map(float, fit.vcomp)))
+    vc["losowanie"] = float(fit.scale)
+    tot = sum(vc.values())
+    return {"n": len(df), "skladowe": vc, "udzialy": {k: v / tot for k, v in vc.items()},
+            "ICC_losowania": vc["losowanie"] / tot, "zbiezne": bool(fit.converged)}
+
+
+def _kendall_w(R):
+    R = np.asarray(R, float)          # m sędziów (losowania) × n obiektów (modele), rangi
+    m, n = R.shape
+    s = np.sum((R.sum(0) - m * (n + 1) / 2) ** 2)
+    return float(12 * s / (m ** 2 * (n ** 3 - n)))
+
+
+def r1(runs, rounds) -> dict:
+    """R1: powtarzalność na R, losowania 0–3."""
+    from scipy.stats import rankdata
+    runs = [r for r in runs if r["dataset"].endswith("__s0")]          # R: tylko s0
+    rounds = [x for x in rounds if x["dataset"].endswith("__s0")]
+    rs = [r for r in runs if not r.get("plan_failed")]
+    rate = defaultdict(list)
+    for x in rounds:
+        if x["D"] is not None:
+            rate[(x["coder"], x["dataset"], x["draw"])].append(x["clean_narrow"])
+    for r in rs:
+        v = rate.get((r["coder"], r["dataset"], r["draw"]))
+        r["czysto_wasko"] = float(np.mean(v)) if v else None
+    full = {(r["coder"], r["dataset"]) for r in rs}
+    out = {}
+    north_ds = {d for c, d in full if c.startswith("north")}
+    wersje = {"5_modeli_4_zbiory": [r for r in rs if r["dataset"] in north_ds],
+              "4_modele_6_zbiorow": [r for r in rs if not r["coder"].startswith("north")]}
+    for nazwa, sub in wersje.items():
+        out[nazwa] = {}
+        for y in ("iter_ok17", "cv_accuracy", "czysto_wasko"):
+            sub_y = [r for r in sub if r.get(y) is not None]
+            cnt = Counter((r["coder"], r["dataset"]) for r in sub_y)
+            if min(cnt.values()) < 2:
+                out[nazwa][y] = {"brak": "za mało losowań w komórce"}
+                continue
+            out[nazwa][y] = {"momenty_zrownowazone": _vc_balanced(sub_y, y), "REML": _vc_reml(sub_y, y)}
+    # W Kendalla: ranking modeli według średniego iter_ok₁₋₇ na wspólnych zbiorach, sędziowie = losowania
+    draws = sorted({r["draw"] for r in rs})
+    models = sorted({r["coder"] for r in rs})
+    M = [[np.mean([r["iter_ok17"] for r in rs if r["draw"] == d and r["coder"] == c and r["dataset"] in north_ds])
+          for c in models] for d in draws]
+    out["W_Kendalla_iter_ok17"] = {"modele": models, "losowania": draws,
+                                   "W": _kendall_w([rankdata(row) for row in M])}
+    # pass@k i pass^k (S0, S1) na komórkach model × zbiór, k = 1..liczba losowań
+    pk = {}
+    for s in ("s0", "s1"):
+        cells = defaultdict(list)
+        for r in runs:
+            cells[(r["coder"], r["dataset"])].append(bool(r.get(s)))
+        res = {}
+        for k in range(1, len(draws) + 1):
+            from math import comb
+            at, ca = [], []
+            for v in cells.values():
+                n, c = len(v), sum(v)
+                if n < k:
+                    continue
+                at.append(1 - comb(n - c, k) / comb(n, k))
+                ca.append(comb(c, k) / comb(n, k))
+            res[k] = {"pass@k": float(np.mean(at)), "pass^k": float(np.mean(ca))}
+        pk[s] = res
+    out["pass_k"] = pk
+    return out
+
+
+def cmd_extra(args) -> None:
+    rng = np.random.default_rng(SEED)
+    res = {}
+
+    def load(d):
+        runs, rounds = _load(Path(d), "runs.jsonl"), _load(Path(d), "rounds.jsonl")
+        for r in runs:
+            if "working" in r:
+                r["working"] = {int(k): v for k, v in r["working"].items()}
+        return runs, rounds
+    if args.e and args.holdout:
+        er, _ = load(args.e)
+        res["E4_holdout"] = holdout_pairs([r for r in er if r["tag"] == "on"],
+                                          dict(s.split(":", 1) for s in args.holdout))
+    if args.m:
+        mr, _ = load(args.m)
+        res["A1_M"] = a1(mr, rng)
+        res["A1_M_przekatna"] = a1([r for r in mr if r["key"][0] == r["key"][1]], rng)
+    if args.r:
+        rr, xr = load(args.r)
+        res["A1_R_los1-3"] = a1(rr, rng)
+        if args.r0:
+            r0, x0 = load(args.r0)
+            r0 = [r for r in r0 if r["key"][0] == r["key"][1]]
+            x0 = [x for x in x0 if x["key"][0] == x["key"][1]]
+            res["R1"] = r1(rr + r0, xr + x0)
+    Path(args.json).write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
+    print(json.dumps(res, ensure_ascii=False, indent=1, default=float)[:args.print_chars])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -463,8 +664,13 @@ def main() -> None:
     s.add_argument("--e6-ref", help="katalog extract dla R (E6)")
     s.add_argument("--json", required=True)
     s.add_argument("--print-chars", type=int, default=4000)
+    x = sp.add_parser("extra")
+    x.add_argument("--e"); x.add_argument("--holdout", nargs="*", help="on:plik off:plik")
+    x.add_argument("--m"); x.add_argument("--r"); x.add_argument("--r0", help="extract M, losowanie 0 (main)")
+    x.add_argument("--json", required=True)
+    x.add_argument("--print-chars", type=int, default=6000)
     args = ap.parse_args()
-    cmd_extract(args) if args.cmd == "extract" else cmd_stats(args)
+    {"extract": cmd_extract, "stats": cmd_stats, "extra": cmd_extra}[args.cmd](args)
 
 
 if __name__ == "__main__":
