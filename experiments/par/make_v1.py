@@ -233,6 +233,22 @@ def main() -> None:
         out_key.append(dict(key[j], id=iid, pozycja=pos))
     page = render(out_items, title, name + "_w2")
     (args.out / f"{name}_arkusz.html").write_text(page, encoding="utf-8")
+    # pozycje bez klucza (dla oceny agentowej): identyfikator, zamówiona akcja, diff, pełny kod rundy
+    (args.out / f"{name}_pozycje.json").write_text(json.dumps(
+        [{"id": it["id"], "req": it["req"], "diff": it["diff"], "new": it["new"]} for it in out_items],
+        ensure_ascii=False, indent=0), encoding="utf-8")
+    if not args.retest:
+        # podzbiór H dla autora (§13, 9.12): po 20 rund z każdej warstwy ramię × czysto, ziarno 20261213
+        rh = random.Random(20261213)
+        h_ids = set()
+        for arm in ("on", "off"):
+            for st in (True, False):
+                pool = sorted(k["id"] for k in out_key if k["zrodlo"] == "E" and k["ramie"] == arm and k["warstwa_czysto"] == st)
+                h_ids.update(rh.sample(pool, 20))
+        h_items = [it for it in out_items if it["id"] in h_ids]          # kolejność jak w V1
+        (args.out / "V1_H_arkusz.html").write_text(render(h_items, "V1 — ocena autora, podzbiór H (80 rund)", "V1_H"),
+                                                     encoding="utf-8")
+        (args.out / "V1_H_ids.json").write_text(json.dumps(sorted(h_ids)), encoding="utf-8")
     kj = json.dumps(out_key, ensure_ascii=False, indent=1)
     (args.out / f"{name}_klucz.json").write_text(kj, encoding="utf-8")
     print(json.dumps({"rund": len(out_items), "E": sum(k["zrodlo"] == "E" for k in out_key),
