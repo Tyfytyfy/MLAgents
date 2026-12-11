@@ -188,6 +188,7 @@ class MLState(TypedDict):
     previous_generated_code: Optional[str]
     execution_timeout: Optional[int]      # budżet czasowy na wykonanie kodu (sekundy)
     enforce_contract: Optional[bool]
+    contract_detector: Optional[str]     # "regex" (domyslnie) albo "ast": ramie ENF, protokol PAR §6
     controller_prior: Optional[str]
     action_coverage: Optional[bool]   # False = bez gwarantowanej proby kazdej akcji
     eta: Optional[float]              # podloga eksploracji; None = domyslna ETA

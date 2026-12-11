@@ -352,9 +352,11 @@ def collect(final: dict, run_dir: str) -> dict:
     if cpath.exists():      # zgodność z zamówioną akcją (ε), iteracje >= 1
         comp = [{k: r.get(k) for k in ("iteration", "revision", "requested", "compliant", "duplicate")}
                 for r in map(json.loads, cpath.open(encoding="utf-8"))]
+    epath = Path(run_dir) / "enf_log.jsonl"      # ramię ENF: decyzje detektora AST (protokół PAR §6.2)
+    enf = [json.loads(l) for l in epath.open(encoding="utf-8")] if epath.exists() else []
     return {"s0": first, "s1": any(it0), "attempts": len(execs), "executions": execs,
             "iterations_done": int(final.get("iteration_count") or 0) + (0 if final.get("iteration_count") else bool(per_iter)),
-            "compliance": comp, "iter_s0": {k: v[0] for k, v in per_iter.items()},
+            "compliance": comp, "enf": enf, "iter_s0": {k: v[0] for k, v in per_iter.items()},
             "iter_s1": {k: any(v) for k, v in per_iter.items()},
             # iteracje zakończone wyłącznie duplikatem już ocenionego kodu (protokół §3: nie liczą się jako działający NOWY kod)
             "iter_dup_only": sorted({e["iteration"] for e in execs if e["iteration"] is not None
@@ -410,7 +412,9 @@ def run_orders(args) -> None:
                           # metryka główna z konfiguracji, nie z odpowiedzi modelu
                           optimization_config={**(st.get("optimization_config") or {}), "primary_metric": "accuracy",
                                                "metric_direction": "maximize", "target_value": None},
-                          solutions_base_dir=str(run))
+                          solutions_base_dir=str(run),
+                          # ramie ENF (par_automation/protokol_v2.md §6): odrzucanie kodu detektorem AST
+                          **({"enforce_contract": True, "contract_detector": "ast"} if args.enforce_ast else {}))
                 shutil.rmtree(run / row["dataset"], ignore_errors=True)      # resztki przerwanego przebiegu
                 final, exc = last_state(graph, st, 60 * args.iterations)
                 out = collect(final, get_solutions_dir(st))
@@ -430,6 +434,8 @@ def main() -> None:
     ap.add_argument("--draws", type=int, default=1, help="kodów na plan")
     ap.add_argument("--iterations", type=int, default=1, help="1: tylko przekazanie planu; więcej: cały graf")
     ap.add_argument("--planners", nargs="+")
+    ap.add_argument("--enforce-ast", action="store_true",
+                    help="ramię ENF: wymuszanie wykonania zamówionej akcji detektorem AST (PAR, protokół §6)")
     args = ap.parse_args()
     args.out, args.suite = args.out.resolve(), args.suite.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
