@@ -1,0 +1,619 @@
+
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish,main=english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{url}
+\usepackage{icomma}
+\usepackage{adjustbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,babel}
+
+\setlength{\emergencystretch}{2em} 
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.7}
+
+\newcommand{\todo}[1]{%
+  \par\noindent{\color{blue}\itshape[#1]}\par
+}
+
+\newif\ifrecenzja
+\recenzjafalse
+\newcommand{\dopisz}[1]{{\color{red}[\textbf{TODO:} #1]}}
+\newcommand{\pp}{~pp}
+\newcommand{\ENF}{\textsf{ENF}}
+\addto\captionsenglish{\renewcommand{\figurename}{Fig.}\renewcommand{\tablename}{Table}}
+\newcommand{\podpisrys}[2]{\caption{#1\protect\\\textnormal{Rys.~\thefigure. #2}}}
+\newcommand{\podpistab}[2]{\caption{#1\protect\\\textnormal{Tab.~\thetable. #2}}}
+
+\input{generated/numbers_en}
+
+\title{Execution fidelity of an LLM actuator in a Thompson-sampling AutoML loop}
+
+\ifrecenzja
+\author{[authors anonymised for review]}
+\else
+\author{
+    Jakub Kuźniar\thanks{
+        E-mail: j.kuzniar1@prz.edu.pl;
+        ORCID: \url{https://orcid.org/0009-0004-6497-3976}
+    }\\
+    Rzeszów University of Technology, Department of Complex Systems,\\ Al. Powstańców Warszawy 12, 35-029 Rzeszów, Poland
+    \and
+    Michał Madera\thanks{
+        Corresponding author. E-mail: m.madera@prz.edu.pl;
+        ORCID: \url{https://orcid.org/0000-0002-4474-682X}
+    }\\
+    Rzeszów University of Technology, Department of Complex Systems,\\ Al. Powstańców Warszawy 12, 35-029 Rzeszów, Poland
+}
+\fi
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+In agentic AutoML systems, a large language model (LLM) acts as an actuator: a controller selects an action, and the model modifies the code of a machine-learning pipeline. The controller's guarantees assume that the action is executed, yet the studies we know of do not measure this. We measure the fidelity of five open-weight models in a Thompson-sampling loop on six OpenML-CC18 datasets. The instrument is an executed-action detector based on the syntax tree, whose uncertainty was estimated on a sample rated by the author and by an LLM agent. Fidelity depends on the action: the requested action is executed in 57\% to 98\% of rounds ($p < 0.001$). According to the detector, an inner loop that rejects code inconsistent with the action raises the share of rounds in which only the requested action was executed by 6.3~pp, but not significantly in its strict version, and after correction for the instrument's errors the difference is no longer visible (\textminus0.4~pp; one-sided 95\% lower bound \textminus10.6~pp). A gain in fidelity is therefore not demonstrated. Loop availability differs by \textminus0.7~pp (95\% CI \textminus6.8 to 5.3~pp). Evaluating interventions in loops with LLMs therefore requires an instrument of known uncertainty.
+\end{abstract}
+
+\noindent\textbf{Keywords:} actuator, execution fidelity, large language models, AutoML, Thompson sampling, fault tolerance, code verification
+
+\section{Introduction}
+\label{sec:wprowadzenie}
+
+Large language models (LLMs) increasingly operate inside control loops: they write robot policies as code
+\cite{liang2023code} and PLC control logic \cite{koziolek2023plc,fakih2024llm4plc}, and, acting as agents, they
+control a modular production system \cite{xia2023modular,xia2025control}. In agentic AutoML, the model writes and repairs the code of
+a machine-learning pipeline \cite{jiang2025aide,li2025autokaggle,guo2024dsagent,hollmann2023caafe}. The reliability
+of such systems is usually assessed at the level of a whole run, as the share of successful submissions
+\cite{chan2025mlebench}, while intermediate decisions are not evaluated \cite{du2026assessing}.
+
+In the architecture proposed by Kuźniar et al.\ \cite{kuzniar2025ifac}, a Thompson-sampling controller selects
+the type of pipeline change (the action), and an LLM carries it out. The model is thus an actuator. The guarantees
+of Thompson sampling assume that the observed reward concerns the selected arm
+\cite{agrawal2017thompson,russo2018tutorial}. If the model makes a different change, or adds changes of its own,
+the reward is credited to the wrong action. In the theory of bandits with noncompliance, this increases regret,
+and some update rules lose their guarantees
+\cite{dellapenna2016compliance,stirn2018noncompliant,kallus2018instrument}. In the language of fault-tolerant
+control, it is a partial actuator fault. In the cited architecture, execution fidelity was an assumption. We found
+no work that measures it for an LLM in a loop with a bandit controller.
+
+We ask three questions. \textbf{Q1:} to what extent does the model execute the action requested by the
+controller, and what does this depend on? \textbf{Q2:} does an inner execution-verification loop (\ENF), which
+rejects code inconsistent with the action and requests a new generation, raise fidelity, and what does it cost in
+loop availability? It is the counterpart of a valve positioner, which compensates for the imperfections of the
+actuator. Similar verification with feedback is used in PLC code generation \cite{fakih2024llm4plc}, and external
+feedback is a precondition for effective self-correction by LLMs \cite{huang2024selfcorrect,olausson2024selfrepair}.
+\textbf{Q3:} does loop availability decline over successive rounds?
+
+The contribution is a measurement of fidelity with an instrument whose uncertainty relative to a reference was
+estimated, an executed-action detector
+based on the syntax tree, and an evaluation of the \ENF{} intervention against a concurrently run control arm. Part
+of the data comes from the experiment described in a conference paper \cite{worldcist2027}. That paper concerns
+the execution of the plan in round zero and code repair, whereas this one concerns the controller's actions in
+rounds 1--7. The analysis protocol was frozen before the hypothesis tests were computed.
+
+
+
+
+\section{Control loop and actuator}
+\label{sec:petla}
+
+\begin{figure}[!htbp]
+  \centering
+  \adjustbox{max width=0.8\linewidth}{\input{rysunki/rys1_schemat_en}}
+  \podpisrys{Block diagram of the loop: the controller requests action $a$, the actuator (LLM) edits the pipeline
+             code, the plant is the pipeline run on data, and the AST detector measures the executed actions $D$; in
+             the \ENF{} arm, an inner loop rejects code that is not clean}%
+            {Schemat blokowy pętli: sterownik zamawia akcję $a$, element wykonawczy (LLM) zmienia kod potoku,
+             obiektem jest potok na danych, a~detektor AST mierzy wykonane akcje $D$; w~ramieniu \ENF{} pętla
+             wewnętrzna odrzuca kod, który nie jest czysty}
+  \label{fig:schemat}
+\end{figure}
+
+A run of the loop starts from pipeline code written according to the plan (round~0). In each round
+$k = 1,\dots,7$, the controller selects an action $a_k$ from $K = 9$ types of change (algorithm selection,
+hyperparameters, feature selection, scaling, encoding, class balancing, derived features, decision rule, ensemble).
+The actuator (LLM) receives the code of the leader, i.e., the best pipeline so far, and an instruction to perform
+$a_k$. The new code is executed, with at most two repairs after an error. The plant output is the cross-validation
+accuracy $y_k$, and the reward is the closed headroom $r_k = (y_k - y^*)/(1 - y^*)$, where $y^*$ is the record
+before the round (Fig.~\ref{fig:schemat}).
+
+For each action, the controller maintains two Beta distributions: one for quality $\theta_a$ and one for execution
+fidelity $\varepsilon_a$. It selects the action with the largest product of samples
+$\tilde\theta_a \tilde\varepsilon_a$, i.e., the effective value, and with probability $\eta = 0.1$ it draws an
+action uniformly from the admissible ones. The reward is converted into a Bernoulli trial, as in the analysis in
+\cite{agrawal2017thompson}. The distribution of $\varepsilon_a$ is learned from a simple text-based detector that
+only checks whether the requested action appears in the code. The distribution of $\theta_a$ is updated only in
+rounds that this detector deems compliant. In the classification of Della Penna et al., this is the \emph{Comply}
+mode, in which regret may grow linearly when fidelity depends on context \cite{dellapenna2016compliance}.
+Standard Thompson-sampling guarantees require a stationary reward \cite{agrawal2017thompson,russo2018tutorial},
+which does not hold when each round starts from a different leader, so we do not claim convergence and treat the
+measurement of fidelity as a prerequisite for assessing the controller.
+
+The executed change is described by the set $D$ of actions that the detector finds in the difference between the
+leader's code and the new code. An ideal actuator yields $D = \{a\}$. A real one is described by a stochastic,
+state-dependent confusion matrix $P(D \mid a, s)$, where the state $s$ is the leader. Fidelity is
+$\varepsilon(a,s) = P(a \in D \mid a, s)$, and clean fidelity is $P(D = \{a\} \mid a, s)$. In fault-tolerant
+control, a partial actuator fault (loss of effectiveness) is modelled multiplicatively, $u_f = (1-\gamma)\,u$ with
+$0 \le \gamma \le 1$, and in a multi-input system with a diagonal matrix of factors $\gamma_i$
+\cite{blanke2016diagnosis,zhang2008ftc}. Here the command is discrete and the fault random, so $1-\varepsilon(a,s)$ plays the role of
+$\gamma_a$ only in expectation. Unrequested changes $D \setminus \{a\}$ act as an additive fault that depends on $a$
+and $s$ and make reward attribution ambiguous. The controller estimates the marginal $\varepsilon_a$ online and
+weights the sampled quality by it, shifting choices to more effective commands; \ENF{} closes a local loop around
+the actuator, detecting each faulty execution and re-issuing the command, as a valve positioner does. In the \ENF{} arm,
+the inner loop checks $D$ before the code is executed. If the code is not clean in the narrow sense
+(Section~\ref{sec:pomiar}), it rejects the code and returns
+$a$, $D$ and the section to be changed to the model, at most twice per round. After that, the last code is
+executed.
+
+
+\section{Measurement system}
+\label{sec:pomiar}
+
+\subsection{Executed-action detector}
+The detector compares the leader's code with the new code on their syntax trees and returns the set $D$ of
+actions whose implementation has changed. It makes no LLM calls. In each program, it identifies the instantiated
+pipeline components, assigns each a role from its context (a model inside a feature selector is not the final model)
+and describes it by its class and normalised arguments. An action belongs to $D$ when
+the components assigned to it differ between the two programs. Both programs are compared after their evaluation
+protocol has been replaced by the same canonical one, so that the protocol itself does not count as a change.
+Unparsable code yields $D = \text{None}$. Such rounds, round~0 and rounds without a requested action are excluded
+from the denominator. Appendix~\ref{app:detektor} gives the full specification and examples of detector errors.
+
+For the requested action $a$, a round is \emph{executed} if $a \in D$, \emph{clean (strict)} if $D = \{a\}$, and
+\emph{clean (narrow)} if $a \in D$ and $D \setminus A(a) \subseteq \{a\}$. The set $A(a)$ of accepted side effects
+has a single entry: a change of algorithm may be accompanied by a change in class balancing, because the detector
+assigns class-weighting arguments (e.g., \texttt{class\_weight}, \texttt{scale\_pos\_weight}) to balancing and
+a new model family rewrites them. $A(a)$ was fixed after inspecting data M. The narrow version is primary and the
+strict one is reported alongside; if they lead to different conclusions, the claim follows the strict version. As
+with verifiable instructions \cite{zhou2023ifeval} and atomic constraints in code generation \cite{yan2025codeif},
+both measures are checked deterministically, without an LLM judge: \emph{executed} corresponds to a positive
+constraint (do $a$), and \emph{clean} adds a negative one (change nothing else).
+
+On 97 random M rounds rated by an LLM agent, the detector agreed with the rating in 96.9\% of rounds for
+\emph{executed} (95\% Wilson interval 91.3--98.9\%) and in 89.7--90.7\% for \emph{clean}; the text-based detector
+used inside the loop agreed in 86.7\% and 55.7\%.
+
+\subsection{Validation against human judgement (V1)}
+The V1 sample comprises 200 rounds from experiment E, 100 per arm, drawn in strata defined by the detector's
+\emph{clean (narrow)} verdict (50 per stratum), and 30 rounds from M. Arms were shuffled, and identifiers, comments
+and traces of feedback were removed; the raters used the definitions above. An LLM agent (Claude Opus~5.5, from a model family different from those
+of the executors) rated all 230 rounds; the author rated subset H of 80 rounds from E, 20 per arm $\times$ stratum
+cell. On H, author--agent agreement for \emph{clean (narrow)} is \VOneAgree, $\kappa = \VOneKappa$ (95\% CI
+\VOneKappaCI; $n = \VOneN$, one round without a decision excluded), and $\kappa = 0.850$ for \emph{executed}
+\cite{cohen1960kappa,feinstein1990kappa,gwet2008ac1}. Arm guesses after rating were at chance level: the author guessed the arm in
+\VOneGuessAuthor{} of \VOneGuessAuthorN{} rounds ($p \VOneGuessAuthorP$) and the agent in \VOneGuessAgent{} of
+\VOneGuessAgentN{} ($p \VOneGuessAgentP$).
+
+The protocol stated in advance that the agent's ratings would be used if $\kappa \geq 0.80$; otherwise the author
+would rate the remaining 120 rounds of E. The point estimate fell short of the threshold by one round. We deviated
+from this rule after seeing $\kappa$ and the corrected estimates: the accuracy condition of E1 is computed on the agent's ratings of the 200
+rounds of E, and the author's ratings on H serve as a sensitivity analysis. The author's ratings of the remaining
+120 rounds were not used, because the provenance of the file could not be documented. Both variants lead to the
+same conclusion (Section~\ref{sec:wyniki}).
+
+For \emph{clean (narrow)}, the detector's PPV (from the ``clean'' stratum) and NPV (from the ``not clean'' stratum)
+according to the agent are \VOneAgentPPVEnf{} and \VOneAgentNPVEnf{} in the \ENF{} arm and \VOneAgentPPVCtl{} and
+\VOneAgentNPVCtl{} in the control arm (author on H: \VOneAuthorPPVEnf{}/\VOneAuthorNPVEnf{} and
+\VOneAuthorPPVCtl{}/\VOneAuthorNPVCtl). In the terms of the GUM \cite{jcgm2008gum}, the measurand is the between-arm difference in the probability that
+a round is clean; the detector's verdicts give the indication $\hat p$ in each arm, and the measurement model
+$p_{\mathrm{cor}} = \mathrm{PPV}\,\hat p + (1 - \mathrm{NPV})(1 - \hat p)$ corrects it for a systematic effect of
+the instrument. The uncertainties of all inputs are evaluated by Type~A methods: $\hat p$ from the sampling of runs,
+PPV and NPV from 50 rated rounds each. Because PPV and NPV are skewed, the uncertainty is propagated by a bootstrap
+with \EOneiiBoot{} resamples (runs within an arm, V1 rounds within strata) instead of the law of propagation of
+uncertainty (cf.\ the Monte Carlo method \cite{jcgm2008mc}), and the claim uses a one-sided lower limit at a nominal
+coverage probability of 0.95. The definitional uncertainty of the reference (the ratings) is not in this budget, so
+the stated uncertainty is a lower bound. As the fault detector of \ENF, the detector misses faults in a share
+$1-\mathrm{PPV}$ of the rounds it passes and raises false alarms in a share $1-\mathrm{NPV}$ of those it rejects. Its errors depend on the arm (higher NPV under \ENF), so the correction is applied in each arm separately.
+
+\subsection{Leakage test and parser}
+Leakage from the validation data could raise the reward without a real improvement, so the measurement chain
+includes two checks. Static rules reject code that resamples the data before the validation split, fits
+a supervised step outside the cross-validation folds, or computes column statistics on the full data. A dummy-label
+test, run outside the system, appends holdout rows with random labels to the training file; the holdout predictions
+must not depend on them beyond run-to-run nondeterminism, so leakage through features alone is not detected.
+
+Both were checked on 60 pipelines with injected leakage (six types, ten each, two to five syntactic variants per
+type) and 60 negative cases. The rules caught all 30 resampling and all 10 column-statistics injections and 6 of 10
+supervised feature-selection injections, for which the dummy-label test caught 8 and at least one element 9; the
+dummy-label test caught all 10 injections of label-dependent holdout prediction. Neither flagged any of 30 clean
+pipelines built without an LLM; on 30 random M pipelines, the dummy-label test flagged one.
+This pipeline does leak: it keeps a copy of the label as a feature, which the static rules do not cover. The
+planned check of the rules' positive predictive value on M code they rejected was not carried out.
+
+The JSON parser is also part of the measurement chain: it rejected North's valid responses followed by a superfluous
+brace. After the fix, the share of North runs whose first code in round~0 produced a result rose from 3\% to 17\%
+(no other executor was affected); M uses North's rerun, and R (draws 1--3) and E used the fixed parser.
+
+
+\section{Data and analysis plan}
+\label{sec:metodyka}
+
+\subsection{Data}
+Five model configurations run locally with 4-bit weights: Qwen3.8-27B with and without reasoning (the same
+weights), Devstral-Small-2 and North-Mini-Code-1.0 as code models without reasoning, and Qwen3.5-9B with reasoning.
+All roles use temperature 0.7, a round allows at most three executions (one plus two repairs), and an execution is
+limited to 300~s. The datasets are six OpenML-CC18 classification tasks: credit-approval, cylinder-bands,
+eucalyptus, mfeat-zernike, qsar-biodeg and splice. Runs whose plan failed have no code and are excluded.
+
+Ollama 0.40.7 (CUDA 12.8) served the models on one shared NVIDIA Tesla V100S (32~GB), two concurrent streams per
+model, with default context settings (longest call in E: 30{,}668 tokens, no truncation) and the library's
+Q4\_K\_M GGUF weights (in E, \texttt{qwen3.8:27b}, digest \texttt{aaee06c39dcf}, and \texttt{north-mini-code-1.0},
+\texttt{d8b269ad5c7c}) with default sampling parameters apart from the temperature; responses are limited to
+16{,}384 tokens. The loop ran on a CPU-only virtual machine in an offline container built from a lock file
+(Python 3.13, scikit-learn 1.6.1). The prompts are in Polish; the \ENF{} feedback is given in
+Appendix~\ref{app:detektor}. The detector was frozen on 1 December 2026, before E. Seeds are derived from the run
+key: for the Thompson draws in round $k$ ($10^4\cdot\mathrm{seed} + k$), for the code generator (with the round, so \ENF{}
+regenerations reuse it) and for the other roles (with the call number);
+cross-validation uses ten stratified folds with a fixed seed. Ollama on a GPU is not deterministic for a given seed,
+so the runs are reproducible statistically; for E, the analysis reproduces the reported statistics to
+floating-point precision.
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{M}: 300 runs from the conference experiment \cite{worldcist2027}: every configuration as planner and
+        as executor (25 pairs), six datasets, two hold-out splits, one run each. M served for exploration and for
+        building the analysis script.
+  \item \textbf{R}: 120 repeated runs of each configuration as both planner and executor, split s0, draws 0--3,
+        with the plan frozen. Draws 1--3 (84 runs with code) are confirmatory for P2--P4.
+  \item \textbf{E}: a new experiment with \EPairs{} keys, Qwen3.8-27B without reasoning on six datasets and North on
+        four (its plan failed on the other two), draws 0--5. Each key was run in the \ENF{} arm and in
+        a concurrent control arm on the same software image, with the order of arms randomised within (model,
+        dataset) blocks, which gives 120 runs. The arms differ only in the inner loop.
+  \item \textbf{L}: the leakage-test control (Section~\ref{sec:pomiar}).
+\end{itemize}
+
+\subsection{Measures}
+A round $k \in \{1,\dots,7\}$ is \emph{working} if its code produced a validation result; a round consisting only of
+duplicate code, or following a role failure that aborted the run, is not working. Availability
+$\mathrm{iter\_ok}_{1\text{--}7}$ is the share of working rounds among rounds 1--7 (in the conference paper,
+$\mathrm{iter\_ok}$ covers rounds 0--7). Fidelity and clean fidelity are measured on the last executed code of the
+round (Section~\ref{sec:pomiar}). A round with a requested action is ambiguous when $D \neq \{a\}$. The cost is the
+number of input and output tokens and of LLM calls per run. The outcome is the best cross-validation accuracy of
+the run and the balanced accuracy on the hold-out data. A validation record is a working round whose accuracy
+strictly exceeds that of all earlier rounds 1--7.
+
+\subsection{Hypotheses and tests}
+\label{sec:hipotezy}
+The protocol was frozen on 6 December 2026, before the hypotheses were tested and before E was collected; later
+changes are dated deviations. The decision unit is the run (in E, the pair of runs), never the round. The $p$-values
+come from permutations within strata (10,000 draws, $p = (1+b)/10{,}001$ \cite{phipson2010permutation}). The
+conclusions are randomisation-based and refer to these six datasets \cite{ernst2004permutation,edgington2007randomization}.
+As a sensitivity analysis, we compute a $t$ interval on the six dataset means and an exact sign-flip test of these
+means (64 patterns).
+
+\emph{Family A} (intervention, $\alpha = 0.05$, hierarchical gating). \textbf{E1}: \ENF{} raises clean (narrow)
+fidelity. It is an intersection test of (i) a one-sided sign-flip test of the pair differences in the
+detector-based share of clean rounds and (ii) the accuracy condition: the one-sided 95\% lower bound of
+$p_{\mathrm{cor}}(\ENF) - p_{\mathrm{cor}}(\text{control})$ must exceed zero (Section~\ref{sec:pomiar}).
+\textbf{E3}: \ENF{} does not reduce availability by 10\pp{} or more (non-inferiority, sign-flip test of the pair
+differences shifted by the margin \cite{lakens2017equivalence,wellek2010testing}). The margin corresponds to less
+than one round in seven (about 14\pp), the smallest change visible in a run. E3 is tested only if E1 rejects $H_0$.
+
+\emph{Family B} (secondary analysis of R, draws 1--3, Holm correction \cite{holm1979}).
+\textbf{P2}: availability does not decline by 1\pp{} per round or more (per-run least-squares slope, sign-flip test
+shifted by the margin). \textbf{P4}: fidelity depends on the requested action ($G$ statistic of the action $\times$
+executed table, with action labels permuted between rounds of the same run). The direction of P4 was known from M,
+so its confirmation on R is a replication with a high prior probability.
+
+The protocol also listed in family B a test of validation records (P3) \cite{foster1954records,glick1978records}.
+We report it descriptively: every round starts from the leader, so an excess of records over an exchangeable order
+follows from the design of the loop, does not show that the controller learns and answers none of Q1--Q3. P2 and P4
+lead to the same conclusions whether the Holm correction counts two tests or three.
+
+The cost (E2), the outcome under \ENF{} (E4, two-sided), the \ENF{} rejections (E5), fidelity by executor (A3),
+attribution ambiguity (A4) and a two-state Markov chain of working and non-working rounds (A1) are reported
+descriptively.
+
+\section{Results}
+\label{sec:wyniki}
+
+\subsection{Actuator fidelity (Q1)}
+Fidelity depends on the requested action: $G = \PFourG$, $p \PFourP$ (permutation within runs,
+\PFourRounds{} rounds, \PFourActions{} actions; Table~\ref{tab:p4}, Fig.~\ref{fig:p4}).
+
+By executor (R, draws 1--3), the action was executed in 90\% of rounds for Devstral (95\% Wilson interval
+[82, 95]\%), 82--84\% for Qwen and 67\% ([55, 78]\%) for North, and clean (narrow) fidelity ranges from 43\% to
+60\%; the intervals overlap, so we do not rank the models. Instead of a requested change of hyperparameters or
+algorithm, the code most often changes the algorithm, the encoding or the ensemble.
+
+Non-execution is not the main source of error. In 154 of the 372 rounds in which the action was executed (41\%),
+the model also made changes that had not been requested, most often class balancing, scaling and encoding. In
+total, 52\% of rounds in R are ambiguous ($D \neq \{a\}$; 46\% in M and 44\% in E), and in these rounds the
+reward cannot be credited to a single action.
+
+\begin{table}[!htbp]
+  \podpistab{Fidelity by requested action (R, draws 1--3): share of rounds in which the action was executed, with
+             95\% Wilson interval}%
+            {Wierność według zamówionej akcji (R, losowania 1--3): odsetek rund, w~których akcja została wykonana,
+             z~przedziałem Wilsona 95\,\%}
+  \label{tab:p4}
+  \centering\small
+  \begin{adjustbox}{max width=\columnwidth}
+  \begin{tabular}{lrrr}
+    \toprule
+    Action / \textit{Akcja} & $n$ & executed [\%] / \textit{wykonana} & 95\% CI \\
+    \midrule
+    class balancing / \textit{równoważenie klas} & 46 & 98 & [89, 100] \\
+    derived features / \textit{cechy pochodne} & 52 & 96 & [87, 99] \\
+    feature selection / \textit{selekcja cech} & 49 & 90 & [78, 96] \\
+    ensemble / \textit{zespół modeli} & 59 & 86 & [75, 93] \\
+    scaling / \textit{skalowanie} & 34 & 82 & [66, 92] \\
+    algorithm selection / \textit{wybór algorytmu} & 66 & 79 & [67, 87] \\
+    decision rule / \textit{reguła decyzyjna} & 47 & 79 & [65, 88] \\
+    hyperparameters / \textit{hiperparametry} & 76 & 68 & [57, 78] \\
+    feature encoding / \textit{kodowanie cech} & 23 & 57 & [37, 74] \\
+    \bottomrule
+  \end{tabular}
+  \end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.75\linewidth]{rysunki/rys2_p4}
+  \podpisrys{Share of rounds in which the requested action was executed, by action (R, draws 1--3);
+             dot: share, bar: 95\% Wilson interval}%
+            {Odsetek rund, w~których zamówiona akcja została wykonana, według akcji (R, losowania 1--3);
+             kropka: odsetek, odcinek: przedział Wilsona 95\,\%}
+  \label{fig:p4}
+\end{figure}
+
+\subsection{ENF intervention (Q2)}
+E1 uses \EOnePairs{} of the \EPairs{} pairs: in \EOneExcluded{} North pairs, round~0 of a run produced no working
+code, so no round of that run had a leader. Availability uses all pairs, and the outcome the pairs in which both
+runs gave a result (57 for cross-validation, \EFourPairs{} for the hold-out data).
+
+According to the detector, ENF raises the share of clean rounds by \EOneNarrowDiff{} in the narrow version
+(\EOnePairs{} pairs, one-sided 95\% lower bound \EOneNarrowLow, $p \EOneNarrowP$) and by \EOneStrictDiff{} in the
+strict version (lower bound \EOneStrictLow, $p \EOneStrictP$). The two versions lead to different conclusions, so,
+by the rule of Section~\ref{sec:pomiar}, condition (i) is not met. The accuracy condition (ii) is not met either:
+after correction for PPV and NPV, the difference is \EOneiiDiff{}, with a one-sided 95\% lower bound of
+\EOneiiLow. E1 therefore does not reject $H_0$ (Fig.~\ref{fig:e1}). Validation of the instrument contributes
+\BudgetShareVOne{} of the variance of the corrected difference and run sampling \BudgetShareRuns{}
+(Table~\ref{tab:budzet}). For a true gain of 6\pp, the condition had a power of \BudgetPowerNow{} (\BudgetPowerMax{} with PPV and NPV
+known exactly); a power of 0.8 would need, e.g., 400 rated rounds per stratum and \BudgetPairsFourHundred{} pairs. For the share of rounds in which the requested action was executed,
+the detector shows \EOneExecDiff{} (one-sided 95\% lower bound \EOneExecLow, $p \EOneExecP$); this measure has no
+accuracy condition and is descriptive.
+
+\input{generated/tab_budzet_en}
+
+Fig.~\ref{fig:przeplyw} shows the flow of keys, runs and rounds in both arms. Of the 343 measured \ENF{} rounds,
+230 were accepted at the first generation and 105 (31\%) had at least one rejection. Only 26 of the latter ended
+with accepted code (19 after one regeneration and 7 after two); in 76 the code was executed after the second failed
+regeneration, and its clean fidelity was close to zero; in 3 the regenerated code could not be parsed, so \ENF{}
+reached no verdict. In the remaining 8 rounds the first code could not be parsed, so it was not checked
+($230 + 26 + 76 + 3 + 8 = 343$). Fidelity is computed on the 340 of these rounds in which the detector could compare
+the last executed code with the leader (not the same 3 rounds as those without a verdict). Code accepted by \ENF{} is clean by construction, but the repair step, which \ENF{} does not check, changes
+it: the last executed code was clean in 84\% of the 256 rounds with accepted code, and in 61\% of the 106 of them
+in which a repair followed acceptance.
+
+The intervention costs 21{,}012 tokens more per run (95\% CI [6{,}206, 35{,}819]), i.e.\ 14\% more, and 3.3 more LLM calls. The outcome does not change: the hold-out accuracy differs by
+\EFourAccDiff{} (\EFourPairs{} pairs, 95\% CI \EFourAccCI) and the best cross-validation accuracy by +0.5~pp
+([0.0, 1.0]~pp). The controller chose actions with the same distribution in both arms (entropy 2.17 vs 2.18~nat).
+
+Availability is reported descriptively, because E1 did not reject $H_0$: the difference in
+$\mathrm{iter\_ok}_{1\text{--}7}$ is \EThreeDiff{} (95\% CI \EThreeCI).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.75\linewidth]{rysunki/rys3_e1}
+  \podpisrys{ENF $-$ control difference in the share of rounds (\EOnePairs{} pairs): mean with 95\% t interval
+             (blue) and means in the six datasets (grey dots)}%
+            {Różnica ENF $-$ kontrola w~odsetku rund (\EOnePairs{} par): średnia z~przedziałem t 95\,\%
+             (niebieski) i~średnie w~sześciu zbiorach danych (szare kropki)}
+  \label{fig:e1}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\linewidth]{rysunki/rys4_przeplyw}
+  \podpisrys{Flow of keys, runs and rounds in E. Measured: action requested, leader present, code executed;
+             analysed: last executed code comparable with the leader}%
+            {Przepływ kluczy, przebiegów i~rund w~E. Mierzona: zamówiona akcja, istnieje lider, kod wykonany;
+             analizowana: ostatni wykonany kod porównywalny z~liderem}
+  \label{fig:przeplyw}
+\end{figure}
+
+\subsection{Loop reliability across rounds (Q3)}
+Availability does not decline across rounds: the mean slope is \PTwoSlope{} (95\% CI \PTwoCI, \PTwoN{} runs,
+$p \PTwoP$ against a margin of $-1$\pp{} per round). Validation records (P3, descriptive): $S = \PThreeS$ versus
+$E_0[S] = \PThreeEzero$ under an exchangeable order ($p \PThreeP$), an excess expected by construction.
+As a two-state chain of working and non-working rounds \cite{avizienis2004taxonomy,trivedi2016probability}, R
+(draws 1--3) has failure probability $b = 0.18$ after a working round and recovery probability $a = 0.37$, i.e.\
+MTTF~$= 5.6$ and MTTR~$= 2.7$ rounds (M, \AOneRuns{} runs: \AOneMTTF{} and \AOneMTTR), both censored by the horizon
+of seven rounds. The persistence $1-a-b = 0.45$ barely exceeds that of a random order of the same rounds within
+a run (excess 0.04, exploratory $p = 0.066$; in M, $p = 0.34$), so failures do not cluster in time beyond the
+differences between runs.
+
+
+\section{Discussion}
+\label{sec:dyskusja}
+
+The LLM behaves as an actuator with a partial fault whose confusion matrix depends on the action: it rarely
+ignores the request (18\% of rounds in R) but often does more than requested. The second case is more frequent and
+makes reward attribution ambiguous, because in half of the rounds the reward belongs to a set of changes;
+Appendix~\ref{app:m5} suggests that at the measured effect sizes the resulting misattribution costs little. The controller's weighting by $\tilde\varepsilon_a$
+(Section~\ref{sec:petla}) compensates for non-execution, not for additional changes, and $\varepsilon_a$ is learned
+from a regular-expression check that agreed with the rating of clean execution in only 55.7\% of M rounds.
+The reward is nonstationary regardless of fidelity (Section~\ref{sec:petla}), and fidelity that depends on the
+action and the state adds a second source of nonstationarity.
+
+\ENF{} increased compliance as measured by the detector it enforces, though not significantly in the strict
+version of the measure, and the gain was not confirmed by the rating independent of the detector. Two mechanisms explain part of this. First, the inner loop has little authority:
+two regenerations rarely suffice (26 of 105 rounds), after which the code runs anyway, and the repair step, which
+\ENF{} does not check, reintroduces additional changes. Second, the detector errs differently in the two arms
+(NPV \VOneAgentNPVEnf{} under \ENF{} and \VOneAgentNPVCtl{} in the control).
+A loop that rejects code flagged by the instrument partly optimises the instrument itself, so a gain in fidelity
+must be confirmed by an instrument outside the loop. The intervals do not exclude an effect of 6--10\pp, so the
+result is ``not demonstrated'', not ``no effect''.
+
+The price of \ENF{} was paid in tokens (+14\%); the difference in availability (\EThreeDiff, 95\% CI
+\EThreeCI) is descriptive, because E3 was not tested. An unchanged outcome agrees
+with the prediction written into the protocol before E was collected (Section~\ref{sec:hipotezy}; protocol,
+Section~5, E4, in the supplementary material): with eight rounds, \ENF{} would not improve the outcome and might
+lower it. The argument is qualitative: a non-compliant executor that leaves the pipeline unchanged hides actions
+worse than no change behind a no-op, whereas a compliant one carries them out, and the loop pays for exploring them
+unless the prior already makes them unlikely. The loss from non-compliance, the gain of the best action forgone,
+grows with the horizon instead, so enforcement should pay off only beyond a horizon that we did not estimate. An exploratory post-review analysis (Appendix~\ref{app:m5}) is consistent with the
+short-horizon part, for a different reason: the controller learns almost nothing even with a faithful executor, as expected at this budget: seven decisions
+cannot cover nine actions, and $\theta_a$ is updated only in rounds deemed compliant, each from a single
+Bernoulli trial. In M, the controller observed 2.9 of the 9 actions,
+and its estimates were practically uncorrelated with the action effects. In
+a simulation on the measured execution matrix, low fidelity adds about 0.06\pp{} of regret per round at this budget;
+over 250 decisions it adds 9\%, almost entirely because the executed change is not the requested one, while
+misattribution of the reward adds 1.6\%. The simulation does not model \ENF, so it neither explains E4 nor predicts
+the benefit of \ENF. We therefore expect fidelity to matter more for learning over a long horizon than for a single
+short run; this experiment does not test that.
+
+\paragraph{Limitations.} The reference for the detector comes from one human rater on 80 rounds, and this rater
+knew the result of E1~(i) and the direction of the hypothesis; the agent's ratings are neither the truth nor an
+independent rating. Contrary to the rule of 9 December, E1~(ii) was computed on the agent's ratings after $\kappa$
+and the corrected estimates had been seen; the conclusion is the same in every variant. On E, the detector had
+a lower PPV than on M (0.80--0.84 vs 0.92), and its errors depended on the arm, so the power assumed before the
+experiment was overstated. The direction of P4 was known from M. The loop runs in the \emph{Comply} mode
+with a regular-expression check, not in the \emph{Chosen} mode assumed by standard bandit analyses. Part of the data overlaps
+with the conference paper \cite{worldcist2027}. The results apply to six datasets, these models, this harness
+(tuned on Qwen) and a budget of eight rounds. The leakage test covers only the injected leakage types. The analysis of Appendix~\ref{app:m5} is exploratory and was designed after the review; it
+assumes a stationary environment and scores every executed change, whereas the loop keeps only improvements.
+
+
+\section{Conclusions}
+\label{sec:wnioski}
+An LLM used as the actuator of a bandit controller executed the requested pipeline change in 57--98\% of
+rounds, depending on the action, and in half of the rounds it made additional, unrequested changes, so the reward
+could not be attributed to a single action. An inner verification loop with two regenerations increased
+compliance according to the detector it enforces by \EOneNarrowDiff{} in the narrow version of the measure, but not
+significantly in the strict version, and the gain was not confirmed by the detector-independent rating, so a gain
+in fidelity was not demonstrated. The loop cost 14\% more tokens; the differences in availability and in the
+hold-out outcome were small, with intervals that include zero. Loop availability did not decline over seven rounds.
+An exploratory simulation indicates that at this budget fidelity barely affects regret, and that its cost appears
+over longer horizons, mainly because the executed change differs from the requested one. In loops of this kind, the
+executed action should
+be measured with an instrument validated independently of the loop, and an inner loop should also cover the repair
+path; whether this raises fidelity requires a separate experiment.
+
+
+\appendix
+
+\section{Fidelity and control quality (exploratory, post-review)}
+\label{app:m5}
+This analysis was designed after the review; the effect scales and reassignments, the horizons, the E sensitivity
+check, $\Delta(\emptyset) = 0$ and counting failed rounds as regret were chosen after seeing the data. With $\mu_a$
+the effect of executing $a$ alone, $\mu^* = \max_a \mu_a$ and $g_t$ the effect of the change executed at decision $t$
+(0 on failure), decision regret is $\sum_t (\mu^* - \mu_{a_t})$ and realised regret $\sum_t (\mu^* - g_t)$, in
+accuracy$\cdot$rounds; intervals are 95\%.
+
+\emph{Simulation.} The loop's controller class acts in a stationary environment with the nine actions. A set
+$D \neq \emptyset$ changes accuracy by $c + \sum_{d \in D} \beta_d + e$; $c$ and $\beta$ come from least squares on
+the 1{,}225 M rounds with a result, $e$ from the residuals, and $\beta$ is redrawn from its sampling distribution in
+each of 2{,}000 replicates. The execution ($D$, success, the loop's
+compliance signal) is drawn jointly from the M rounds with the same request. We compare a faithful executor, the
+measured executor with correctly attributed reward, and the measured executor as in the loop (reward of $D$
+credited to $a$), each with and without the compliance gate of Section~\ref{sec:petla}.
+
+At $T = 7$, the loop's realised regret exceeds the faithful one (0.071) by $0.004 \pm 0.001$, and the best action
+has the highest posterior mean in 11\% of replicates, as by chance. At $T = 250$, it exceeds it (2.28) by
+$0.21 \pm 0.02$ (+9\%), of which the execution term, i.e.\ the measured executor with correct attribution, gives
+$0.22 \pm 0.01$. Misattribution raises decision regret by 1.6\% ($0.042 \pm 0.017$) with the gate and by 3.6\%
+($0.098 \pm 0.022$) without it, and by 5.1\% and 7.4\% with the effects scaled by 3 and 5 (1{,}000 replicates,
+fixed $\beta$): without the gate, the credited reward is an intention-to-treat estimate of the effective arm
+$\mathrm{E}[r \mid a]$, so misattribution compresses the gaps between actions \cite{kallus2018instrument}. Fidelity
+weighting can offset or amplify the loss \cite{dellapenna2016compliance}: with $\beta$ and compliance from M, the
+loop's decision regret is slightly lower than the faithful one ($-0.040 \pm 0.033$); with those from the control arm
+of E, where compliance tends to fall with the effect (Spearman $-0.37$), it is 10\% higher ($+0.49 \pm 0.08$).
+
+\emph{Run level.} In the 285 M runs with logs, the controller's posterior was reconstructed from the logged seeds
+(all 2{,}276 choices reproduced); the Spearman correlation of the final $\hat\theta$ with $\beta$ estimated without
+the run was 0.03 ($[-0.003, 0.059]$), unrelated to the share of ambiguous rounds ($p = 0.72$). That share shows no linear relation to the best accuracy (permutation $p = 0.54$ in M,
+$0.81$ and $0.76$ in the arms of E); the rank correlation in M ($-0.20$, $p = 0.005$) depends on which actions were
+requested and is not interpreted causally. The simulation omits \ENF, the feasibility mask and nonstationarity, and
+uses observational effects attenuated by detector errors; only two of the nine differ from zero by more than two
+standard errors.
+
+\section{Specification of the executed-action detector}
+\label{app:detektor}
+The detector parses both programs and collects the objects they instantiate (imports do not count, except that
+the word \texttt{optuna} marks a tuner). Each call gets a category by its class name (Table~\ref{tab:detektor}) and
+a role by its context, also through variables: a model inside a selector, a sampler or an ensemble is not the final
+model, and containers and calibration wrappers pass their role on. The signature of a component is its class with
+its normalised arguments; user-defined estimators are signed with a hash of their source.
+
+\begin{table}[!htbp]
+  \podpistab{Component categories of the detector and the action to which a change is attributed}%
+            {Kategorie składników detektora i~akcja, której przypisuje się zmianę}
+  \label{tab:detektor}
+  \centering\small
+  \begin{adjustbox}{max width=\columnwidth}
+  \begin{tabular}{ll}
+    \toprule
+    Change between the leader and the new code (examples) & Action \\
+    \midrule
+    scalers (\texttt{StandardScaler}, \texttt{PowerTransformer}, \dots) & scaling \\
+    encoders (\texttt{OneHotEncoder}, \texttt{TargetEncoder}, \texttt{get\_dummies}, \dots) & encoding \\
+    samplers, class weights (\texttt{SMOTE}, \texttt{class\_weight}, \dots) & class balancing \\
+    selectors (\texttt{SelectKBest}, \texttt{RFE}, \texttt{PCA}, \dots), dropped columns & feature selection \\
+    new or transformed columns, custom transformers & derived features \\
+    calibration, thresholds (\texttt{CalibratedClassifierCV}, \dots) & decision rule \\
+    ensemble added or removed, its wrapper or member classes & ensemble \\
+    class of the final model (no ensemble in either program) & algorithm selection \\
+    model arguments, tuner class or search space (same classes) & hyperparameters \\
+    \bottomrule
+  \end{tabular}
+  \end{adjustbox}
+\end{table}
+
+Arguments are compared as normalised syntax-tree text, ignoring keyword order. Seeds, parallelism and verbosity
+are dropped. Class weights always count as balancing and are removed only from the final model's signature. Keyword
+arguments that are calls, lists or names, and positional ones that are calls or names, are left out, so column lists
+passed by keyword are invisible. Components are compared as sets, not by multiplicity or data flow; imputers and
+\texttt{LabelEncoder} have no category.
+
+Typical errors in V1: false ``clean'': another \texttt{StandardScaler} elsewhere in the
+script hid the removal of a scaler from a pipeline, or a pipeline stopped being used while its components were still
+instantiated. False ``not executed'': \texttt{LabelEncoder} replaced \texttt{OneHotEncoder}, or columns only moved
+between encoder lists. By definition: dropping the scaler when a linear model is replaced by a forest counts as
+scaling, whereas the raters saw it as part of the algorithm change; a switch to a voting ensemble is always
+\emph{ensemble}, although the action description lists it under algorithm selection.
+
+\emph{\ENF{} feedback} (translated): ``STRATEGY NOT IMPLEMENTED -- the code must be regenerated'', the reason
+(``$a$ was NOT executed'' or ``$a$ executed, but ALSO changed: \dots; revert the other changes''), the code
+section of $a$, up to six configurations already tried and the ways of implementing $a$.
+
+
+\section*{Use of AI}
+During the preparation of this work, the authors used an AI assistant (Claude, Anthropic) for language editing
+and proofreading of the manuscript and as support in implementing the experiments and the analysis code. All code
+was reviewed and run by the authors, and all results were computed from the recorded data. The models studied and the LLM rater
+are described in Sections~\ref{sec:petla} and~\ref{sec:pomiar}. The authors reviewed and edited all content and take full
+responsibility for the publication.
+
+\section*{Data and code availability}
+Data, code and the frozen protocol will be made available after review (the repository is anonymised for the
+review period).
+
+\begin{otherlanguage}{polish}
+\section*{Wierność wykonania akcji przez LLM w pętli AutoML z próbkowaniem Thompsona}
+\noindent\textbf{Streszczenie:} W agentowych systemach AutoML duży model językowy (LLM) pełni funkcję elementu wykonawczego: sterownik wybiera akcję, a~model zmienia kod potoku uczenia maszynowego. Gwarancje sterownika zakładają, że akcja zostaje wykonana, a~w~znanych nam pracach tego się nie mierzy. Mierzymy wierność pięciu otwartych modeli w~pętli z~próbkowaniem Thompsona na sześciu zbiorach OpenML-CC18. Przyrządem jest detektor wykonanych akcji oparty na drzewie składni, o~niepewności wyznaczonej na próbce ocenionej przez autora i~agenta LLM. Wierność zależy od akcji: od 57\,\% do 98\,\% rund z~wykonaną akcją ($p < 0{,}001$). Pętla wewnętrzna, która odrzuca kod niezgodny z~akcją, według detektora zwiększa odsetek rund z~wyłącznie zamówioną akcją o~6,3~p.p., ale w~ścisłej wersji tej miary wzrost nie jest istotny, a~po uwzględnieniu błędów przyrządu różnicy nie widać (\textminus0,4~p.p.; jednostronna dolna granica 95\,\% \textminus10,6~p.p.). Wzrostu wierności więc nie wykazano. Różnica dostępności pętli wynosi \textminus0,7~p.p. (95\,\% CI od \textminus6,8 do 5,3~p.p.). Ocena interwencji w~pętli z~LLM wymaga więc przyrządu o~znanej niepewności.\par\medskip
+\noindent\textbf{Słowa kluczowe:} element wykonawczy, wierność wykonania, duże modele językowe, AutoML, próbkowanie Thompsona, tolerowanie uszkodzeń, weryfikacja kodu
+\end{otherlanguage}
+
+\bibliographystyle{unsrturl}
+\bibliography{refs}
+
+\end{document}

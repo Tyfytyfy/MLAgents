@@ -1,0 +1,25 @@
+% WYGENEROWANE: python -m experiments.par.paper_build (z results/par/analysis/E1_budget.json). Nie edytować ręcznie.
+\begin{table}[htb]
+  \podpistab{Uncertainty budget of $\Delta = p_{\mathrm{cor}}(\ENF) - p_{\mathrm{cor}}(\text{control})$: estimate $x$,
+             standard uncertainty $u(x)$, sensitivity coefficient $c$, contribution $u_i(\Delta)$ and share of
+             variance (bootstrap of one component at a time)}%
+            {Budżet niepewności $\Delta$: estymata $x$, niepewność standardowa $u(x)$, współczynnik wrażliwości
+             $c$, wkład $u_i(\Delta)$ i~udział w~wariancji (bootstrap jednej składowej)}
+  \label{tab:budzet}
+  \centering\small
+  \begin{adjustbox}{max width=\columnwidth}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Component & $x$ & $u(x)$ & $c$ & $u_i(\Delta)$ & share [\%] \\
+    \midrule
+    PPV, \ENF{} & 0.80 & 0.057 & 0.64 & 0.036 & 33 \\
+    NPV, \ENF{} & 0.90 & 0.042 & $-$0.36 & 0.015 & 6 \\
+    PPV, control & 0.84 & 0.052 & $-$0.57 & 0.030 & 22 \\
+    NPV, control & 0.84 & 0.052 & 0.43 & 0.022 & 13 \\
+    runs ($\hat p$, both arms) & -- & -- & -- & 0.032 & 26 \\
+    \midrule
+    $\Delta$ (joint bootstrap) & $-$0.004 & 0.063 & & & 100 \\
+    \bottomrule
+  \end{tabular}
+  \end{adjustbox}
+\end{table}

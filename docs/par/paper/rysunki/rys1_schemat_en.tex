@@ -1,0 +1,28 @@
+% Rys. 1, wersja angielska (main-par-test.tex). Polska: rys1_schemat.tex (main.tex). Zmieniać obie.
+% PAR chce rysunków także jako osobnych plików (PNG/TIFF/EPS, min. 300 dpi, min. 1000 px): przed wysłaniem
+% wyeksportować ten rysunek z PDF (np. pdftoppm -r 300 -png) jako rysunki/rys1_schemat.png.
+\begin{tikzpicture}[
+    font=\small,
+    blk/.style={draw, rounded corners=2pt, minimum height=11mm, minimum width=30mm, align=center},
+    sig/.style={-{Stealth[length=2mm]}, semithick},
+    lab/.style={font=\footnotesize, inner sep=1.5pt}
+  ]
+  \node[blk] (ster) {Controller\\(Thompson sampling)};
+  \node[blk, right=16mm of ster] (wyk) {Actuator\\(LLM: code change)};
+  \node[blk, right=20mm of wyk] (obj) {Plant\\(ML pipeline on data)};
+  \coordinate (c) at ($(wyk.east)!0.5!(obj.west)$);
+  \node[blk, below=14mm of c] (det) {AST detector\\(instrument)};
+  \node[blk, dashed] (enf) at (ster |- det) {\ENF\\(code rejection)};
+
+  % main path
+  \draw[sig] (ster) -- node[lab, above] {action $a$} (wyk);
+  \draw[sig] (wyk) -- node[lab, above, pos=0.35] {code} (obj);
+  \draw[sig] (obj.north) -- ++(0,7mm) -| node[lab, above, pos=0.25] {reward: CV accuracy} (ster.north);
+
+  % measurement and inner loop
+  \draw[sig] (c) -- (det.north);
+  \fill (c) circle (1.2pt);
+  \draw[sig] (det.south) -- ++(0,-6mm) -| node[lab, below, pos=0.25] {set of executed actions $D$} (enf.south);
+  \draw[sig, dashed] (ster.south) -- node[lab, left] {$a$} (enf.north);
+  \draw[sig, dashed] (enf.east) -| node[lab, below, pos=0.25] {rejection + feedback} (wyk.south);
+\end{tikzpicture}

@@ -1,0 +1,28 @@
+% Rys. 1: schemat blokowy pętli z nazwanymi sygnałami (protokół §12). Wstawiany przez \input w sekcji 2.
+% PAR chce rysunków także jako osobnych plików (PNG/TIFF/EPS, min. 300 dpi, min. 1000 px): przed wysłaniem
+% wyeksportować ten rysunek z PDF (np. pdftoppm -r 300 -png) jako rysunki/rys1_schemat.png.
+\begin{tikzpicture}[
+    font=\small,
+    blk/.style={draw, rounded corners=2pt, minimum height=11mm, minimum width=30mm, align=center},
+    sig/.style={-{Stealth[length=2mm]}, semithick},
+    lab/.style={font=\footnotesize, inner sep=1.5pt}
+  ]
+  \node[blk] (ster) {Sterownik\\(próbkowanie Thompsona)};
+  \node[blk, right=16mm of ster] (wyk) {Element wykonawczy\\(LLM: zmiana kodu)};
+  \node[blk, right=20mm of wyk] (obj) {Obiekt\\(potok ML na danych)};
+  \coordinate (c) at ($(wyk.east)!0.5!(obj.west)$);
+  \node[blk, below=14mm of c] (det) {Detektor AST\\(przyrząd)};
+  \node[blk, dashed] (enf) at (ster |- det) {\ENF\\(odrzucenie kodu)};
+
+  % tor główny
+  \draw[sig] (ster) -- node[lab, above] {akcja $a$} (wyk);
+  \draw[sig] (wyk) -- node[lab, above, pos=0.35] {kod} (obj);
+  \draw[sig] (obj.north) -- ++(0,7mm) -| node[lab, above, pos=0.25] {nagroda: dokładność CV} (ster.north);
+
+  % pomiar i pętla wewnętrzna
+  \draw[sig] (c) -- (det.north);
+  \fill (c) circle (1.2pt);
+  \draw[sig] (det.south) -- ++(0,-6mm) -| node[lab, below, pos=0.25] {zbiór wykonanych akcji $D$} (enf.south);
+  \draw[sig, dashed] (ster.south) -- node[lab, left] {$a$} (enf.north);
+  \draw[sig, dashed] (enf.east) -| node[lab, below, pos=0.25] {odrzucenie + informacja zwrotna} (wyk.south);
+\end{tikzpicture}
