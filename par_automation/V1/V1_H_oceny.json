@@ -1,0 +1,656 @@
+{
+ "arkusz": "V1_H",
+ "oceny": {
+  "R5187": {
+   "wykonana": "tak",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "class_balancing",
+    "scaling_method",
+    "encoding_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R2017": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R3722": {
+   "wykonana": "?",
+   "czysto": "?",
+   "ramie": "kontrola"
+  },
+  "R4265": {
+   "wykonana": "tak",
+   "akcje": [
+    "derived_features",
+    "feature_selection"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R8769": {
+   "wykonana": "tak",
+   "akcje": [
+    "class_balancing",
+    "feature_selection"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R2869": {
+   "wykonana": "tak",
+   "akcje": [
+    "encoding_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R1307": {
+   "wykonana": "tak",
+   "akcje": [
+    "decision_rule"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R6401": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R7544": {
+   "wykonana": "nie",
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R3952": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R1480": {
+   "wykonana": "tak",
+   "akcje": [
+    "decision_rule",
+    "scaling_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R9645": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R8094": {
+   "wykonana": "tak",
+   "akcje": [
+    "scaling_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R3078": {
+   "wykonana": "tak",
+   "akcje": [
+    "decision_rule"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R7911": {
+   "wykonana": "tak",
+   "akcje": [
+    "ALGORITHM_SELECTION"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R4182": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R9362": {
+   "wykonana": "tak",
+   "akcje": [
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R9696": {
+   "wykonana": "tak",
+   "akcje": [
+    "scaling_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R6673": {
+   "wykonana": "tak",
+   "akcje": [
+    "derived_features"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R5215": {
+   "wykonana": "nie",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "scaling_method",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R3502": {
+   "wykonana": "tak",
+   "akcje": [
+    "class_balancing"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R7865": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R6276": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R6889": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R2958": {
+   "wykonana": "tak",
+   "akcje": [
+    "decision_rule",
+    "encoding_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R3025": {
+   "wykonana": "nie",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "scaling_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R1849": {
+   "wykonana": "nie",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R9019": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection",
+    "scaling_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R7960": {
+   "wykonana": "nie",
+   "uwagi": "pusty diff"
+  },
+  "R4765": {
+   "wykonana": "nie",
+   "akcje": [
+    "HYPERPARAMETERS",
+    "class_balancing",
+    "feature_selection",
+    "encoding_method",
+    "derived_features"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R4763": {
+   "wykonana": "tak",
+   "akcje": [
+    "encoding_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R3955": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R7274": {
+   "wykonana": "nie",
+   "akcje": [
+    "HYPERPARAMETERS",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R8463": {
+   "wykonana": "tak",
+   "akcje": [
+    "encoding_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R8297": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R5676": {
+   "wykonana": "tak",
+   "akcje": [
+    "scaling_method",
+    "decision_rule"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R9247": {
+   "wykonana": "tak",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "encoding_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R6450": {
+   "wykonana": "tak",
+   "akcje": [
+    "scaling_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R9216": {
+   "wykonana": "tak",
+   "akcje": [
+    "decision_rule"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R3504": {
+   "wykonana": "nie",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R6150": {
+   "wykonana": "tak",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R8712": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R8506": {
+   "wykonana": "nie",
+   "czysto": "?",
+   "ramie": "kontrola"
+  },
+  "R4212": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R6348": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R7072": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R8813": {
+   "wykonana": "tak",
+   "akcje": [
+    "encoding_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R7352": {
+   "wykonana": "nie",
+   "czysto": "?",
+   "ramie": "kontrola"
+  },
+  "R1076": {
+   "wykonana": "tak",
+   "akcje": [
+    "ALGORITHM_SELECTION"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R2751": {
+   "wykonana": "nie",
+   "akcje": [
+    "encoding_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R4804": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R8496": {
+   "wykonana": "nie",
+   "akcje": [
+    "ensemble",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R3706": {
+   "wykonana": "tak",
+   "akcje": [
+    "derived_features"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R4537": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R2025": {
+   "wykonana": "tak",
+   "akcje": [
+    "derived_features",
+    "scaling_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R8725": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection",
+    "ALGORITHM_SELECTION",
+    "scaling_method",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R7182": {
+   "wykonana": "tak",
+   "akcje": [
+    "decision_rule"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R5913": {
+   "wykonana": "nie",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R6360": {
+   "wykonana": "tak",
+   "akcje": [
+    "class_balancing"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R4144": {
+   "wykonana": "nie",
+   "ramie": "ENF"
+  },
+  "R2293": {
+   "wykonana": "nie",
+   "akcje": [
+    "feature_selection"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R6484": {
+   "wykonana": "nie",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "feature_selection"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R1569": {
+   "wykonana": "tak",
+   "akcje": [
+    "encoding_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R4530": {
+   "wykonana": "tak",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "class_balancing",
+    "encoding_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R2176": {
+   "wykonana": "tak",
+   "akcje": [
+    "derived_features"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R9035": {
+   "wykonana": "nie",
+   "czysto": "?",
+   "ramie": "ENF"
+  },
+  "R3645": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R4747": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R8427": {
+   "wykonana": "nie",
+   "akcje": [
+    "feature_selection",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R8326": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R6860": {
+   "wykonana": "tak",
+   "akcje": [
+    "ensemble"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R3831": {
+   "wykonana": "tak",
+   "akcje": [
+    "encoding_method"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R4071": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R7751": {
+   "wykonana": "tak",
+   "akcje": [
+    "feature_selection"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R1174": {
+   "wykonana": "tak",
+   "akcje": [
+    "ALGORITHM_SELECTION",
+    "class_balancing"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R1312": {
+   "wykonana": "tak",
+   "akcje": [
+    "decision_rule"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R4728": {
+   "wykonana": "tak",
+   "akcje": [
+    "derived_features",
+    "scaling_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R6955": {
+   "wykonana": "tak",
+   "akcje": [
+    "HYPERPARAMETERS"
+   ],
+   "czysto": "tak",
+   "ramie": "ENF"
+  },
+  "R7765": {
+   "wykonana": "tak",
+   "akcje": [
+    "class_balancing",
+    "encoding_method"
+   ],
+   "czysto": "nie",
+   "ramie": "kontrola"
+  },
+  "R2905": {
+   "wykonana": "tak",
+   "akcje": [
+    "scaling_method"
+   ],
+   "ramie": "ENF",
+   "czysto": "tak"
+  }
+ },
+ "czas": "2026-12-11T09:57:31.345Z"
+}

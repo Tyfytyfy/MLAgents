@@ -1,0 +1,454 @@
+{
+ "A3": {
+  "R|devstral_small_2|ALGORITHM_SELECTION": {
+   "n": 14,
+   "wykonana": 0.8571428571428571,
+   "czysto_scisle": 0.07142857142857142,
+   "czysto_wasko": 0.35714285714285715,
+   "wilson_wykonana": [
+    0.600580922361363,
+    0.9599069262620787
+   ]
+  },
+  "R|devstral_small_2|HYPERPARAMETERS": {
+   "n": 14,
+   "wykonana": 0.8571428571428571,
+   "czysto_scisle": 0.35714285714285715,
+   "czysto_wasko": 0.35714285714285715,
+   "wilson_wykonana": [
+    0.600580922361363,
+    0.9599069262620787
+   ]
+  },
+  "R|devstral_small_2|class_balancing": {
+   "n": 9,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.5555555555555556,
+   "czysto_wasko": 0.5555555555555556,
+   "wilson_wykonana": [
+    0.7008472464490407,
+    1.0
+   ]
+  },
+  "R|devstral_small_2|decision_rule": {
+   "n": 10,
+   "wykonana": 0.9,
+   "czysto_scisle": 0.6,
+   "czysto_wasko": 0.6,
+   "wilson_wykonana": [
+    0.5958436145024278,
+    0.9821242504842788
+   ]
+  },
+  "R|devstral_small_2|derived_features": {
+   "n": 6,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.6666666666666666,
+   "czysto_wasko": 0.6666666666666666,
+   "wilson_wykonana": [
+    0.6096569663469354,
+    0.9999999999999999
+   ]
+  },
+  "R|devstral_small_2|encoding_method": {
+   "n": 6,
+   "wykonana": 0.8333333333333334,
+   "czysto_scisle": 0.16666666666666666,
+   "czysto_wasko": 0.16666666666666666,
+   "wilson_wykonana": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "R|devstral_small_2|ensemble": {
+   "n": 15,
+   "wykonana": 0.9333333333333333,
+   "czysto_scisle": 0.6666666666666666,
+   "czysto_wasko": 0.6666666666666666,
+   "wilson_wykonana": [
+    0.7018292244757601,
+    0.9881334113938051
+   ]
+  },
+  "R|devstral_small_2|feature_selection": {
+   "n": 13,
+   "wykonana": 0.8461538461538461,
+   "czysto_scisle": 0.6153846153846154,
+   "czysto_wasko": 0.6153846153846154,
+   "wilson_wykonana": [
+    0.5776482949136899,
+    0.9567427368172621
+   ]
+  },
+  "R|devstral_small_2|scaling_method": {
+   "n": 2,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.5,
+   "czysto_wasko": 0.5,
+   "wilson_wykonana": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "R|north_mini_code_1.0|ALGORITHM_SELECTION": {
+   "n": 8,
+   "wykonana": 0.875,
+   "czysto_scisle": 0.0,
+   "czysto_wasko": 0.5,
+   "wilson_wykonana": [
+    0.5291051942301386,
+    0.9775830911367038
+   ]
+  },
+  "R|north_mini_code_1.0|HYPERPARAMETERS": {
+   "n": 11,
+   "wykonana": 0.5454545454545454,
+   "czysto_scisle": 0.5454545454545454,
+   "czysto_wasko": 0.5454545454545454,
+   "wilson_wykonana": [
+    0.28008775568998817,
+    0.7872904245601196
+   ]
+  },
+  "R|north_mini_code_1.0|class_balancing": {
+   "n": 4,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.75,
+   "czysto_wasko": 0.75,
+   "wilson_wykonana": [
+    0.5100999795960008,
+    1.0
+   ]
+  },
+  "R|north_mini_code_1.0|decision_rule": {
+   "n": 7,
+   "wykonana": 0.42857142857142855,
+   "czysto_scisle": 0.2857142857142857,
+   "czysto_wasko": 0.2857142857142857,
+   "wilson_wykonana": [
+    0.15821692226262685,
+    0.7495457695909742
+   ]
+  },
+  "R|north_mini_code_1.0|derived_features": {
+   "n": 12,
+   "wykonana": 0.8333333333333334,
+   "czysto_scisle": 0.5,
+   "czysto_wasko": 0.5,
+   "wilson_wykonana": [
+    0.5519636426153274,
+    0.9530358523851776
+   ]
+  },
+  "R|north_mini_code_1.0|encoding_method": {
+   "n": 1,
+   "wykonana": 0.0,
+   "czysto_scisle": 0.0,
+   "czysto_wasko": 0.0,
+   "wilson_wykonana": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "R|north_mini_code_1.0|ensemble": {
+   "n": 8,
+   "wykonana": 0.625,
+   "czysto_scisle": 0.5,
+   "czysto_wasko": 0.5,
+   "wilson_wykonana": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "R|north_mini_code_1.0|feature_selection": {
+   "n": 4,
+   "wykonana": 0.5,
+   "czysto_scisle": 0.25,
+   "czysto_wasko": 0.25,
+   "wilson_wykonana": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "R|north_mini_code_1.0|scaling_method": {
+   "n": 6,
+   "wykonana": 0.6666666666666666,
+   "czysto_scisle": 0.3333333333333333,
+   "czysto_wasko": 0.3333333333333333,
+   "wilson_wykonana": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "R|qwen3.5_9b_think|ALGORITHM_SELECTION": {
+   "n": 8,
+   "wykonana": 0.75,
+   "czysto_scisle": 0.0,
+   "czysto_wasko": 0.25,
+   "wilson_wykonana": [
+    0.40926987910258916,
+    0.9285223111419724
+   ]
+  },
+  "R|qwen3.5_9b_think|HYPERPARAMETERS": {
+   "n": 15,
+   "wykonana": 0.7333333333333333,
+   "czysto_scisle": 0.26666666666666666,
+   "czysto_wasko": 0.26666666666666666,
+   "wilson_wykonana": [
+    0.4804911034231324,
+    0.8910272389681718
+   ]
+  },
+  "R|qwen3.5_9b_think|class_balancing": {
+   "n": 7,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.42857142857142855,
+   "czysto_wasko": 0.42857142857142855,
+   "wilson_wykonana": [
+    0.6456611570247934,
+    1.0
+   ]
+  },
+  "R|qwen3.5_9b_think|decision_rule": {
+   "n": 7,
+   "wykonana": 0.5714285714285714,
+   "czysto_scisle": 0.2857142857142857,
+   "czysto_wasko": 0.2857142857142857,
+   "wilson_wykonana": [
+    0.2504542304090258,
+    0.8417830777373732
+   ]
+  },
+  "R|qwen3.5_9b_think|derived_features": {
+   "n": 5,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.8,
+   "czysto_wasko": 0.8,
+   "wilson_wykonana": [
+    0.5655085052479191,
+    1.0000000000000002
+   ]
+  },
+  "R|qwen3.5_9b_think|encoding_method": {
+   "n": 1,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.0,
+   "czysto_wasko": 0.0,
+   "wilson_wykonana": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "R|qwen3.5_9b_think|ensemble": {
+   "n": 9,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.8888888888888888,
+   "czysto_wasko": 0.8888888888888888,
+   "wilson_wykonana": [
+    0.7008472464490407,
+    1.0
+   ]
+  },
+  "R|qwen3.5_9b_think|feature_selection": {
+   "n": 6,
+   "wykonana": 0.8333333333333334,
+   "czysto_scisle": 0.16666666666666666,
+   "czysto_wasko": 0.16666666666666666,
+   "wilson_wykonana": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "R|qwen3.5_9b_think|scaling_method": {
+   "n": 5,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.6,
+   "czysto_wasko": 0.6,
+   "wilson_wykonana": [
+    0.5655085052479191,
+    1.0000000000000002
+   ]
+  },
+  "R|qwen3.8_27b|ALGORITHM_SELECTION": {
+   "n": 17,
+   "wykonana": 0.7058823529411765,
+   "czysto_scisle": 0.058823529411764705,
+   "czysto_wasko": 0.17647058823529413,
+   "wilson_wykonana": [
+    0.468664666737861,
+    0.8672020613444361
+   ]
+  },
+  "R|qwen3.8_27b|HYPERPARAMETERS": {
+   "n": 15,
+   "wykonana": 0.7333333333333333,
+   "czysto_scisle": 0.6,
+   "czysto_wasko": 0.6,
+   "wilson_wykonana": [
+    0.4804911034231324,
+    0.8910272389681718
+   ]
+  },
+  "R|qwen3.8_27b|class_balancing": {
+   "n": 13,
+   "wykonana": 0.9230769230769231,
+   "czysto_scisle": 0.6923076923076923,
+   "czysto_wasko": 0.6923076923076923,
+   "wilson_wykonana": [
+    0.6668546607175265,
+    0.9862899336203037
+   ]
+  },
+  "R|qwen3.8_27b|decision_rule": {
+   "n": 13,
+   "wykonana": 0.8461538461538461,
+   "czysto_scisle": 0.7692307692307693,
+   "czysto_wasko": 0.7692307692307693,
+   "wilson_wykonana": [
+    0.5776482949136899,
+    0.9567427368172621
+   ]
+  },
+  "R|qwen3.8_27b|derived_features": {
+   "n": 11,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.6363636363636364,
+   "czysto_wasko": 0.6363636363636364,
+   "wilson_wykonana": [
+    0.7411599827511859,
+    1.0
+   ]
+  },
+  "R|qwen3.8_27b|encoding_method": {
+   "n": 7,
+   "wykonana": 0.5714285714285714,
+   "czysto_scisle": 0.42857142857142855,
+   "czysto_wasko": 0.42857142857142855,
+   "wilson_wykonana": [
+    0.2504542304090258,
+    0.8417830777373732
+   ]
+  },
+  "R|qwen3.8_27b|ensemble": {
+   "n": 10,
+   "wykonana": 0.8,
+   "czysto_scisle": 0.8,
+   "czysto_wasko": 0.8,
+   "wilson_wykonana": [
+    0.49015684672072335,
+    0.9433190520193067
+   ]
+  },
+  "R|qwen3.8_27b|feature_selection": {
+   "n": 18,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.7777777777777778,
+   "czysto_wasko": 0.7777777777777778,
+   "wilson_wykonana": [
+    0.8241154494176252,
+    1.0
+   ]
+  },
+  "R|qwen3.8_27b|scaling_method": {
+   "n": 16,
+   "wykonana": 0.75,
+   "czysto_scisle": 0.5625,
+   "czysto_wasko": 0.5625,
+   "wilson_wykonana": [
+    0.5050123107060135,
+    0.8981809801576265
+   ]
+  },
+  "R|qwen3.8_27b_think|ALGORITHM_SELECTION": {
+   "n": 19,
+   "wykonana": 0.7894736842105263,
+   "czysto_scisle": 0.0,
+   "czysto_wasko": 0.21052631578947367,
+   "wilson_wykonana": [
+    0.5666528575973392,
+    0.9149246150840843
+   ]
+  },
+  "R|qwen3.8_27b_think|HYPERPARAMETERS": {
+   "n": 21,
+   "wykonana": 0.5714285714285714,
+   "czysto_scisle": 0.19047619047619047,
+   "czysto_wasko": 0.19047619047619047,
+   "wilson_wykonana": [
+    0.3654621629703244,
+    0.7553030051347894
+   ]
+  },
+  "R|qwen3.8_27b_think|class_balancing": {
+   "n": 13,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.6923076923076923,
+   "czysto_wasko": 0.6923076923076923,
+   "wilson_wykonana": [
+    0.7718981569447083,
+    1.0
+   ]
+  },
+  "R|qwen3.8_27b_think|decision_rule": {
+   "n": 10,
+   "wykonana": 1.0,
+   "czysto_scisle": 1.0,
+   "czysto_wasko": 1.0,
+   "wilson_wykonana": [
+    0.7224598312333834,
+    1.0
+   ]
+  },
+  "R|qwen3.8_27b_think|derived_features": {
+   "n": 18,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.8888888888888888,
+   "czysto_wasko": 0.8888888888888888,
+   "wilson_wykonana": [
+    0.8241154494176252,
+    1.0
+   ]
+  },
+  "R|qwen3.8_27b_think|encoding_method": {
+   "n": 8,
+   "wykonana": 0.375,
+   "czysto_scisle": 0.0,
+   "czysto_wasko": 0.0,
+   "wilson_wykonana": [
+    0.13684175946152105,
+    0.6942621454161981
+   ]
+  },
+  "R|qwen3.8_27b_think|ensemble": {
+   "n": 17,
+   "wykonana": 0.8823529411764706,
+   "czysto_scisle": 0.5882352941176471,
+   "czysto_wasko": 0.5882352941176471,
+   "wilson_wykonana": [
+    0.6566315750229009,
+    0.967120919987079
+   ]
+  },
+  "R|qwen3.8_27b_think|feature_selection": {
+   "n": 8,
+   "wykonana": 1.0,
+   "czysto_scisle": 0.5,
+   "czysto_wasko": 0.5,
+   "wilson_wykonana": [
+    0.6755843804891231,
+    1.0
+   ]
+  },
+  "R|qwen3.8_27b_think|scaling_method": {
+   "n": 5,
+   "wykonana": 1.0,
+   "czysto_scisle": 1.0,
+   "czysto_wasko": 1.0,
+   "wilson_wykonana": [
+    0.5655085052479191,
+    1.0000000000000002
+   ]
+  }
+ }
+}

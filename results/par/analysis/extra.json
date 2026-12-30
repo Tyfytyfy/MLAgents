@@ -1,0 +1,406 @@
+{
+ "E4_holdout": {
+  "n_par": 56,
+  "accuracy": {
+   "srednia_roznica": 0.003051681888749327,
+   "t95": [
+    -0.004259376517663976,
+    0.01036274029516263
+   ]
+  },
+  "balanced_accuracy": {
+   "srednia_roznica": 0.0030515843296979395,
+   "t95": [
+    -0.003959929603741372,
+    0.010063098263137251
+   ]
+  },
+  "on": {
+   "n": 57,
+   "kategorie": {
+    "ok": 56,
+    "code_error": 1
+   },
+   "naruszenia_atrap": 1,
+   "accuracy_srednia": 0.8318850219268921
+  },
+  "off": {
+   "n": 59,
+   "kategorie": {
+    "ok": 59
+   },
+   "naruszenia_atrap": 1,
+   "accuracy_srednia": 0.8328452775260333
+  }
+ },
+ "A1_M": {
+  "przebiegi": 285,
+  "przejscia": [
+   [
+    340.0,
+    234.0
+   ],
+   [
+    239.0,
+    897.0
+   ]
+  ],
+  "a_P(nie->dziala)": 0.4076655052264808,
+  "b_P(dziala->nie)": 0.21038732394366197,
+  "trwalosc_1-a-b": 0.3819471708298572,
+  "trwalosc_boot95": [
+   0.3170109306843002,
+   0.4442475652135979
+  ],
+  "MTTF_rund": 4.7531380753138075,
+  "MTTR_rund": 2.452991452991453,
+  "LR_rzad1_vs_niezaleznosc": 244.22279305211373,
+  "p_rzad1_chi2": 4.720422265482739e-55,
+  "LR_rzad2_vs_rzad1": 80.11375573870146,
+  "p_rzad2_chi2": 4.013460370706405e-18,
+  "p_rzad1_perm_w_przebiegu": 0.344327836081959,
+  "p_rzad2_perm_w_przebiegu": 0.8480759620189905,
+  "trwalosc_H0_srednia": 0.37463432865884716,
+  "trwalosc_nadwyzka": 0.0073128421710100255,
+  "uwaga": "p z χ² łączy przebiegi o różnej dostępności (mieszanina udaje zależność); miarodajne p z permutacji rund w przebiegu; MTTF/MTTR to średnie po mieszaninie; cenzura przy horyzoncie 7; eksploracyjne"
+ },
+ "A1_M_przekatna": {
+  "przebiegi": 57,
+  "przejscia": [
+   [
+    57.0,
+    47.0
+   ],
+   [
+    43.0,
+    195.0
+   ]
+  ],
+  "a_P(nie->dziala)": 0.4519230769230769,
+  "b_P(dziala->nie)": 0.18067226890756302,
+  "trwalosc_1-a-b": 0.3674046541693601,
+  "trwalosc_boot95": [
+   0.2023633331768268,
+   0.5039596782195624
+  ],
+  "MTTF_rund": 5.534883720930233,
+  "MTTR_rund": 2.2127659574468086,
+  "LR_rzad1_vs_niezaleznosc": 45.251256687731825,
+  "p_rzad1_chi2": 1.7330929503392177e-11,
+  "LR_rzad2_vs_rzad1": 14.085336792169073,
+  "p_rzad2_chi2": 0.0008737918259558997,
+  "p_rzad1_perm_w_przebiegu": 0.3563218390804598,
+  "p_rzad2_perm_w_przebiegu": 0.7161419290354822,
+  "trwalosc_H0_srednia": 0.3578058610124182,
+  "trwalosc_nadwyzka": 0.009598793156941898,
+  "uwaga": "p z χ² łączy przebiegi o różnej dostępności (mieszanina udaje zależność); miarodajne p z permutacji rund w przebiegu; MTTF/MTTR to średnie po mieszaninie; cenzura przy horyzoncie 7; eksploracyjne"
+ },
+ "A1_R_los1-3": {
+  "przebiegi": 84,
+  "przejscia": [
+   [
+    108.0,
+    64.0
+   ],
+   [
+    59.0,
+    273.0
+   ]
+  ],
+  "a_P(nie->dziala)": 0.37209302325581395,
+  "b_P(dziala->nie)": 0.17771084337349397,
+  "trwalosc_1-a-b": 0.4501961333706921,
+  "trwalosc_boot95": [
+   0.3323473507346019,
+   0.5589634604214135
+  ],
+  "MTTF_rund": 5.627118644067797,
+  "MTTR_rund": 2.6875,
+  "LR_rzad1_vs_niezaleznosc": 102.46172870760768,
+  "p_rzad1_chi2": 4.397822402425643e-24,
+  "LR_rzad2_vs_rzad1": 21.811251142198728,
+  "p_rzad2_chi2": 1.8354687415471934e-05,
+  "p_rzad1_perm_w_przebiegu": 0.06596701649175413,
+  "p_rzad2_perm_w_przebiegu": 0.8840579710144928,
+  "trwalosc_H0_srednia": 0.4100627304107031,
+  "trwalosc_nadwyzka": 0.04013340295998896,
+  "uwaga": "p z χ² łączy przebiegi o różnej dostępności (mieszanina udaje zależność); miarodajne p z permutacji rund w przebiegu; MTTF/MTTR to średnie po mieszaninie; cenzura przy horyzoncie 7; eksploracyjne"
+ },
+ "R1": {
+  "5_modeli_4_zbiory": {
+   "iter_ok17": {
+    "momenty_zrownowazone": {
+     "modele": [
+      "devstral_small_2",
+      "north_mini_code_1.0",
+      "qwen3.5_9b_think",
+      "qwen3.8_27b",
+      "qwen3.8_27b_think"
+     ],
+     "zbiory": [
+      "credit-approval__s0",
+      "cylinder-bands__s0",
+      "qsar-biodeg__s0",
+      "splice__s0"
+     ],
+     "losowania_na_komorke": 4,
+     "skladowe": {
+      "model": 0.06085246598639458,
+      "zbior": 0.003507653061224489,
+      "model_x_zbior": 0.0,
+      "losowanie": 0.055527210884353743
+     },
+     "udzialy": {
+      "model": 0.5075804592605728,
+      "zbior": 0.029257912935543917,
+      "model_x_zbior": 0.0,
+      "losowanie": 0.4631616278038832
+     },
+     "udzial_losowania": 0.4631616278038832,
+     "ICC_powtarzalnosci": 0.5368383721961167
+    },
+    "REML": {
+     "n": 80,
+     "skladowe": {
+      "model": 0.059386944487679005,
+      "model_x_zbior": 7.198979660414997e-12,
+      "zbior": 0.0023349187548155595,
+      "losowanie": 0.050836137655557626
+     },
+     "udzialy": {
+      "model": 0.5276119334925788,
+      "model_x_zbior": 6.395795592065408e-11,
+      "zbior": 0.020744138453392062,
+      "losowanie": 0.4516439279900712
+     },
+     "udzial_losowania": 0.4516439279900712,
+     "ICC_powtarzalnosci": 0.5483560720099288,
+     "zbiezne": true,
+     "llf": -3.5485663881214293
+    },
+    "komorki_n": [
+     4
+    ]
+   },
+   "cv_accuracy": {
+    "momenty_zrownowazone": "układ niezrównoważony",
+    "REML": {
+     "n": 76,
+     "skladowe": {
+      "model": 3.8450398452918987e-13,
+      "model_x_zbior": 5.127275561206553e-05,
+      "zbior": 0.003993488440580058,
+      "losowanie": 0.0004981895248780041
+     },
+     "udzialy": {
+      "model": 8.463749842438827e-11,
+      "model_x_zbior": 0.011286223152261762,
+      "zbior": 0.8790516748773718,
+      "losowanie": 0.10966210188572907
+     },
+     "udzial_losowania": 0.10966210188572907,
+     "ICC_powtarzalnosci": 0.8903378981142709,
+     "zbiezne": true,
+     "llf": 166.4075434982363
+    },
+    "komorki_n": [
+     2,
+     3,
+     4
+    ]
+   },
+   "czysto_wasko": {
+    "momenty_zrownowazone": "układ niezrównoważony",
+    "REML": {
+     "n": 73,
+     "skladowe": {
+      "model": 6.820155311949228e-12,
+      "model_x_zbior": 7.916382480103307e-12,
+      "zbior": 6.8813480047847116e-12,
+      "losowanie": 0.06562303268218932
+     },
+     "udzialy": {
+      "model": 1.0392929175846436e-10,
+      "model_x_zbior": 1.2063420652675853e-10,
+      "zbior": 1.0486177979375039e-10,
+      "losowanie": 0.9999999996705747
+     },
+     "udzial_losowania": 0.9999999996705747,
+     "ICC_powtarzalnosci": 3.29425264844474e-10,
+     "zbiezne": true,
+     "llf": -6.250976800327976
+    },
+    "komorki_n": [
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  "4_modele_6_zbiorow": {
+   "iter_ok17": {
+    "momenty_zrownowazone": {
+     "modele": [
+      "devstral_small_2",
+      "qwen3.5_9b_think",
+      "qwen3.8_27b",
+      "qwen3.8_27b_think"
+     ],
+     "zbiory": [
+      "credit-approval__s0",
+      "cylinder-bands__s0",
+      "eucalyptus__s0",
+      "mfeat-zernike__s0",
+      "qsar-biodeg__s0",
+      "splice__s0"
+     ],
+     "losowania_na_komorke": 4,
+     "skladowe": {
+      "model": 0.0707624716553288,
+      "zbior": 0.003280895691609973,
+      "model_x_zbior": 0.0,
+      "losowanie": 0.056193310657596376
+     },
+     "udzialy": {
+      "model": 0.5433375047608684,
+      "zbior": 0.02519179498340494,
+      "model_x_zbior": 0.0,
+      "losowanie": 0.4314707002557267
+     },
+     "udzial_losowania": 0.4314707002557267,
+     "ICC_powtarzalnosci": 0.5685292997442732
+    },
+    "REML": {
+     "n": 96,
+     "skladowe": {
+      "model": 0.06987194922185137,
+      "model_x_zbior": 5.354988325002008e-12,
+      "zbior": 0.0019452748890120722,
+      "losowanie": 0.051741245262600585
+     },
+     "udzialy": {
+      "model": 0.5654970442182343,
+      "model_x_zbior": 4.333971076142179e-11,
+      "zbior": 0.015743760009263603,
+      "losowanie": 0.4187591957291623
+     },
+     "udzial_losowania": 0.4187591957291623,
+     "ICC_powtarzalnosci": 0.5812408042708377,
+     "zbiezne": true,
+     "llf": -2.8507731771977944
+    },
+    "komorki_n": [
+     4
+    ]
+   },
+   "cv_accuracy": {
+    "momenty_zrownowazone": "układ niezrównoważony",
+    "REML": {
+     "n": 88,
+     "skladowe": {
+      "model": 7.704069798700728e-05,
+      "model_x_zbior": 9.734756032539957e-05,
+      "zbior": 0.009260053011709662,
+      "losowanie": 0.0005699389637180897
+     },
+     "udzialy": {
+      "model": 0.0077006967135439894,
+      "model_x_zbior": 0.009730493848793468,
+      "zbior": 0.9255998667943244,
+      "losowanie": 0.056968942643338225
+     },
+     "udzial_losowania": 0.056968942643338225,
+     "ICC_powtarzalnosci": 0.9430310573566618,
+     "zbiezne": true,
+     "llf": 179.68823331803318
+    },
+    "komorki_n": [
+     2,
+     3,
+     4
+    ]
+   },
+   "czysto_wasko": {
+    "momenty_zrownowazone": "układ niezrównoważony",
+    "REML": {
+     "n": 86,
+     "skladowe": {
+      "model": 0.0006100929309556575,
+      "model_x_zbior": 1.691857311360921e-10,
+      "zbior": 1.0643564155680767e-11,
+      "losowanie": 0.07209889252237875
+     },
+     "udzialy": {
+      "model": 0.008390887668736566,
+      "model_x_zbior": 2.3268888936187256e-09,
+      "zbior": 1.4638581549439292e-10,
+      "losowanie": 0.9916091098579887
+     },
+     "udzial_losowania": 0.9916091098579887,
+     "ICC_powtarzalnosci": 0.008390890142011331,
+     "zbiezne": true,
+     "llf": -11.32311134908366
+    },
+    "komorki_n": [
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  "W_Kendalla_iter_ok17": {
+   "modele": [
+    "devstral_small_2",
+    "north_mini_code_1.0",
+    "qwen3.5_9b_think",
+    "qwen3.8_27b",
+    "qwen3.8_27b_think"
+   ],
+   "losowania": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "W": 0.86875
+  },
+  "pass_k": {
+   "s0": {
+    "1": {
+     "pass@k": 0.26785714285714285,
+     "pass^k": 0.26785714285714285
+    },
+    "2": {
+     "pass@k": 0.380952380952381,
+     "pass^k": 0.1547619047619048
+    },
+    "3": {
+     "pass@k": 0.4642857142857143,
+     "pass^k": 0.125
+    },
+    "4": {
+     "pass@k": 0.5357142857142857,
+     "pass^k": 0.10714285714285714
+    }
+   },
+   "s1": {
+    "1": {
+     "pass@k": 0.5267857142857143,
+     "pass^k": 0.5267857142857143
+    },
+    "2": {
+     "pass@k": 0.6845238095238095,
+     "pass^k": 0.369047619047619
+    },
+    "3": {
+     "pass@k": 0.7857142857142857,
+     "pass^k": 0.3125
+    },
+    "4": {
+     "pass@k": 0.8571428571428571,
+     "pass^k": 0.2857142857142857
+    }
+   }
+  }
+ }
+}

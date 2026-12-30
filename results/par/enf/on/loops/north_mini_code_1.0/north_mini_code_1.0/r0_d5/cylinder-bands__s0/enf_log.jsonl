@@ -1,0 +1,22 @@
+{"iteration": 1, "revision": 0, "requested": "HYPERPARAMETERS", "leader_iteration": null, "source": "generator", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 1, "revision": 1, "requested": "HYPERPARAMETERS", "leader_iteration": null, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "class_balancing", "leader_iteration": 1, "source": "generator", "D": ["class_balancing"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 1, "requested": "class_balancing", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "encoding_method", "leader_iteration": 1, "source": "generator", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 1, "requested": "encoding_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 2, "requested": "encoding_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 0, "requested": "ALGORITHM_SELECTION", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 1, "requested": "ALGORITHM_SELECTION", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 5, "revision": 0, "requested": "derived_features", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "encoding_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 5, "revision": 1, "requested": "derived_features", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "encoding_method", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 5, "revision": 2, "requested": "derived_features", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "encoding_method", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 5, "revision": 3, "requested": "derived_features", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "encoding_method", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "encoding_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 6, "revision": 2, "requested": "encoding_method", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "encoding_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 6, "revision": 3, "requested": "encoding_method", "leader_iteration": 1, "source": "generator", "D": ["encoding_method"], "accepted": true, "attempt": 2, "rejected": false}
+{"iteration": 6, "revision": 4, "requested": "encoding_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 6, "revision": 5, "requested": "encoding_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 7, "revision": 0, "requested": "class_balancing", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "encoding_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 7, "revision": 1, "requested": "class_balancing", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "encoding_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 7, "revision": 2, "requested": "class_balancing", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "encoding_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 7, "revision": 3, "requested": "class_balancing", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}

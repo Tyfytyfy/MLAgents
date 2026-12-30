@@ -1,0 +1,50 @@
+{"id": 50, "requested_done": "no", "actions": [], "note": "LR default params made implicit, target label-encoded; no decision rule change."}
+{"id": 51, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE+RandomUnderSampler added in ImbPipeline; preprocessor redefined numeric-only, old model unseen."}
+{"id": 52, "requested_done": "no", "actions": [], "note": "Import-only change."}
+{"id": 53, "requested_done": "no", "actions": [], "note": "Only StandardScaler import and duplicate imports added."}
+{"id": 54, "requested_done": "yes", "actions": ["decision_rule"], "note": "Wrapper reweights class probabilities from OOF predictions."}
+{"id": 55, "requested_done": "yes", "actions": ["ensemble"], "note": "Soft VotingClassifier of RF, GB, ET replaces RF."}
+{"id": 56, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "encoding_method"], "note": "GB to XGB; OneHot to OrdinalEncoder; object columns coerced to numeric."}
+{"id": 57, "requested_done": "yes", "actions": ["feature_selection", "class_balancing"], "note": "SelectKBest, VarianceThreshold, SelectFromModel added; class_weight balanced added to LR."}
+{"id": 58, "requested_done": "yes", "actions": ["decision_rule"], "note": "Threshold-tuning wrapper around same base pipeline."}
+{"id": 59, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE replaced by RandomUnderSampler."}
+{"id": 60, "requested_done": "yes", "actions": ["decision_rule", "HYPERPARAMETERS"], "note": "Class-weight probability wrapper added; RandomizedSearchCV removed."}
+{"id": 61, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE added via ImbPipeline; Pipeline renamed."}
+{"id": 62, "requested_done": "no", "actions": [], "note": "Import-only change."}
+{"id": 63, "requested_done": "yes", "actions": ["encoding_method", "ensemble", "HYPERPARAMETERS"], "note": "OneHot now only on categoricals via ColumnTransformer; voting removed; RF params changed."}
+{"id": 64, "requested_done": "yes", "actions": ["feature_selection"], "note": "SelectKBest k=15 added before voting classifier."}
+{"id": 65, "requested_done": "yes", "actions": ["HYPERPARAMETERS"], "note": "RF params changed plus RandomizedSearchCV; KNNImputer to SimpleImputer; target label-encoded."}
+{"id": 66, "requested_done": "yes", "actions": ["ensemble"], "note": "Soft voting of RF, GB, ET replaces RF."}
+{"id": 67, "requested_done": "yes", "actions": ["feature_selection"], "note": "VarianceThreshold and SelectKBest k=8 added."}
+{"id": 68, "requested_done": "yes", "actions": ["class_balancing", "ALGORITHM_SELECTION", "scaling_method"], "note": "SMOTE and class_weight added; GB to HistGB; imputer and RobustScaler in pipeline."}
+{"id": 69, "requested_done": "yes", "actions": ["HYPERPARAMETERS"], "note": "RandomizedSearchCV over C, penalty, max_iter added."}
+{"id": 70, "requested_done": "yes", "actions": ["derived_features"], "note": "Nucleotide motif and GC-count features added."}
+{"id": 71, "requested_done": "yes", "actions": ["class_balancing"], "note": "RandomUnderSampler added after SMOTE."}
+{"id": 72, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "class_balancing"], "note": "LR to XGB; class_weight balanced dropped."}
+{"id": 73, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "scaling_method", "derived_features", "class_balancing"], "note": "LR to GB; log1p/scaler preprocessor no longer used; class_weight dropped."}
+{"id": 74, "requested_done": "no", "actions": ["encoding_method"], "note": "Only OneHot replaced by OrdinalEncoder; no derived features."}
+{"id": 75, "requested_done": "yes", "actions": ["feature_selection"], "note": "SelectKBest k=20 added; scaler variable replaced by StandardScaler, previous scaler type unseen."}
+{"id": 76, "requested_done": "yes", "actions": ["HYPERPARAMETERS"], "note": "RandomizedSearchCV on C, gamma; clipper/power/scaler pipeline wrapped, prior usage unseen."}
+{"id": 77, "requested_done": "yes", "actions": ["scaling_method", "ALGORITHM_SELECTION", "class_balancing"], "note": "PowerTransformer added; RF to LR; SMOTE added."}
+{"id": 78, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "scaling_method", "class_balancing"], "note": "LR to RF; preprocessor and StandardScaler dropped from model; class_weight added."}
+{"id": 79, "requested_done": "no", "actions": ["HYPERPARAMETERS", "encoding_method"], "note": "HistGB max_iter and categorical_features changed; OrdinalEncoder for categoricals; ffill imputation."}
+{"id": 80, "requested_done": "yes", "actions": ["derived_features"], "note": "Missingness indicator features removed."}
+{"id": 81, "requested_done": "yes", "actions": ["ensemble"], "note": "Soft voting of LR, RF, ET replaces LR."}
+{"id": 82, "requested_done": "no", "actions": ["scaling_method", "class_balancing", "HYPERPARAMETERS"], "note": "Pipeline replaced by default RF: scaler, SMOTE, class_weight, max_depth removed; imputation changed."}
+{"id": 83, "requested_done": "yes", "actions": ["HYPERPARAMETERS"], "note": "RF n_estimators, max_depth, max_features changed; rare replacer refactored; fillna added."}
+{"id": 84, "requested_done": "yes", "actions": ["feature_selection"], "note": "SelectKBest k=20 added."}
+{"id": 85, "requested_done": "yes", "actions": ["derived_features"], "note": "Ratio/product/indicator features added; categorical imputation removed."}
+{"id": 86, "requested_done": "yes", "actions": ["ensemble"], "note": "StackingClassifier of RF, GB, SVC replaces RF."}
+{"id": 87, "requested_done": "yes", "actions": ["ensemble"], "note": "Soft voting of RF, GB, ET, LR replaces RF."}
+{"id": 88, "requested_done": "yes", "actions": ["feature_selection"], "note": "SelectKBest k=43 added before stacker."}
+{"id": 89, "requested_done": "yes", "actions": ["derived_features"], "note": "Energy ratios and interaction features added."}
+{"id": 90, "requested_done": "yes", "actions": ["decision_rule"], "note": "Wrapper tuning class-1 probability weight for F1."}
+{"id": 91, "requested_done": "yes", "actions": ["derived_features"], "note": "Derived nucleotide feature set replaced with different features."}
+{"id": 92, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE and class_weight added; duplicate random_state keyword likely syntax error."}
+{"id": 93, "requested_done": "no", "actions": [], "note": "Only imports changed."}
+{"id": 94, "requested_done": "yes", "actions": ["derived_features", "class_balancing"], "note": "Ratio/threshold features; SMOTE added; KNN to median imputer; preprocessing rewritten, X_processed maybe unused."}
+{"id": 95, "requested_done": "yes", "actions": ["derived_features", "feature_selection"], "note": "Ratio/interaction features added; column drops added."}
+{"id": 96, "requested_done": "yes", "actions": ["class_balancing", "encoding_method"], "note": "SMOTE added; OneHot max_categories removed; KNN imputation removed."}
+{"id": 97, "requested_done": "yes", "actions": ["scaling_method"], "note": "RobustScaler removed after PowerTransformer."}
+{"id": 98, "requested_done": "no", "actions": [], "note": "Empty diff."}
+{"id": 99, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "scaling_method", "HYPERPARAMETERS"], "note": "LR to RF; StandardScaler and RandomizedSearchCV removed."}

@@ -1,0 +1,11 @@
+{"iteration": 1, "revision": 0, "requested": "scaling_method", "leader_iteration": 0, "source": "generator", "D": [], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 1, "revision": 1, "requested": "scaling_method", "leader_iteration": 0, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 1, "rejected": false}
+{"iteration": 1, "revision": 2, "requested": "scaling_method", "leader_iteration": 0, "source": "debugger", "D": null, "accepted": null, "attempt": 1, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "derived_features", "leader_iteration": 1, "source": "generator", "D": ["derived_features"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "feature_selection", "leader_iteration": 2, "source": "generator", "D": ["feature_selection"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 0, "requested": "scaling_method", "leader_iteration": 2, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 1, "requested": "scaling_method", "leader_iteration": 2, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 2, "requested": "scaling_method", "leader_iteration": 2, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 5, "revision": 0, "requested": "scaling_method", "leader_iteration": 4, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "scaling_method", "leader_iteration": 4, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 0, "requested": "scaling_method", "leader_iteration": 4, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 0, "rejected": false}

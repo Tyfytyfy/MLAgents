@@ -1,0 +1,50 @@
+{"id": 0, "requested_done": "yes", "actions": ["derived_features"], "note": "Two new ratio/product features added to columns list."}
+{"id": 1, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE plus class_weight balanced added; fillna(0) imputation and reordering otherwise."}
+{"id": 2, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE added to imblearn pipeline."}
+{"id": 3, "requested_done": "yes", "actions": ["HYPERPARAMETERS", "encoding_method"], "note": "RF params changed; OneHot max_categories=20 added; KNN imputer replaced by median (not action)."}
+{"id": 4, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "encoding_method", "class_balancing"], "note": "RF->GradientBoosting; ordinal high-card encoder dropped, all OneHot; class_weight removed; imputer changed."}
+{"id": 5, "requested_done": "yes", "actions": ["decision_rule", "feature_selection", "class_balancing", "HYPERPARAMETERS"], "note": "Threshold wrapper; categorical cols dropped; scale_pos_weight computed; XGB params changed."}
+{"id": 6, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "class_balancing"], "note": "RF->XGB; class_weight balanced dropped; target label-encoded (not action)."}
+{"id": 7, "requested_done": "yes", "actions": ["scaling_method", "feature_selection", "ALGORITHM_SELECTION", "class_balancing"], "note": "RobustScaler and SelectKBest added; GB replaced by balanced LogisticRegression."}
+{"id": 8, "requested_done": "no", "actions": [], "note": "Only imports and RANDOM_SEED->42 literal; ensemble members unchanged."}
+{"id": 9, "requested_done": "no", "actions": ["derived_features"], "note": "No encoding change; new features added; imputer KNN->median; default-equal LR args removed."}
+{"id": 10, "requested_done": "no", "actions": ["encoding_method"], "note": "RF params unchanged except n_jobs; OneHot max_categories=10 added; restructuring."}
+{"id": 11, "requested_done": "yes", "actions": ["ensemble"], "note": "RF replaced by Stacking of RF, LR, GB."}
+{"id": 12, "requested_done": "no", "actions": [], "note": "No decision rule; only imputation reworked (KNN imputer removed, manual fill)."}
+{"id": 13, "requested_done": "no", "actions": ["ensemble"], "note": "No scaler change; stacking removed, model=xgb only; imputer replaced by fillna(0)."}
+{"id": 14, "requested_done": "yes", "actions": ["ensemble", "class_balancing"], "note": "RF->soft Voting(RF,ET,GB,SVC); SMOTE removed; preprocessor no longer in model."}
+{"id": 15, "requested_done": "yes", "actions": ["derived_features"], "note": "Many ratio/flag features added; to_numeric and mean imputation added."}
+{"id": 16, "requested_done": "no", "actions": [], "note": "Model definition deleted, no new model; log1p, scaler, wrapper removed. Script incomplete."}
+{"id": 17, "requested_done": "yes", "actions": ["feature_selection", "class_balancing", "scaling_method"], "note": "SelectKBest, VarianceThreshold, SelectFromModel added; also SMOTE and RobustScaler in pipeline."}
+{"id": 18, "requested_done": "no", "actions": ["feature_selection"], "note": "No new features; column drops, winsorize, imputer removed; uses undefined-in-diff X_df."}
+{"id": 19, "requested_done": "yes", "actions": ["decision_rule"], "note": "Per-class threshold probability-reweighting wrapper around voting ensemble."}
+{"id": 20, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION"], "note": "RF->CatBoost; class_weights=[1,1] is neutral."}
+{"id": 21, "requested_done": "yes", "actions": ["derived_features"], "note": "Six ratio/flag/product features added."}
+{"id": 22, "requested_done": "yes", "actions": ["derived_features"], "note": "Ten derived features; extreme clip to 1e10; import cleanup; wrapper zero-division guard."}
+{"id": 23, "requested_done": "yes", "actions": ["feature_selection"], "note": "SelectKBest, VarianceThreshold, SelectFromModel added; ColumnTransformer preprocessor replaced by StandardScaler in model."}
+{"id": 24, "requested_done": "yes", "actions": ["decision_rule"], "note": "Wrapper reweights probabilities by inverse OOF per-class recall."}
+{"id": 25, "requested_done": "yes", "actions": ["ensemble", "scaling_method", "feature_selection"], "note": "Soft Voting(RF,ET,LR); StandardScaler added; VarianceThreshold+SelectKBest removed."}
+{"id": 26, "requested_done": "no", "actions": [], "note": "Empty diff; scripts identical."}
+{"id": 27, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE->RandomUnderSampler, class_weight balanced; IQR clipping step removed (not action)."}
+{"id": 28, "requested_done": "yes", "actions": ["derived_features"], "note": "Ten new features; column lists and y encoder lines deleted, may break."}
+{"id": 29, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "class_balancing"], "note": "RF->XGB; SMOTE removed, scale_pos_weight added; preprocessor dropped from model."}
+{"id": 30, "requested_done": "yes", "actions": ["decision_rule"], "note": "Wrapper tuning per-class probability weights on OOF predictions."}
+{"id": 31, "requested_done": "yes", "actions": ["derived_features"], "note": "Many ratio, diff, sum, product, flag features added."}
+{"id": 32, "requested_done": "no", "actions": [], "note": "IUPAC mapping inlined, same OneHot; refactor with broken indentation."}
+{"id": 33, "requested_done": "no", "actions": [], "note": "Empty diff; scripts identical."}
+{"id": 34, "requested_done": "yes", "actions": ["class_balancing"], "note": "SMOTE added to imblearn pipeline."}
+{"id": 35, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "class_balancing"], "note": "RF->XGB with scale_pos_weight=1.4."}
+{"id": 36, "requested_done": "unclear", "actions": [], "note": "New Wrapper decision-rule class added; model line unchanged, unclear if it is used."}
+{"id": 37, "requested_done": "yes", "actions": ["feature_selection"], "note": "SelectFromModel(ExtraTrees) added; RANDOM_SEED lines removed."}
+{"id": 38, "requested_done": "yes", "actions": ["derived_features"], "note": "Many conditional ratio/product/flag features added."}
+{"id": 39, "requested_done": "yes", "actions": ["class_balancing"], "note": "class_weight balanced replaced by SMOTE."}
+{"id": 40, "requested_done": "yes", "actions": ["derived_features"], "note": "Many derived features; manual median/mode imputation added; Latitude column handling changed."}
+{"id": 41, "requested_done": "yes", "actions": ["HYPERPARAMETERS", "encoding_method"], "note": "RF max_depth=10, min_samples_leaf=2; OneHot max_categories 20->10; row downsampling added."}
+{"id": 42, "requested_done": "yes", "actions": ["ensemble", "encoding_method"], "note": "Soft Voting(RF,GB,ET,LR); OneHot now only on categorical columns; imputation added."}
+{"id": 43, "requested_done": "yes", "actions": ["decision_rule"], "note": "Threshold-tuning wrapper (weighted F1) around SMOTE voting pipeline."}
+{"id": 44, "requested_done": "yes", "actions": ["derived_features", "scaling_method"], "note": "Ten derived features; PowerTransformer added; winsorize removed; unused StandardScaler preprocessor."}
+{"id": 45, "requested_done": "no", "actions": [], "note": "Model definition deleted; only imports added, no balancing applied."}
+{"id": 46, "requested_done": "yes", "actions": ["ALGORITHM_SELECTION", "scaling_method", "encoding_method"], "note": "RF->XGB without preprocessor (scaler/encoder unused); imputer changed; no-op IQR class removed."}
+{"id": 47, "requested_done": "yes", "actions": ["derived_features"], "note": "Six ratio/flag features added."}
+{"id": 48, "requested_done": "no", "actions": ["HYPERPARAMETERS"], "note": "No decision rule; RF params changed; imputer replaced by fillna('Missing')."}
+{"id": 49, "requested_done": "yes", "actions": ["ensemble"], "note": "LR replaced by Stacking(RF,GB,SVC) with LR meta."}

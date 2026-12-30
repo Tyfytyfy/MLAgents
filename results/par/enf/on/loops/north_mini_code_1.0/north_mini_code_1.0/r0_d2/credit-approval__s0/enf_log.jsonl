@@ -1,0 +1,18 @@
+{"iteration": 1, "revision": 0, "requested": "HYPERPARAMETERS", "leader_iteration": null, "source": "generator", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 1, "revision": 1, "requested": "HYPERPARAMETERS", "leader_iteration": null, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "decision_rule", "leader_iteration": null, "source": "generator", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 1, "requested": "decision_rule", "leader_iteration": null, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 2, "requested": "decision_rule", "leader_iteration": null, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "ensemble", "leader_iteration": null, "source": "generator", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 1, "requested": "ensemble", "leader_iteration": null, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 0, "requested": "feature_selection", "leader_iteration": 3, "source": "generator", "D": ["feature_selection"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 1, "requested": "feature_selection", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 2, "requested": "feature_selection", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 5, "revision": 0, "requested": "feature_selection", "leader_iteration": 3, "source": "generator", "D": ["feature_selection"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 5, "revision": 1, "requested": "feature_selection", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 5, "revision": 2, "requested": "feature_selection", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "feature_selection", "leader_iteration": 3, "source": "generator", "D": ["feature_selection"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 6, "revision": 1, "requested": "feature_selection", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 0, "requested": "ALGORITHM_SELECTION", "leader_iteration": 3, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 1, "requested": "ALGORITHM_SELECTION", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 2, "requested": "ALGORITHM_SELECTION", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}

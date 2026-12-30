@@ -73,7 +73,7 @@
 In agentic AutoML systems, a large language model (LLM) acts as an actuator: a controller selects an action, and the model modifies the code of a machine-learning pipeline. The controller's guarantees assume that the action is executed, yet the studies we know of do not measure this. We measure the fidelity of five open-weight models in a Thompson-sampling loop on six OpenML-CC18 datasets. The instrument is an executed-action detector based on the syntax tree, whose uncertainty was estimated on a sample rated by the author and by an LLM agent. Fidelity depends on the action: the requested action is executed in 57\% to 98\% of rounds ($p < 0.001$). According to the detector, an inner loop that rejects code inconsistent with the action raises the share of rounds in which only the requested action was executed by 6.3~pp, but not significantly in its strict version, and after correction for the instrument's errors the difference is no longer visible (\textminus0.4~pp; one-sided 95\% lower bound \textminus10.6~pp). A gain in fidelity is therefore not demonstrated. Loop availability differs by \textminus0.7~pp (95\% CI \textminus6.8 to 5.3~pp). Evaluating interventions in loops with LLMs therefore requires an instrument of known uncertainty.
 \end{abstract}
 
-\noindent\textbf{Keywords:} actuator, execution fidelity, large language models, AutoML, Thompson sampling, fault tolerance, code verification
+\noindent\textbf{Keywords:} actuator, execution fidelity, large language models, AutoML, Thompson sampling, fault-tolerant control, code verification
 
 \section{Introduction}
 \label{sec:wprowadzenie}
@@ -604,14 +604,14 @@ are described in Sections~\ref{sec:petla} and~\ref{sec:pomiar}. The authors revi
 responsibility for the publication.
 
 \section*{Data and code availability}
-The code of the loop, the executed-action detector and the analyses is available at
-\url{https://github.com/Tyfytyfy/MLAgents} (branch \texttt{par-artykul}). The run data and the frozen analysis
-protocol will be added to the same repository upon publication.
+The code of the loop, the executed-action detector and the analyses, the frozen analysis protocol
+(\texttt{par\_automation/protokol\_v2.md}) and the analysis results (\texttt{results/par}) are available at
+\url{https://github.com/Tyfytyfy/MLAgents} (branch \texttt{par-artykul}).
 
 \begin{otherlanguage}{polish}
 \section*{Wierność wykonania akcji przez LLM w pętli AutoML z próbkowaniem Thompsona}
 \noindent\textbf{Streszczenie:} W agentowych systemach AutoML duży model językowy (LLM) pełni funkcję elementu wykonawczego: sterownik wybiera akcję, a~model zmienia kod potoku uczenia maszynowego. Gwarancje sterownika zakładają, że akcja zostaje wykonana, a~w~znanych nam pracach tego się nie mierzy. Mierzymy wierność pięciu otwartych modeli w~pętli z~próbkowaniem Thompsona na sześciu zbiorach OpenML-CC18. Przyrządem jest detektor wykonanych akcji oparty na drzewie składni, o~niepewności wyznaczonej na próbce ocenionej przez autora i~agenta LLM. Wierność zależy od akcji: od 57\,\% do 98\,\% rund z~wykonaną akcją ($p < 0{,}001$). Pętla wewnętrzna, która odrzuca kod niezgodny z~akcją, według detektora zwiększa odsetek rund z~wyłącznie zamówioną akcją o~6,3~p.p., ale w~ścisłej wersji tej miary wzrost nie jest istotny, a~po uwzględnieniu błędów przyrządu różnicy nie widać (\textminus0,4~p.p.; jednostronna dolna granica 95\,\% \textminus10,6~p.p.). Wzrostu wierności więc nie wykazano. Różnica dostępności pętli wynosi \textminus0,7~p.p. (95\,\% CI od \textminus6,8 do 5,3~p.p.). Ocena interwencji w~pętli z~LLM wymaga więc przyrządu o~znanej niepewności.\par\medskip
-\noindent\textbf{Słowa kluczowe:} element wykonawczy, wierność wykonania, duże modele językowe, AutoML, próbkowanie Thompsona, tolerowanie uszkodzeń, weryfikacja kodu
+\noindent\textbf{Słowa kluczowe:} element wykonawczy, wierność wykonania, duże modele językowe, AutoML, próbkowanie Thompsona, sterowanie tolerujące uszkodzenia, weryfikacja kodu
 \end{otherlanguage}
 
 \bibliographystyle{unsrturl}

@@ -1,0 +1,50 @@
+{
+ "qwen3.8:27b|credit-approval": [
+  "on",
+  "off"
+ ],
+ "qwen3.8:27b|eucalyptus": [
+  "on",
+  "off"
+ ],
+ "qwen3.8:27b|qsar-biodeg": [
+  "on",
+  "off"
+ ],
+ "qwen3.8:27b|cylinder-bands": [
+  "off",
+  "on"
+ ],
+ "qwen3.8:27b|mfeat-zernike": [
+  "off",
+  "on"
+ ],
+ "qwen3.8:27b|splice": [
+  "on",
+  "off"
+ ],
+ "north-mini-code-1.0|credit-approval": [
+  "on",
+  "off"
+ ],
+ "north-mini-code-1.0|eucalyptus": [
+  "on",
+  "off"
+ ],
+ "north-mini-code-1.0|qsar-biodeg": [
+  "off",
+  "on"
+ ],
+ "north-mini-code-1.0|cylinder-bands": [
+  "on",
+  "off"
+ ],
+ "north-mini-code-1.0|mfeat-zernike": [
+  "off",
+  "on"
+ ],
+ "north-mini-code-1.0|splice": [
+  "off",
+  "on"
+ ]
+}

@@ -1,0 +1,12 @@
+{"iteration": 1, "revision": 0, "requested": "HYPERPARAMETERS", "leader_iteration": 0, "source": "generator", "D": ["HYPERPARAMETERS"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 1, "revision": 1, "requested": "HYPERPARAMETERS", "leader_iteration": 0, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 1, "revision": 2, "requested": "HYPERPARAMETERS", "leader_iteration": 0, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "HYPERPARAMETERS", "leader_iteration": 0, "source": "generator", "D": ["HYPERPARAMETERS"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "ensemble", "leader_iteration": 0, "source": "generator", "D": ["ensemble"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 1, "requested": "ensemble", "leader_iteration": 0, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 0, "requested": "HYPERPARAMETERS", "leader_iteration": 3, "source": "generator", "D": ["HYPERPARAMETERS"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 5, "revision": 0, "requested": "derived_features", "leader_iteration": 3, "source": "generator", "D": ["derived_features"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "HYPERPARAMETERS", "leader_iteration": 3, "source": "generator", "D": ["HYPERPARAMETERS"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 6, "revision": 1, "requested": "HYPERPARAMETERS", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 0, "requested": "ensemble", "leader_iteration": 3, "source": "generator", "D": ["ensemble"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 1, "requested": "ensemble", "leader_iteration": 3, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}

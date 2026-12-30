@@ -1,0 +1,109 @@
+{
+  "iteration": 5,
+  "timestamp": "2026-12-06 18:09:50",
+  "status": "success",
+  "metrics": {
+    "accuracy": 0.8722408963585433,
+    "precision": 0.8755661914381913,
+    "recall": 0.8722408963585433,
+    "f1_score": 0.871334882154413,
+    "roc_auc": 0.9300802035877872,
+    "fold_std": 0.03749845621346616,
+    "per_class": {
+      "recall": {
+        "c0": 0.9146,
+        "c1": 0.788
+      },
+      "support": {
+        "c0": 562,
+        "c1": 283
+      }
+    },
+    "confusions": [
+      [
+        "c1",
+        "c0",
+        60
+      ],
+      [
+        "c0",
+        "c1",
+        48
+      ]
+    ],
+    "folds": [
+      {
+        "accuracy": 0.9058823529411765,
+        "precision": 0.9068235294117647,
+        "recall": 0.9058823529411765,
+        "f1_score": 0.9040192322139583,
+        "roc_auc": 0.9433497536945812
+      },
+      {
+        "accuracy": 0.8,
+        "precision": 0.819047619047619,
+        "recall": 0.8,
+        "f1_score": 0.8041025641025643,
+        "roc_auc": 0.8922413793103449
+      },
+      {
+        "accuracy": 0.9058823529411765,
+        "precision": 0.9058823529411765,
+        "recall": 0.9058823529411765,
+        "f1_score": 0.9058823529411765,
+        "roc_auc": 0.958743842364532
+      },
+      {
+        "accuracy": 0.8588235294117647,
+        "precision": 0.8570902676585627,
+        "recall": 0.8588235294117647,
+        "f1_score": 0.8574261888663511,
+        "roc_auc": 0.9223057644110276
+      },
+      {
+        "accuracy": 0.8470588235294118,
+        "precision": 0.8481617647058823,
+        "recall": 0.8470588235294118,
+        "f1_score": 0.8405583721091743,
+        "roc_auc": 0.894110275689223
+      },
+      {
+        "accuracy": 0.8809523809523809,
+        "precision": 0.8836754643206255,
+        "recall": 0.8809523809523809,
+        "f1_score": 0.8768361581920904,
+        "roc_auc": 0.940688775510204
+      },
+      {
+        "accuracy": 0.9166666666666666,
+        "precision": 0.9168361581920903,
+        "recall": 0.9166666666666666,
+        "f1_score": 0.915395132622368,
+        "roc_auc": 0.9630102040816326
+      },
+      {
+        "accuracy": 0.8214285714285714,
+        "precision": 0.833630421865716,
+        "recall": 0.8214285714285714,
+        "f1_score": 0.8245748429600123,
+        "roc_auc": 0.9100765306122449
+      },
+      {
+        "accuracy": 0.9047619047619048,
+        "precision": 0.9047619047619048,
+        "recall": 0.9047619047619048,
+        "f1_score": 0.9047619047619048,
+        "roc_auc": 0.9298469387755103
+      },
+      {
+        "accuracy": 0.8809523809523809,
+        "precision": 0.8797524314765695,
+        "recall": 0.8809523809523809,
+        "f1_score": 0.8797920727745289,
+        "roc_auc": 0.9464285714285714
+      }
+    ]
+  },
+  "execution_logs": "Fold 1 Accuracy: 0.9058823529411765\nFold 1 Precision: 0.9068235294117647\nFold 1 Recall: 0.9058823529411765\nFold 1 F1 Score: 0.9040192322139583\nFold 1 ROC AUC: 0.9433497536945812\nFold 2 Accuracy: 0.8\nFold 2 Precision: 0.819047619047619\nFold 2 Recall: 0.8\nFold 2 F1 Score: 0.8041025641025643\nFold 2 ROC AUC: 0.8922413793103449\nFold 3 Accuracy: 0.9058823529411765\nFold 3 Precision: 0.9058823529411765\nFold 3 Recall: 0.9058823529411765\nFold 3 F1 Score: 0.9058823529411765\nFold 3 ROC AUC: 0.958743842364532\nFold 4 Accuracy: 0.8588235294117647\nFold 4 Precision: 0.8570902676585627\nFold 4 Recall: 0.8588235294117647\nFold 4 F1 Score: 0.8574261888663511\nFold 4 ROC AUC: 0.9223057644110276\nFold 5 Accuracy: 0.8470588235294118\nFold 5 Precision: 0.8481617647058823\nFold 5 Recall: 0.8470588235294118\nFold 5 F1 Score: 0.8405583721091743\nFold 5 ROC AUC: 0.894110275689223\nFold 6 Accuracy: 0.8809523809523809\nFold 6 Precision: 0.8836754643206255\nFold 6 Recall: 0.8809523809523809\nFold 6 F1 Score: 0.8768361581920904\nFold 6 ROC AUC: 0.940688775510204\nFold 7 Accuracy: 0.9166666666666666\nFold 7 Precision: 0.9168361581920903\nFold 7 Recall: 0.9166666666666666\nFold 7 F1 Score: 0.915395132622368\nFold 7 ROC AUC: 0.9630102040816326\nFold 8 Accuracy: 0.8214285714285714\nFold 8 Precision: 0.833630421865716\nFold 8 Recall: 0.8214285714285714\nFold 8 F1 Score: 0.8245748429600123\nFold 8 ROC AUC: 0.9100765306122449\nFold 9 Accuracy: 0.9047619047619048\nFold 9 Precision: 0.9047619047619048\nFold 9 Recall: 0.9047619047619048\nFold 9 F1 Score: 0.9047619047619048\nFold 9 ROC AUC: 0.9298469387755103\nFold 10 Accuracy: 0.8809523809523809\nFold 10 Precision: 0.8797524314765695\nFold 10 Recall: 0.8809523809523809\nFold 10 F1 Score: 0.8797920727745289\nFold 10 ROC AUC: 0.9464285714285714\nAccuracy: 0.8722408963585433\nPrecision: 0.8755661914381913\nRecall: 0.8722408963585433\nF1 Score: 0.871334882154413\nROC AUC: 0.9300802035877872\nFold std: 0.03749845621346616\nPER_CLASS_JSON: {\"recall\": {\"c0\": 0.9146, \"c1\": 0.788}, \"support\": {\"c0\": 562, \"c1\": 283}}\nCONFUSION_JSON: [[\"c1\", \"c0\", 60], [\"c0\", \"c1\", 48]]\n",
+  "error_details": ""
+}

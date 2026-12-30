@@ -1,0 +1,9 @@
+{
+ "/app/results/par/enf/on/loops.jsonl": "7244a5efe499bca7f2ff76baa8655f9773c6145e925184adc255a30e2df6214d",
+ "/app/results/par/enf/on/events.jsonl": "8fb633f7a1902a5001a0047fd05e47228a571ff16b92db4449afb4ef346e7c41",
+ "/app/results/par/enf/on/models.jsonl": "0d5e0d3c9075f39f3973272fab8a13cf927bb8f4850984459ed05e9230a42f09",
+ "/app/results/par/enf/off/loops.jsonl": "3b8215f37401920ec9cf77e13b30020a35babb9c34ce487541af5b72e775cd38",
+ "/app/results/par/enf/off/events.jsonl": "1116b0562fbc917b0352739bcc64fdcdc5b639f71f5e4e62934f7ab017282812",
+ "/app/results/par/enf/off/models.jsonl": "41f04ce0f7d4bd1d0ac8d98e3056fe01db5ea2e4089c54d57e6d4b9c0b77eb07",
+ "katalogi_przebiegow": "224d355a5c4a9df31aeafc4dc8c9f990e3d22f2ada133bcb0c6544175e2a9a91"
+}

@@ -1,0 +1,86 @@
+{
+ "opis": "M5, wariant przebiegowy (eksploracyjny): udział rund niejednoznacznych (nie czysto-wąsko) a wynik przebiegu.\n\nW każdej komórce wykonawca × zbiór centrujemy udział rund niejednoznacznych i cv_accuracy (usuwa różnice jakości\nwykonawców i trudności zbiorów), potem nachylenie MNK, r Pearsona i ρ Spearmana na wartościach centrowanych.\nPrzedział nachylenia: bootstrap po komórkach. p: permutacja udziałów w komórkach (10 000), dwustronnie; p z\npearsonr/spearmanr pomijają zależność w komórce i stopnie swobody komórek, podane tylko opisowo.\nPrzebiegi z ≥ 3 rundami z D ≠ None, komórki z ≥ 2 przebiegami.\n\nTrafność θₐ na prawdziwych przebiegach M (--m-code-roots, korzenie od najnowszego: main_north2 main): posterior\nsterownika odtworzony DOKŁADNIE (ziarna seed·10000+k, bernoulli=True, from_dict; zgodność odtworzonych wyborów z\nzalogowanymi jest raportowana) z strategy_log i trial_log (contract_ok jak w pętli). Wariant wygładzony (wartość\noczekiwana (r+1)/2) tylko dla porównania. Trafność = ρ Spearmana (θ̂ końcowe, β̂),\nβ̂ z regresji Δ na D w M (m5_regret_sim.fit_effects). Wersja główna: β̂ bez rund danego przebiegu (leave-one-run-out),\nbo θ̂ i β̂ z tych samych rund dają dodatnie ρ z konstrukcji; ρ z pełnym β̂ podane dla porównania.\n",
+ "M": {
+  "przebiegi": 248,
+  "komorki": 58,
+  "sd_udzialu_w_komorce": 0.20413864942362386,
+  "nachylenie_acc_na_100pct_rund_niejedn": -0.012400356802355936,
+  "boot95": [
+   -0.04401654657235532,
+   0.030296698955524268
+  ],
+  "pearson_opisowo": [
+   -0.045032612865617924,
+   0.480219390011472
+  ],
+  "spearman_opisowo": [
+   -0.1950432953978413,
+   0.0020306242469346437
+  ],
+  "p_perm_nachylenie": 0.5356464353564644,
+  "p_perm_spearman": 0.004899510048995101
+ },
+ "E_kontrola": {
+  "przebiegi": 55,
+  "komorki": 10,
+  "sd_udzialu_w_komorce": 0.19967463915069814,
+  "nachylenie_acc_na_100pct_rund_niejedn": 0.0036932818611966284,
+  "boot95": [
+   -0.026628520161163474,
+   0.034790833138835096
+  ],
+  "pearson_opisowo": [
+   0.03386912130435723,
+   0.8060838660528538
+  ],
+  "spearman_opisowo": [
+   -0.013443043369552888,
+   0.9224002323661336
+  ],
+  "p_perm_nachylenie": 0.8136186381361864,
+  "p_perm_spearman": 0.9277072292770723
+ },
+ "E_ENF": {
+  "przebiegi": 54,
+  "komorki": 10,
+  "sd_udzialu_w_komorce": 0.24363317428207754,
+  "nachylenie_acc_na_100pct_rund_niejedn": -0.003822818524255187,
+  "boot95": [
+   -0.023405420425759174,
+   0.012791764410739101
+  ],
+  "pearson_opisowo": [
+   -0.05033695789446755,
+   0.7177453941328028
+  ],
+  "spearman_opisowo": [
+   0.128472561674591,
+   0.35453391204107987
+  ],
+  "p_perm_nachylenie": 0.7582241775822418,
+  "p_perm_spearman": 0.39806019398060194
+ },
+ "trafnosc_theta_M": {
+  "przebiegi": 285,
+  "wybory_odtworzone": [
+   2276,
+   2276
+  ],
+  "rho_dokladne_srednie": 0.027343702227174072,
+  "rho_dokladne_boot95": [
+   -0.0030715865332215826,
+   0.058568996732304326
+  ],
+  "rho_dokladne_mediana": 0.0,
+  "udzial_plaskich_theta": 0.11929824561403508,
+  "rho_dokladne_bez_plaskich": 0.031047630018902827,
+  "rho_wygladzone_srednie": 0.10830712706114119,
+  "aktualizacje_jakosci_srednio": 4.077192982456141,
+  "akcje_z_obserwacja_srednio": 2.887719298245614,
+  "rho_a_udzial_niejedn_w_komorce": {
+   "spearman": -0.02422063936978433,
+   "p_perm": 0.7206279372062794,
+   "przebiegi": 261
+  }
+ }
+}

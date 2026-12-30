@@ -1,0 +1,80 @@
+akcja | ile razy wybrana | udział | wykonana
+HYPERPARAMETERS          276  13.9%  79.6% (n=216, nieznane 60)
+feature_selection        273  13.7%  92.4% (n=224, nieznane 49)
+derived_features         259  13.0%  89.2% (n=222, nieznane 37)
+ensemble                 250  12.6%  77.2% (n=202, nieznane 48)
+ALGORITHM_SELECTION      229  11.5%  81.9% (n=182, nieznane 47)
+decision_rule            227  11.4%  56.4% (n=202, nieznane 25)
+class_balancing          196   9.8%  91.0% (n=155, nieznane 41)
+encoding_method          159   8.0%  64.4% (n=118, nieznane 41)
+scaling_method           122   6.1%  83.2% (n=107, nieznane 15)
+razem 1991 wykonane 80.0
+wykonawca | zgodność
+devstral_small_2        76.3% (n=338, nieznane 57)
+north_mini_code_1.0     74.7% (n=288, nieznane 111)
+qwen3.5_9b_think        83.7% (n=215, nieznane 184)
+qwen3.8_27b             83.5% (n=395, nieznane 4)
+qwen3.8_27b_think       81.4% (n=392, nieznane 7)
+===
+('north-mini-code-1.0', 'debugger_agent') 2
+{'qwen3.8:27b+think': 902, 'qwen3.8:27b': 983, 'devstral-small-2': 1397, 'north-mini-code-1.0': 1702, 'qwen3.5:9b+think': 1661}
+przebiegi z obcięciem na model: Counter({'north-mini-code-1.0': 2})
+('north-mini-code-1.0', 'debugger_agent', 160040, 16387, ['devstral_small_2', 'north_mini_code_1.0', 'cylinder-bands__s1', 0, 0])
+('north-mini-code-1.0', 'debugger_agent', 195449, 16387, ['qwen3.8_27b_think', 'north_mini_code_1.0', 'splice__s0', 0, 0])
+===
+['attempt', 'coder', 'dataset', 'draw', 'empty', 'finish_reason', 'input_tokens', 'key', 'model', 'ok', 'output_tokens', 'planner', 'prompt_chars', 'reasoning', 'rep', 'role', 'seconds', 'seed', 'served_model', 'stage', 'temperature']
+devstral-small-2          code_execution_agent   calls    44 max_in   1973 in>=30k   0 in+out>=32k   0
+devstral-small-2          code_generator_agent   calls   511 max_in   9722 in>=30k   0 in+out>=32k   0
+devstral-small-2          data_agent             calls    12 max_in  13053 in>=30k   0 in+out>=32k   0
+devstral-small-2          debugger_agent         calls   666 max_in  12947 in>=30k   0 in+out>=32k   0
+devstral-small-2          feature_agent          calls   152 max_in  13099 in>=30k   0 in+out>=32k   0
+devstral-small-2          target_agent           calls    12 max_in  13193 in>=30k   0 in+out>=32k   0
+north-mini-code-1.0       code_execution_agent   calls    23 max_in    894 in>=30k   0 in+out>=32k   0
+north-mini-code-1.0       code_generator_agent   calls   502 max_in   7215 in>=30k   0 in+out>=32k   0
+north-mini-code-1.0       data_agent             calls    12 max_in   8324 in>=30k   0 in+out>=32k   0
+north-mini-code-1.0       debugger_agent         calls   985 max_in  24017 in>=30k   0 in+out>=32k   0
+north-mini-code-1.0       feature_agent          calls   168 max_in   8266 in>=30k   0 in+out>=32k   0
+north-mini-code-1.0       target_agent           calls    12 max_in   8553 in>=30k   0 in+out>=32k   0
+qwen3.5:9b+think          code_execution_agent   calls    14 max_in    316 in>=30k   0 in+out>=32k   0
+qwen3.5:9b+think          code_generator_agent   calls   492 max_in   8611 in>=30k   0 in+out>=32k   0
+qwen3.5:9b+think          data_agent             calls    12 max_in  12488 in>=30k   0 in+out>=32k   0
+qwen3.5:9b+think          debugger_agent         calls   974 max_in  16610 in>=30k   0 in+out>=32k   0
+qwen3.5:9b+think          feature_agent          calls   157 max_in  12192 in>=30k   0 in+out>=32k   0
+qwen3.5:9b+think          target_agent           calls    12 max_in  12594 in>=30k   0 in+out>=32k   0
+qwen3.8:27b               code_execution_agent   calls    41 max_in    373 in>=30k   0 in+out>=32k   0
+qwen3.8:27b               code_generator_agent   calls   510 max_in   9423 in>=30k   0 in+out>=32k   0
+qwen3.8:27b               data_agent             calls    12 max_in  12490 in>=30k   0 in+out>=32k   0
+qwen3.8:27b               debugger_agent         calls   238 max_in  15578 in>=30k   0 in+out>=32k   0
+qwen3.8:27b               feature_agent          calls   170 max_in  12345 in>=30k   0 in+out>=32k   0
+qwen3.8:27b               target_agent           calls    12 max_in  12604 in>=30k   0 in+out>=32k   0
+qwen3.8:27b+think         code_execution_agent   calls    36 max_in    976 in>=30k   0 in+out>=32k   0
+qwen3.8:27b+think         code_generator_agent   calls   506 max_in   9090 in>=30k   0 in+out>=32k   0
+qwen3.8:27b+think         data_agent             calls    12 max_in  12488 in>=30k   0 in+out>=32k   0
+qwen3.8:27b+think         debugger_agent         calls   174 max_in  12054 in>=30k   0 in+out>=32k   0
+qwen3.8:27b+think         feature_agent          calls   162 max_in  12310 in>=30k   0 in+out>=32k   0
+qwen3.8:27b+think         target_agent           calls    12 max_in  12777 in>=30k   0 in+out>=32k   0
+credit-approval__s0 0.884 22 0.871 0.891 3
+credit-approval__s1 0.92 22 0.867 0.928 3
+cylinder-bands__s0 0.75 20 0.749 0.796 14
+cylinder-bands__s1 0.824 21 0.75 0.852 4
+eucalyptus__s0 0.703 16 0.676 0.73 4
+eucalyptus__s1 0.619 20 0.623 0.68 12
+mfeat-zernike__s0 0.84 20 0.796 0.833 0
+mfeat-zernike__s1 0.838 24 0.807 0.915 10
+qsar-biodeg__s0 0.862 25 0.854 0.876 10
+qsar-biodeg__s1 0.891 25 0.874 0.891 2
+splice__s0 0.961 22 0.963 0.973 14
+splice__s1 0.942 17 0.941 0.953 10
+pliki 285
+razem 1628
+zamówiona + inne            825  50.7%
+tylko zamówiona             477  29.3%
+zmienione coś innego        272  16.7%
+nic się nie zmieniło         54   3.3%
+liczba dodatkowych zmian przy 'zamówiona + inne': {1: 652, 2: 134, 3: 35, 4: 4}
+devstral_small_2 338 {'tylko zamówiona': '33%', 'zamówiona + inne': '43%', 'zmienione coś innego': '18%', 'nic się nie zmieniło': '5%'}
+north_mini_code_1.0 288 {'tylko zamówiona': '20%', 'zamówiona + inne': '55%', 'zmienione coś innego': '22%', 'nic się nie zmieniło': '3%'}
+qwen3.5_9b_think 215 {'nic się nie zmieniło': '4%', 'zamówiona + inne': '55%', 'tylko zamówiona': '28%', 'zmienione coś innego': '13%'}
+qwen3.8_27b 395 {'zamówiona + inne': '53%', 'zmienione coś innego': '15%', 'tylko zamówiona': '30%', 'nic się nie zmieniło': '2%'}
+qwen3.8_27b_think 392 {'tylko zamówiona': '33%', 'nic się nie zmieniło': '3%', 'zamówiona + inne': '49%', 'zmienione coś innego': '15%'}
+najczęstsze pomyłki (zamówiono -> zrobiono): [(('decision_rule', 'HYPERPARAMETERS'), 74), (('HYPERPARAMETERS', 'ALGORITHM_SELECTION'), 36), (('ALGORITHM_SELECTION', 'HYPERPARAMETERS'), 33), (('ensemble', 'HYPERPARAMETERS'), 29), (('decision_rule', 'feature_selection'), 16), (('HYPERPARAMETERS', 'ensemble'), 15), (('scaling_method', 'HYPERPARAMETERS'), 14), (('encoding_method', 'derived_features'), 13)]

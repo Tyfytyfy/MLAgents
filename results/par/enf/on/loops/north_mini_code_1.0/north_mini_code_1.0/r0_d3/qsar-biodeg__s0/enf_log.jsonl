@@ -1,0 +1,26 @@
+{"iteration": 1, "revision": 0, "requested": "ALGORITHM_SELECTION", "leader_iteration": 0, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "decision_rule", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 2, "revision": 1, "requested": "decision_rule", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing", "decision_rule"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 2, "revision": 2, "requested": "decision_rule", "leader_iteration": 1, "source": "generator", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 2, "revision": 3, "requested": "decision_rule", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 2, "revision": 4, "requested": "decision_rule", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "scaling_method", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "feature_selection", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 3, "revision": 1, "requested": "scaling_method", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "feature_selection", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 3, "revision": 2, "requested": "scaling_method", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "feature_selection", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 3, "revision": 3, "requested": "scaling_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 3, "revision": 4, "requested": "scaling_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 4, "revision": 0, "requested": "class_balancing", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "feature_selection"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 4, "revision": 1, "requested": "class_balancing", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "feature_selection"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 4, "revision": 2, "requested": "class_balancing", "leader_iteration": 1, "source": "generator", "D": ["class_balancing", "feature_selection"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 4, "revision": 3, "requested": "class_balancing", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 5, "revision": 0, "requested": "scaling_method", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "feature_selection", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 5, "revision": 1, "requested": "scaling_method", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "feature_selection", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 5, "revision": 2, "requested": "scaling_method", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "feature_selection", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 5, "revision": 3, "requested": "scaling_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "decision_rule", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 6, "revision": 1, "requested": "decision_rule", "leader_iteration": 1, "source": "generator", "D": ["decision_rule"], "accepted": true, "attempt": 1, "rejected": false}
+{"iteration": 7, "revision": 0, "requested": "derived_features", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 7, "revision": 1, "requested": "derived_features", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 7, "revision": 2, "requested": "derived_features", "leader_iteration": 1, "source": "generator", "D": ["derived_features", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 7, "revision": 3, "requested": "derived_features", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 7, "revision": 4, "requested": "derived_features", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}

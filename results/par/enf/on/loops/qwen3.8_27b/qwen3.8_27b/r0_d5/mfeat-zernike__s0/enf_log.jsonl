@@ -1,0 +1,9 @@
+{"iteration": 1, "revision": 0, "requested": "scaling_method", "leader_iteration": 0, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "decision_rule", "leader_iteration": 0, "source": "generator", "D": ["decision_rule"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "ensemble", "leader_iteration": 2, "source": "generator", "D": ["decision_rule", "ensemble"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 3, "revision": 1, "requested": "ensemble", "leader_iteration": 2, "source": "generator", "D": ["decision_rule", "ensemble"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 3, "revision": 2, "requested": "ensemble", "leader_iteration": 2, "source": "generator", "D": ["decision_rule", "ensemble"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 4, "revision": 0, "requested": "scaling_method", "leader_iteration": 2, "source": "generator", "D": ["decision_rule", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 4, "revision": 1, "requested": "scaling_method", "leader_iteration": 2, "source": "generator", "D": ["decision_rule", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 4, "revision": 2, "requested": "scaling_method", "leader_iteration": 2, "source": "generator", "D": ["decision_rule", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "scaling_method", "leader_iteration": 2, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 0, "rejected": false}

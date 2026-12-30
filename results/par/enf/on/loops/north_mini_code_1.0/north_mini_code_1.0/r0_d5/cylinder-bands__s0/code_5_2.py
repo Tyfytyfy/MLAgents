@@ -1,0 +1,253 @@
+import random
+import pandas as pd
+import numpy as np
+import json
+from sklearn.impute import KNNImputer, SimpleImputer
+from sklearn.preprocessing import RobustScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import StratifiedKFold
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
+from imblearn.pipeline import Pipeline as ImbPipeline
+from imblearn.over_sampling import SMOTE
+from sklearn.preprocessing import LabelEncoder
+
+RANDOM_SEED = 42
+random.seed(RANDOM_SEED)
+np.random.seed(RANDOM_SEED)
+
+# === DATA_LOADING_START ===
+# Load the dataset (assuming 'data.csv' is in the current directory)
+data = pd.read_csv('data.csv')
+# === DATA_LOADING_END ===
+
+# === FEATURE_ENGINEERING_START ===
+# === FEATURE_ENGINEERING_START ===
+# 1. Define y and X per CRITICAL CODING INSTRUCTION
+y = data['band_type']
+X = data.drop(columns=['band_type'])
+
+# 2. Drop irrelevant identifiers first (errors='ignore' mandatory)
+X = X.drop(columns=['customer', 'job_number', 'unit_number', 'press', 'press_type', 'cylinder_division', 'paper_mill_location'], errors='ignore')
+
+# 3. Encode target variable if it's categorical (string/object)
+if y.dtype == 'object' or y.dtype.name == 'category':
+    le = LabelEncoder()
+    y = le.fit_transform(y)
+
+# 4. Derived features using domain knowledge on original columns (row-wise)
+# 4.1 Ink concentration ratio: ink_pct / (ink_pct + solvent_pct) - higher ratio indicates ink-rich mixture
+X['ink_concentration_ratio'] = X['ink_pct'] / (X['ink_pct'] + X['solvent_pct'] + 1e-6)
+# 4.2 Viscosity to caliper ratio: viscosity / caliper - captures ink film thickness relative to paper thickness
+X['viscosity_to_caliper_ratio'] = X['viscosity'] / (X['caliper'] + 1e-6)
+# 4.3 Steam to solvent interaction: direct_steam (yes=1,no=0) * solvent_pct - steam enhances solvent effectiveness
+X['steam_solvent_interaction'] = (X['direct_steam'] == 'yes').astype(int) * X['solvent_pct']
+# 4.4 Blade pressure normalized by press speed: blade_pressure / press_speed - impact of pressure per unit speed
+X['blade_pressure_per_speed'] = X['blade_pressure'] / (X['press_speed'] + 1e-6)
+# 4.5 ESA power factor: ESA_Voltage * ESA_Amperage - total electrical energy input to the system
+X['ESA_power_factor'] = X['ESA_Voltage'] * X['ESA_Amperage']
+# 4.6 Hardness composite: hardener + wax - combined effect of hardening agents
+X['hardener_wax_composite'] = X['hardener'] + X['wax']
+# 4.7 Anode space ratio deviation from median: abs(anode_space_ratio - 103.1) - deviation from typical operating range
+X['anode_space_ratio_deviation'] = np.abs(X['anode_space_ratio'] - 103.1)
+# 4.8 Temperature-humidity interaction: ink_temperature * humifidity - combined thermal and moisture conditions
+X['temp_humidity_interaction'] = X['ink_temperature'] * X['humifidity']
+# 4.9 Paper type severity: coated=2, uncoated=1, super=0 - categorical mapping for paper type impact
+paper_type_map = {'uncoated': 1, 'coated': 2, 'super': 0}
+X['paper_type_severity'] = X['paper_type'].map(paper_type_map)
+# 4.10 Ink type priority: uncoated=0, coated=1, cover=2 - categorical mapping for ink type impact
+ink_type_map = {'uncoated': 0, 'coated': 1, 'cover': 2}
+X['ink_type_priority'] = X['ink_type'].map(ink_type_map)
+# 4.11 Binary derived feature: high blade pressure (> median) combined with high solvent_pct (> median)
+median_blade_pressure = X['blade_pressure'].median()
+median_solvent_pct = X['solvent_pct'].median()
+X['high_pressure_high_solvent'] = ((X['blade_pressure'] > median_blade_pressure) & (X['solvent_pct'] > median_solvent_pct)).astype(int)
+# 4.12 Difference in electrical input: ESA_Voltage - ESA_Amperage (scaled difference for interpretability)
+X['esa_voltage_minus_amperage'] = X['ESA_Voltage'] - X['ESA_Amperage']
+# 4.13 Product of hardness agents normalized by total additives: (hardener * wax) / (hardener + wax + 1e-6)
+X['hardener_wax_interaction'] = (X['hardener'] * X['wax']) / (X['hardener'] + X['wax'] + 1e-6)
+# 4.14 Binary feature for low ink concentration: ink_concentration_ratio < 0.3 (ink-poor mixture)
+X['low_ink_concentration'] = (X['ink_concentration_ratio'] < 0.3).astype(int)
+# 4.15 Interaction of temperature and humidity extremes: (ink_temperature > 18) * (humifidity > 90)
+X['temp_humidity_extreme'] = ((X['ink_temperature'] > 18) & (X['humifidity'] > 90)).astype(int)
+# 4.16 Ratio of caliper to viscosity: caliper / viscosity - captures paper thickness relative to ink viscosity
+X['caliper_to_viscosity_ratio'] = X['calaper'] / (X['viscosity'] + 1e-6)
+# 4.17 Binary derived feature: high anode space ratio deviation (> 10) indicating operating far from target
+X['anode_space_ratio_high_deviation'] = (X['anode_space_ratio_deviation'] > 10).astype(int)
+# 4.18 Product of blade pressure and press speed: blade_pressure * press_speed - overall mechanical work input
+X['blade_pressure_press_speed_product'] = X['blade_pressure'] * X['press_speed']
+# 4.19 Binary feature for high ESA power factor (> median) indicating high electrical energy usage
+median_esa_power = X['ESA_power_factor'].median()
+X['high_esa_power_factor'] = (X['ESA_power_factor'] > median_esa_power).astype(int)
+# 4.20 Difference between ink_pct and solvent_pct: ink_pct - solvent_pct - dominance of ink vs solvent
+X['ink_solvent_difference'] = X['ink_pct'] - X['solvent_pct']
+# === FEATURE_ENGINEERING_END ===
+# === FEATURE_ENGINEERING_END ===
+
+# === DATA_SPLITTING_START ===
+# The evaluation protocol is fixed and injected by the framework.
+# No train_test_split here: every fit happens inside a validation fold,
+# so no row can influence the score computed on itself.
+# === DATA_SPLITTING_END ===
+
+# === SCALING_START ===
+# Scaling is already inside the preprocessor pipeline, no separate scaling needed
+# === SCALING_END ===
+
+# === ALGORITHM_SELECTION_START ===
+# Algorithm: RandomForestClassifier as recommended for non-linear relationships
+# === ALGORITHM_SELECTION_END ===
+
+# === HYPERPARAMETERS_START ===
+model = ImbPipeline(steps=[
+    ('preprocessor', preprocessor),
+    ('sampler', SMOTE(random_state=RANDOM_SEED)),
+    ('classifier', RandomForestClassifier(n_estimators=200, random_state=RANDOM_SEED, class_weight='balanced', n_jobs=-1))
+])
+# === HYPERPARAMETERS_END ===
+
+# === MODEL_TRAINING_START ===
+# Training happens inside each fold of the fixed protocol below.
+# === MODEL_TRAINING_END ===
+
+# === PREDICTION_START ===
+# --- FIXED EVALUATION PROTOCOL - generated, not written by the model ---
+# `model` must be an UNFITTED estimator or Pipeline carrying all preprocessing.
+# It is cloned and refitted from scratch in every fold, so any scaling, resampling
+# or feature selection it contains sees only that fold's training rows.
+from sklearn.base import clone as _clone
+from sklearn.model_selection import StratifiedKFold as _StratifiedKFold
+import json as _json
+from sklearn.metrics import (
+    confusion_matrix as _confusion_matrix,
+    accuracy_score as _accuracy_score,
+    precision_score as _precision_score,
+    recall_score as _recall_score,
+    f1_score as _f1_score,
+    roc_auc_score as _roc_auc_score,
+)
+import numpy as _np
+import pandas as _pd
+# --- STRAZNIK ZADANIA - generated, not written by the model ---
+_guard_counts = sorted(_pd.Series(_np.asarray(y)).astype(str).value_counts().tolist())
+if len(y) != 432 or _guard_counts != [180, 252]:
+    raise RuntimeError(
+        "ZMIANA ZADANIA: po wczytaniu danych jest " + str(len(y)) + " wierszy i liczności klas "
+        + str(_guard_counts) + ", a dane wejściowe mają 432 wierszy i liczności [180, 252]. "
+        "Nie usuwaj, nie podpróbkowuj ani nie dodawaj wierszy (braki uzupełniaj w Pipeline, "
+        "resampling tylko wewnątrz Pipeline z imblearn, przy limicie czasu tańszy estymator) "
+        "i nie łącz ani nie odrzucaj klas: ocena musi dotyczyć całego zadania.")
+# --- KONIEC STRAZNIKA ---
+
+# Etykiety tekstowe kodujemy raz, tutaj. XGBoost i LightGBM odrzucaja 'bus'/'van'
+# (qwen na vehicle, 31.10.2026), a model jezykowy nie zawsze o tym pamieta. Nazwy
+# klas wracaja w diagnostyce przez _lab, wiec prompt dalej widzi 'saab', nie '2'.
+_le = None
+if not _pd.api.types.is_numeric_dtype(_pd.Series(_np.asarray(y))):
+    from sklearn.preprocessing import LabelEncoder as _LabelEncoder
+    _le = _LabelEncoder().fit(_np.asarray(y).astype(str))
+    y = _pd.Series(_le.transform(_np.asarray(y).astype(str)), index=getattr(y, "index", None))
+_lab = (lambda _v: str(_le.classes_[int(_v)])) if _le is not None else str
+
+_cv = _StratifiedKFold(n_splits=10, shuffle=True, random_state=42)
+_fold_scores = []
+_true_parts, _pred_parts, _idx_parts = [], [], []
+
+for _fold, (_tr, _te) in enumerate(_cv.split(X, y), 1):
+    _X_tr = X.iloc[_tr] if hasattr(X, "iloc") else X[_tr]
+    _X_te = X.iloc[_te] if hasattr(X, "iloc") else X[_te]
+    _y_tr = y.iloc[_tr] if hasattr(y, "iloc") else y[_tr]
+    _y_te = y.iloc[_te] if hasattr(y, "iloc") else y[_te]
+
+    _est = _clone(model)
+    _est.fit(_X_tr, _y_tr)
+    _pred = _est.predict(_X_te)
+
+    _acc = _accuracy_score(_y_te, _pred)
+    _prec = _precision_score(_y_te, _pred, average="weighted", zero_division=0)
+    _rec = _recall_score(_y_te, _pred, average="weighted", zero_division=0)
+    _f1 = _f1_score(_y_te, _pred, average="weighted", zero_division=0)
+    try:
+        _proba = _est.predict_proba(_X_te)
+        if _proba.shape[1] == 2:
+            _auc = _roc_auc_score(_y_te, _proba[:, 1])
+        else:
+            _auc = _roc_auc_score(_y_te, _proba, multi_class="ovr", average="weighted")
+    except Exception:
+        _auc = 0.0
+
+    _fold_scores.append((_acc, _prec, _rec, _f1, _auc))
+    _true_parts.append(_np.asarray(_y_te))
+    _pred_parts.append(_np.asarray(_pred))
+    _idx_parts.append(_np.asarray(_te))
+    print(f"Fold {_fold} Accuracy: {_acc}")
+    print(f"Fold {_fold} Precision: {_prec}")
+    print(f"Fold {_fold} Recall: {_rec}")
+    print(f"Fold {_fold} F1 Score: {_f1}")
+    print(f"Fold {_fold} ROC AUC: {_auc}")
+
+_means = _np.array(_fold_scores).mean(axis=0)
+print(f"Accuracy: {_means[0]}")
+print(f"Precision: {_means[1]}")
+print(f"Recall: {_means[2]}")
+print(f"F1 Score: {_means[3]}")
+print(f"ROC AUC: {_means[4]}")
+print(f"Fold std: {_np.array(_fold_scores)[:, 0].std()}")
+
+# Diagnostyka per klasa. Srednia wazona nie mowi, KTORE klasy zawodza - przy dziesieciu
+# klasach "0,72" nie niesie zadnej wskazowki, a "klasa 2: recall 0,38, mylona z 3"
+# wskazuje, co poprawiac. Format JSON, zeby generyczny parser metryk go nie przechwycil.
+_all_true = _np.concatenate(_true_parts)
+_all_pred = _np.concatenate(_pred_parts)
+_labels = sorted(set(_all_true.tolist()))
+_rec_pc = _recall_score(_all_true, _all_pred, labels=_labels, average=None, zero_division=0)
+print("PER_CLASS_JSON: " + _json.dumps({
+    "recall": {_lab(_l): round(float(_r), 4) for _l, _r in zip(_labels, _rec_pc)},
+    "support": {_lab(_l): int((_all_true == _l).sum()) for _l in _labels},
+}))
+
+_cm = _confusion_matrix(_all_true, _all_pred, labels=_labels)
+_conf = [[_lab(_a), _lab(_b), int(_cm[_i][_j])]
+         for _i, _a in enumerate(_labels) for _j, _b in enumerate(_labels)
+         if _i != _j and _cm[_i][_j] > 0]
+_conf.sort(key=lambda _r: -_r[2])
+print("CONFUSION_JSON: " + _json.dumps(_conf[:5]))
+
+# Predykcje poza foldem na dysk: kazdy wiersz oceniony przez model, ktory go nie widzial.
+# To surowiec do analizy bledow przez agenta (inspect_errors / query_data) - bez tego
+# agent zna tylko liczbe pomylek, nie wiersze, ktore je tworza.
+try:
+    _oof = _pd.DataFrame({"row": _np.concatenate(_idx_parts),
+                          "y_true": _all_true if _le is None else _le.classes_[_all_true.astype(int)],
+                          "y_pred": _all_pred if _le is None else _le.classes_[_all_pred.astype(int)]}).sort_values("row")
+    _oof.to_csv("oof_predictions.csv", index=False)
+except Exception as _exc:
+    print(f"OOF not saved: {_exc}")
+# === PREDICTION_END ===
+
+# === FEATURE_IMPORTANCE_START ===
+# --- FEATURE IMPORTANCE - generated, not written by the model ---
+try:
+    _fi_est = _est
+    _fi_est = getattr(_fi_est, "best_estimator_", _fi_est)
+    if hasattr(_fi_est, "steps"):
+        _fi_est = _fi_est.steps[-1][1]
+    _fi_est = getattr(_fi_est, "best_estimator_", _fi_est)
+    if hasattr(_fi_est, "feature_importances_"):
+        _fi_vals = _np.asarray(_fi_est.feature_importances_, dtype=float)
+    elif hasattr(_fi_est, "coef_"):
+        _fi_vals = _np.abs(_np.atleast_2d(_np.asarray(_fi_est.coef_, dtype=float))).mean(axis=0)
+    else:
+        _fi_vals = None
+    _fi_names = list(X.columns) if hasattr(X, "columns") else []
+    if _fi_vals is not None and len(_fi_names) != len(_fi_vals):
+        _fi_names = [f"f{_i}" for _i in range(len(_fi_vals))]
+    _fi = ({} if _fi_vals is None else
+           {str(_n): float(_v) for _n, _v in sorted(zip(_fi_names, _fi_vals), key=lambda _p: -_p[1])[:30]})
+except Exception as _exc:
+    print(f"Feature importance not computed: {_exc}")
+    _fi = {}
+with open("feature_importance.json", "w") as _f:
+    _json.dump(_fi, _f)
+# === FEATURE_IMPORTANCE_END ===

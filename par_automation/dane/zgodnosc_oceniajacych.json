@@ -1,0 +1,292 @@
+{
+ "n_wspolne": 100,
+ "n_rozstrzygniete_przez_obu": 98,
+ "wykonana": {
+  "zgodnosc": 1.0,
+  "przedzial_wilsona": [
+   0.962,
+   1.0
+  ],
+  "kappa": 1.0
+ },
+ "czysto": {
+  "zgodnosc": 1.0,
+  "kappa": 1.0
+ },
+ "identyczny_zbior_akcji": 0.959,
+ "rozbieznosci_wykonana": [],
+ "detektory_wobec_oceny_1": {
+  "regex": {
+   "n": 98,
+   "pominiete": 2,
+   "macierz": {
+    "TP": 72,
+    "FP": 8,
+    "FN": 5,
+    "TN": 13
+   },
+   "trafnosc_wykonania": 0.867,
+   "zgodnosc_prawdziwa": 0.786,
+   "zgodnosc_wg_detektora": 0.816,
+   "identyczny_zbior_akcji": 0.296,
+   "na_akcje": {
+    "HYPERPARAMETERS": {
+     "precyzja": 0.24,
+     "czulosc": 0.91,
+     "n_prawda": 11
+    },
+    "ALGORITHM_SELECTION": {
+     "precyzja": 0.37,
+     "czulosc": 0.71,
+     "n_prawda": 14
+    },
+    "ensemble": {
+     "precyzja": 0.71,
+     "czulosc": 0.91,
+     "n_prawda": 11
+    },
+    "feature_selection": {
+     "precyzja": 0.76,
+     "czulosc": 0.93,
+     "n_prawda": 14
+    },
+    "derived_features": {
+     "precyzja": 1.0,
+     "czulosc": 0.85,
+     "n_prawda": 20
+    },
+    "scaling_method": {
+     "precyzja": 0.56,
+     "czulosc": 0.42,
+     "n_prawda": 12
+    },
+    "encoding_method": {
+     "precyzja": 0.5,
+     "czulosc": 0.18,
+     "n_prawda": 11
+    },
+    "class_balancing": {
+     "precyzja": 0.96,
+     "czulosc": 0.81,
+     "n_prawda": 27
+    },
+    "decision_rule": {
+     "precyzja": 1.0,
+     "czulosc": 0.7,
+     "n_prawda": 10
+    }
+   },
+   "przedzial_wilsona": [
+    0.786,
+    0.921
+   ]
+  },
+  "ast": {
+   "n": 97,
+   "pominiete": 3,
+   "macierz": {
+    "TP": 76,
+    "FP": 2,
+    "FN": 1,
+    "TN": 18
+   },
+   "trafnosc_wykonania": 0.969,
+   "zgodnosc_prawdziwa": 0.794,
+   "zgodnosc_wg_detektora": 0.804,
+   "identyczny_zbior_akcji": 0.804,
+   "na_akcje": {
+    "HYPERPARAMETERS": {
+     "precyzja": 0.79,
+     "czulosc": 1.0,
+     "n_prawda": 11
+    },
+    "ALGORITHM_SELECTION": {
+     "precyzja": 0.88,
+     "czulosc": 1.0,
+     "n_prawda": 14
+    },
+    "ensemble": {
+     "precyzja": 1.0,
+     "czulosc": 1.0,
+     "n_prawda": 11
+    },
+    "feature_selection": {
+     "precyzja": 0.87,
+     "czulosc": 0.93,
+     "n_prawda": 14
+    },
+    "derived_features": {
+     "precyzja": 0.85,
+     "czulosc": 0.85,
+     "n_prawda": 20
+    },
+    "scaling_method": {
+     "precyzja": 0.82,
+     "czulosc": 0.75,
+     "n_prawda": 12
+    },
+    "encoding_method": {
+     "precyzja": 1.0,
+     "czulosc": 0.73,
+     "n_prawda": 11
+    },
+    "class_balancing": {
+     "precyzja": 0.9,
+     "czulosc": 1.0,
+     "n_prawda": 27
+    },
+    "decision_rule": {
+     "precyzja": 0.91,
+     "czulosc": 1.0,
+     "n_prawda": 10
+    }
+   },
+   "przedzial_wilsona": [
+    0.913,
+    0.989
+   ]
+  },
+  "oceny": {
+   "n": 98,
+   "tylko_zamowiona": 51,
+   "unclear": 2
+  }
+ },
+ "detektory_wobec_oceny_2": {
+  "regex": {
+   "n": 99,
+   "pominiete": 1,
+   "macierz": {
+    "TP": 72,
+    "FP": 8,
+    "FN": 6,
+    "TN": 13
+   },
+   "trafnosc_wykonania": 0.859,
+   "zgodnosc_prawdziwa": 0.788,
+   "zgodnosc_wg_detektora": 0.808,
+   "identyczny_zbior_akcji": 0.293,
+   "na_akcje": {
+    "HYPERPARAMETERS": {
+     "precyzja": 0.24,
+     "czulosc": 0.77,
+     "n_prawda": 13
+    },
+    "ALGORITHM_SELECTION": {
+     "precyzja": 0.36,
+     "czulosc": 0.71,
+     "n_prawda": 14
+    },
+    "ensemble": {
+     "precyzja": 0.73,
+     "czulosc": 0.92,
+     "n_prawda": 12
+    },
+    "feature_selection": {
+     "precyzja": 0.76,
+     "czulosc": 0.93,
+     "n_prawda": 14
+    },
+    "derived_features": {
+     "precyzja": 1.0,
+     "czulosc": 0.89,
+     "n_prawda": 19
+    },
+    "scaling_method": {
+     "precyzja": 0.56,
+     "czulosc": 0.42,
+     "n_prawda": 12
+    },
+    "encoding_method": {
+     "precyzja": 0.5,
+     "czulosc": 0.18,
+     "n_prawda": 11
+    },
+    "class_balancing": {
+     "precyzja": 0.96,
+     "czulosc": 0.81,
+     "n_prawda": 27
+    },
+    "decision_rule": {
+     "precyzja": 0.86,
+     "czulosc": 0.67,
+     "n_prawda": 9
+    }
+   },
+   "przedzial_wilsona": [
+    0.777,
+    0.914
+   ]
+  },
+  "ast": {
+   "n": 98,
+   "pominiete": 2,
+   "macierz": {
+    "TP": 76,
+    "FP": 2,
+    "FN": 2,
+    "TN": 18
+   },
+   "trafnosc_wykonania": 0.959,
+   "zgodnosc_prawdziwa": 0.796,
+   "zgodnosc_wg_detektora": 0.796,
+   "identyczny_zbior_akcji": 0.806,
+   "na_akcje": {
+    "HYPERPARAMETERS": {
+     "precyzja": 0.79,
+     "czulosc": 0.85,
+     "n_prawda": 13
+    },
+    "ALGORITHM_SELECTION": {
+     "precyzja": 0.88,
+     "czulosc": 1.0,
+     "n_prawda": 14
+    },
+    "ensemble": {
+     "precyzja": 1.0,
+     "czulosc": 1.0,
+     "n_prawda": 12
+    },
+    "feature_selection": {
+     "precyzja": 0.87,
+     "czulosc": 0.93,
+     "n_prawda": 14
+    },
+    "derived_features": {
+     "precyzja": 0.85,
+     "czulosc": 0.89,
+     "n_prawda": 19
+    },
+    "scaling_method": {
+     "precyzja": 0.82,
+     "czulosc": 0.75,
+     "n_prawda": 12
+    },
+    "encoding_method": {
+     "precyzja": 1.0,
+     "czulosc": 0.73,
+     "n_prawda": 11
+    },
+    "class_balancing": {
+     "precyzja": 0.9,
+     "czulosc": 1.0,
+     "n_prawda": 27
+    },
+    "decision_rule": {
+     "precyzja": 0.82,
+     "czulosc": 1.0,
+     "n_prawda": 9
+    }
+   },
+   "przedzial_wilsona": [
+    0.9,
+    0.984
+   ]
+  },
+  "oceny": {
+   "n": 99,
+   "tylko_zamowiona": 51,
+   "unclear": 1
+  }
+ }
+}

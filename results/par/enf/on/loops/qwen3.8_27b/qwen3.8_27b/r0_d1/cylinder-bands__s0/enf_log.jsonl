@@ -1,0 +1,18 @@
+{"iteration": 1, "revision": 0, "requested": "class_balancing", "leader_iteration": 0, "source": "generator", "D": ["class_balancing", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 1, "revision": 1, "requested": "class_balancing", "leader_iteration": 0, "source": "generator", "D": ["class_balancing", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 1, "revision": 2, "requested": "class_balancing", "leader_iteration": 0, "source": "generator", "D": ["class_balancing", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 1, "revision": 3, "requested": "class_balancing", "leader_iteration": 0, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "ALGORITHM_SELECTION", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 2, "revision": 1, "requested": "ALGORITHM_SELECTION", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 2, "revision": 2, "requested": "ALGORITHM_SELECTION", "leader_iteration": 1, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 2, "revision": 3, "requested": "ALGORITHM_SELECTION", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 2, "revision": 4, "requested": "ALGORITHM_SELECTION", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 2, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "ALGORITHM_SELECTION", "leader_iteration": 2, "source": "generator", "D": ["ALGORITHM_SELECTION", "class_balancing"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 4, "revision": 0, "requested": "class_balancing", "leader_iteration": 2, "source": "generator", "D": ["class_balancing", "encoding_method", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 4, "revision": 1, "requested": "class_balancing", "leader_iteration": 2, "source": "generator", "D": ["class_balancing", "encoding_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 4, "revision": 2, "requested": "class_balancing", "leader_iteration": 2, "source": "generator", "D": ["class_balancing", "encoding_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 4, "revision": 4, "requested": "class_balancing", "leader_iteration": 2, "source": "generator", "D": ["class_balancing", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 5, "revision": 0, "requested": "ALGORITHM_SELECTION", "leader_iteration": 2, "source": "generator", "D": ["ALGORITHM_SELECTION"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "class_balancing", "leader_iteration": 2, "source": "generator", "D": ["class_balancing"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 0, "requested": "class_balancing", "leader_iteration": 2, "source": "generator", "D": ["class_balancing"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 7, "revision": 1, "requested": "class_balancing", "leader_iteration": 2, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}

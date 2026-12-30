@@ -1,0 +1,12 @@
+{"iteration": 1, "revision": 0, "requested": "feature_selection", "leader_iteration": 0, "source": "generator", "D": ["feature_selection"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 2, "revision": 0, "requested": "HYPERPARAMETERS", "leader_iteration": 1, "source": "generator", "D": ["HYPERPARAMETERS"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 0, "requested": "encoding_method", "leader_iteration": 1, "source": "generator", "D": ["encoding_method"], "accepted": true, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 1, "requested": "encoding_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 3, "revision": 2, "requested": "encoding_method", "leader_iteration": 1, "source": "debugger", "D": null, "accepted": null, "attempt": 0, "rejected": false}
+{"iteration": 5, "revision": 0, "requested": "scaling_method", "leader_iteration": 3, "source": "generator", "D": ["feature_selection", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 5, "revision": 1, "requested": "scaling_method", "leader_iteration": 3, "source": "generator", "D": [], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 5, "revision": 2, "requested": "scaling_method", "leader_iteration": 3, "source": "generator", "D": ["scaling_method"], "accepted": true, "attempt": 2, "rejected": false}
+{"iteration": 6, "revision": 0, "requested": "class_balancing", "leader_iteration": 5, "source": "generator", "D": ["class_balancing", "scaling_method"], "accepted": false, "attempt": 0, "rejected": true}
+{"iteration": 6, "revision": 1, "requested": "class_balancing", "leader_iteration": 5, "source": "generator", "D": ["class_balancing", "scaling_method"], "accepted": false, "attempt": 1, "rejected": true}
+{"iteration": 6, "revision": 2, "requested": "class_balancing", "leader_iteration": 5, "source": "generator", "D": ["class_balancing", "scaling_method"], "accepted": false, "attempt": 2, "rejected": false}
+{"iteration": 7, "revision": 0, "requested": "ensemble", "leader_iteration": 5, "source": "generator", "D": ["ensemble"], "accepted": true, "attempt": 0, "rejected": false}

@@ -1,0 +1,69 @@
+{
+ "pary": 54,
+ "p_hat_surowa_roznica": 0.06344797178130523,
+ "kappa_autor_agent_H": {
+  "n": 79,
+  "zgodnosc": 0.8987341772151899,
+  "kappa": 0.7974358974358975,
+  "ci95": [
+   0.6452854393842208,
+   0.9236223009990332
+  ]
+ },
+ "zgadywanie_ramienia_autor_H": {
+  "trafne": 41,
+  "n": 79,
+  "p_dwumianowy": 0.8221442424521855
+ },
+ "zgadywanie_ramienia_agent_E": {
+  "trafne": 91,
+  "n": 200,
+  "p_dwumianowy": 0.22924659725971577
+ },
+ "E1_ii_glowna_agent_E": {
+  "ramiona": {
+   "ENF": {
+    "PPV": 0.8,
+    "NPV": 0.9,
+    "p_hat": 0.6367724867724869,
+    "p_kor": 0.5457407407407409,
+    "n_warstwa_czysto": 50,
+    "n_warstwa_nieczysto": 50
+   },
+   "kontrola": {
+    "PPV": 0.84,
+    "NPV": 0.84,
+    "p_hat": 0.5733245149911816,
+    "p_kor": 0.5498606701940035,
+    "n_warstwa_czysto": 50,
+    "n_warstwa_nieczysto": 50
+   }
+  },
+  "roznica_p_kor": -0.004119929453262672,
+  "dolna_granica_1s_95": -0.10581084656084655,
+  "bootstrap_B": 20000
+ },
+ "E1_ii_wrazliwosc_autor_H": {
+  "ramiona": {
+   "ENF": {
+    "PPV": 0.85,
+    "NPV": 0.8,
+    "p_hat": 0.6367724867724869,
+    "p_kor": 0.6139021164021164,
+    "n_warstwa_czysto": 20,
+    "n_warstwa_nieczysto": 20
+   },
+   "kontrola": {
+    "PPV": 0.8,
+    "NPV": 0.8421052631578947,
+    "p_hat": 0.5733245149911816,
+    "p_kor": 0.5260294254153903,
+    "n_warstwa_czysto": 20,
+    "n_warstwa_nieczysto": 19
+   }
+  },
+  "roznica_p_kor": 0.08787269098672612,
+  "dolna_granica_1s_95": -0.06350052213868003,
+  "bootstrap_B": 20000
+ }
+}

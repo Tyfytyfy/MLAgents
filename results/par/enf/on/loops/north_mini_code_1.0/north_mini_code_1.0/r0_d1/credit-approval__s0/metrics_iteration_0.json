@@ -1,0 +1,8 @@
+{
+  "iteration": 0,
+  "timestamp": "2026-12-06 14:09:39",
+  "status": "error",
+  "metrics": {},
+  "execution_logs": "",
+  "error_details": "Traceback (most recent call last):\n  File \"/tmp/tmp19bkjmmb/ml_pipeline.py\", line 187, in <module>\n    raise RuntimeError(\n    ...<4 lines>...\n        \"i nie \u0142\u0105cz ani nie odrzucaj klas: ocena musi dotyczy\u0107 ca\u0142ego zadania.\")\nRuntimeError: ZMIANA ZADANIA: po wczytaniu danych jest 1000 wierszy i liczno\u015bci klas [500, 500], a dane wej\u015bciowe maj\u0105 552 wierszy i liczno\u015bci [243, 309]. Nie usuwaj, nie podpr\u00f3bkowuj ani nie dodawaj wierszy (braki uzupe\u0142niaj w Pipeline, resampling tylko wewn\u0105trz Pipeline z imblearn, przy limicie czasu ta\u0144szy estymator) i nie \u0142\u0105cz ani nie odrzucaj klas: ocena musi dotyczy\u0107 ca\u0142ego zadania.\n"
+}
